@@ -53,7 +53,7 @@ export function Icon({ d, cls }: { d: string; cls?: string }) {
 /** A menu item's icon. It goes at the start of the item, or at the end when `end` is set. */
 export const MenuIcon = ({ d, end, cls }: { d: string; end?: boolean; cls?: string }) => <Icon d={d} cls={['menu-icon', end ? 'end' : '', cls ?? ''].filter(Boolean).join(' ')} />;
 
-/** Adventure's item and building sprites, as mobile's Rogue screens draw them: sheet, x, y and the square's side. The server cuts them (rogue-adventure.css). */
+/** Adventure's item and building sprites, as mobile's Rogue screens draw them: sheet, x, y and the square's side. The server cuts them (rogue-skin.css). */
 export const SPRITES = {
   life: ['items', 48, 16, 16], coin: ['items', 48, 0, 16], shards: ['items', 32, 768, 16], deck: ['items', 48, 48, 16],
   refresh: ['items', 0, 80, 16], menu: ['items', 32, 64, 16], mag: ['items', 448, 63, 16], star: ['items', 464, 16, 16],

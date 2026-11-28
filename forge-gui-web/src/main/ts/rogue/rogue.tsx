@@ -54,7 +54,7 @@ const RUN_TOOLS: [string, TextKey][] = [['nextNode', 'lblRogueDevNextNode'], ['w
 
 /** Rogue Commander's page. The mode has no shelf of saved games, so it draws its pages in the campaign shell's box without CampaignShell. */
 export function RogueHub({ model, actions }: { model: Model; actions: Actions }) {
-  // Adventure's look (rogue-adventure.css) stays on except under another deck editor, which keeps its own look; the run's deck is in the Deck tab
+  // Adventure's look (rogue-skin.css) stays on except under another deck editor, which keeps its own look; the run's deck is in the Deck tab
   const covered = !!model.editor && !model.editor.removals;
   useEffect(() => {
     if (covered) return;
