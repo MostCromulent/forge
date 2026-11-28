@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { SidePanel } from '../campaign/campaign';
-import { Brings, Difficulty, WorldButtons } from './questduels';
+import { Brings, Difficulty, WorldButtons } from './duels';
 import { artUrl } from '../sleeves';
 import type { Actions } from '../actions';
 import type { QuestChallengeRow, QuestChallenges, QuestDuels } from '../protocol';

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { artUrl } from '../sleeves';
 import { skinIconUrl } from '../images';
 import { Pips } from '../symbols';
-import { BH, G, SPINE, TH, TW, Y0, isFolded, layout } from './conquestlayout';
+import { BH, G, SPINE, TH, TW, Y0, isFolded, layout } from './layout';
 import { DeckRow, SidePanel } from '../campaign/campaign';
 import { changeUi, ui } from '../ui';
 import type { Actions } from '../actions';
