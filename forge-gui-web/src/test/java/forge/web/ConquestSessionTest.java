@@ -24,7 +24,7 @@ import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.Localizer;
-import forge.web.campaign.ConquestGame;
+import forge.web.campaign.conquest.ConquestGame;
 import forge.web.deck.LegalityScope;
 import forge.web.deck.DeckImport;
 import forge.web.images.ImageFiles;

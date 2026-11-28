@@ -1,4 +1,4 @@
-package forge.web.campaign;
+package forge.web.campaign.quest;
 
 import forge.card.CardEdition;
 import forge.deck.DeckGroup;
@@ -19,6 +19,8 @@ import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
 import forge.util.Localizer;
 import forge.web.WebGuiBase;
+import forge.web.campaign.Campaign;
+import forge.web.campaign.RecordedWinLoseView;
 import forge.web.protocol.QuestProtocol.*;
 import forge.web.protocol.ToBrowser.*;
 

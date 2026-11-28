@@ -22,7 +22,7 @@ import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.ImageUtil;
 import forge.util.Localizer;
-import forge.web.campaign.QuestGame;
+import forge.web.campaign.quest.QuestGame;
 import org.testng.Assert;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.AfterMethod;

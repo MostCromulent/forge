@@ -1,4 +1,4 @@
-package forge.web.campaign;
+package forge.web.campaign.quest;
 
 import com.google.common.primitives.Doubles;
 import com.google.common.primitives.Ints;
@@ -48,6 +48,8 @@ import forge.util.IHasForgeLog;
 import forge.util.Localizer;
 import forge.util.storage.IStorage;
 import forge.web.WebGuiBase;
+import forge.web.campaign.Campaign;
+import forge.web.campaign.RecordedWinLoseView;
 import forge.web.deck.CardCatalog;
 import forge.web.deck.DeckCatalog;
 import forge.web.deck.DeckFacts;

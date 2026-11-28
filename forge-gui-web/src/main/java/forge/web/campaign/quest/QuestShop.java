@@ -1,4 +1,4 @@
-package forge.web.campaign;
+package forge.web.campaign.quest;
 
 import forge.deck.Deck;
 import forge.deck.DeckSection;

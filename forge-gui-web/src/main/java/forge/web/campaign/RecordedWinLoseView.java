@@ -98,13 +98,13 @@ public final class RecordedWinLoseView implements IWinLoseView<RecordedWinLoseVi
     }
 
     /** Cards shown face up under a title, as a reveal draws them. */
-    static RewardStep cardsStep(final String title, final List<PaperCard> cards, final boolean lost) {
+    public static RewardStep cardsStep(final String title, final List<PaperCard> cards, final boolean lost) {
         final List<PackCard> shown = cards.stream().map(c -> new PackCard(c.getName(), Foil.key(c), c.getRarity().name(), 0)).toList();
         return new RewardStep("CARDS", 0, lost ? "lost" : null, shown, 0, 0, false, null, null, null, title, null, null, null);
     }
 
     /** A booster opened from its wrapper. packImage is its booster picture, or null for Forge's own wrapper. */
-    static RewardStep packStep(final String name, final List<PaperCard> cards, final String packImage) {
+    public static RewardStep packStep(final String name, final List<PaperCard> cards, final String packImage) {
         final List<PackCard> shown = cards.stream().map(c -> new PackCard(c.getName(), Foil.key(c), c.getRarity().name(), 0)).toList();
         return new RewardStep("BOOSTER", 0, null, shown, 0, 0, false, name, null, null, null, null, null, packImage);
     }

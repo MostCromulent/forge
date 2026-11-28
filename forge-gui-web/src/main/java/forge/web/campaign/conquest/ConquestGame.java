@@ -1,4 +1,4 @@
-package forge.web.campaign;
+package forge.web.campaign.conquest;
 
 import forge.card.CardRarity;
 import forge.card.ColorSet;
@@ -33,6 +33,7 @@ import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.IHasForgeLog;
 import forge.util.Localizer;
+import forge.web.campaign.Campaign;
 import forge.web.deck.CardCatalog;
 import forge.web.deck.DeckCatalog;
 import forge.web.deck.DeckFacts;
