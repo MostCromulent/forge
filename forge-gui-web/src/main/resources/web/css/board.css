@@ -1319,7 +1319,7 @@ html:has(#match[hidden]) #coin-toss { display: none; }
 /* The opening hand's panel (opening.ts), drawn as the coin toss's. The hand itself is laid over its middle row (hand.css).
    The title and the answers rows are the same height, so that row is at the middle of the window, where the hand is */
 #opening { position: fixed; inset: 0 calc(var(--side-w) + 16px) 0 0; z-index: 68; display: grid; place-content: center; justify-items: center;
-  grid-template-rows: 76px calc(var(--open-w) * 88 / 63 + 12px) 76px; gap: 14px; background: radial-gradient(closest-side, #070910e6, #07091055); animation: backdrop-in .25s ease-out; }
+  grid-template-rows: 76px calc(var(--open-w) * 88 / 63 + 12px) 76px; gap: 14px; background: radial-gradient(closest-side, #070910d9, #07091000); animation: backdrop-in .25s ease-out; }
 #opening.closing { animation: backdrop-out .25s ease-in forwards; }
 /* Following the coin toss's panel, the backdrop is already dark, so it does not fade in a second time */
 #match:has(#coin-toss) #opening { animation: none; }
