@@ -21,16 +21,6 @@
 /* The hovered card grows 1.8 times. Its cost grows by only a fifth, so the symbols stay the size of a label. */
 #hand .card:hover .cost-badge { transform: scale(.67); }
 #hand .card .cost-badge .pip { position: relative; display: flex; border-radius: 50%; }
-/* A changed cost draws a fixed ring and a moving glow around each symbol. Cards playable from another zone get the same kind of ring. */
-#hand .card .cost-badge.changed { gap: 3px; }
-#hand .card .cost-badge.changed .pip { outline: 1.5px solid var(--cost-changed); outline-offset: 1px;
-  box-shadow: 0 0 5px 1px color-mix(in srgb, var(--cost-changed) 40%, transparent); }
-#hand .card .cost-badge.changed .pip::before {
-  content: ''; position: absolute; inset: -4px; z-index: -1; border-radius: 50%; pointer-events: none; mix-blend-mode: plus-lighter;
-  border: 2.5px solid color-mix(in srgb, var(--cost-changed) 50%, transparent); filter: url(#cost-warp-a) blur(1.2px);
-}
-#hand .card .cost-badge.changed .pip:nth-child(2n)::before { filter: url(#cost-warp-b) blur(1.2px); }
-html[data-motion="reduced"] #hand .card .cost-badge.changed .pip::before { filter: blur(2px); }
 /* A card revealed to other players shows a red eye in the top-left corner. The eye is on the same row as the cost. */
 /* Only cards in the hand show these two marks. A card anywhere else never shows them. */
 .card .seen, .card .owned-by { display: none; }
