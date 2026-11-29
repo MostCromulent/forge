@@ -17,16 +17,22 @@ import type { GameEvent, Prompt, PromptButton } from '../protocol';
 const mulligans = new Map<number, number>();
 /** The panel was open in the last frame. While the other players decide, it stays open with nothing to answer. */
 let open = false;
+/** The hand's cards at the end of the last frame. A card dealt since then is flown by its deal, not slid (motion.ts). */
+let lastHand = new Set<string>();
 
 export function resetOpening(): void {
   mulligans.clear();
   open = false;
+  lastHand = new Set();
   document.getElementById('opening')?.remove();
   document.getElementById('match')?.classList.remove('opening');
 }
 
-/** Run after the hand is drawn, so a change of layout slides the hand's cards from where they were. */
-export function renderOpening(model: Model, actions: Actions, events: readonly GameEvent[]): void {
+/**
+ * Run after the hand is drawn, so a change of layout slides the hand's cards from where they were. A hand that was hidden
+ * while who goes first was shown has not been seen anywhere, so it is not slid: its deal flies the cards into the panel (motion.ts).
+ */
+export function renderOpening(model: Model, actions: Actions, events: readonly GameEvent[], wasHidden: boolean): void {
   for (const e of events) {
     if (e.kind === 'gameStarted') mulligans.clear();
     if (e.kind === 'mulliganed') mulligans.set(e.player.ref, (mulligans.get(e.player.ref) ?? 0) + 1);
@@ -37,13 +43,16 @@ export function renderOpening(model: Model, actions: Actions, events: readonly G
   const idle = !p || (!p.ok.enabled && !p.cancel.enabled && p.selectable.length === 0);
   const show = before && (!!p?.opening || (open && idle));
   if (show !== open) {
-    slideHand(() => {
+    const move = () => {
       byId('match').classList.toggle('opening', show);
       // The fan was laid out for the old place this frame (renderHand)
       fanOut(byId('hand'));
-    });
+    };
+    if (wasHidden) move();
+    else slideHand(move);
   }
   open = show;
+  lastHand = new Set([...document.querySelectorAll<HTMLElement>('#hand .card')].map(el => el.dataset.key ?? ''));
   let panel = document.getElementById('opening');
   if (!show) {
     leave(panel?.classList.contains('closing') ? null : panel);
@@ -114,10 +123,11 @@ function answer(spec: PromptButton, cls: string, key: string, send: () => void):
 
 /**
  * Moves the hand between the panel and its row, sliding and resizing each card from where it was. The cards scale from their
- * bottom centre (hand.css), so that point is matched. A card already in flight, such as one being dealt, is left to its flight.
+ * bottom centre (hand.css), so that point is matched. A card being dealt, or already in flight, is left to its flight.
  */
 function slideHand(change: () => void): void {
-  const cards = [...document.querySelectorAll<HTMLElement>('#hand .card')].filter(el => el.getAnimations().length === 0 && el.offsetParent);
+  const cards = [...document.querySelectorAll<HTMLElement>('#hand .card')]
+    .filter(el => lastHand.has(el.dataset.key ?? '') && el.getAnimations().length === 0 && el.offsetParent);
   const was = cards.map(el => el.getBoundingClientRect());
   change();
   cards.forEach((el, i) => {

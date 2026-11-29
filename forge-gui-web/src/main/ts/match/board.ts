@@ -50,6 +50,7 @@ export function renderMatch(model: Model, actions: Actions, events: readonly Gam
   noteBoard();
   showStarter(model, actions, events);
   // The opening hand, the mulligan prompt and the phase pill wait until who goes first has been shown (board.css, motion.ts)
+  const wasStarting = byId('match').classList.contains('starting');
   byId('match').classList.toggle('starting', !g.Turn && starterShowing());
   noticeLosses(model, actions);
   // A prompt that offers cards or players to pick, or a spell to pick on the stack, dims everything else (board.css). Paying a cost does not count
@@ -93,7 +94,7 @@ export function renderMatch(model: Model, actions: Actions, events: readonly Gam
   renderHand(model, me(model), select);
   renderZones(model, actions, select);
   renderGameOver(model, g, actions);
-  renderOpening(model, actions, events);
+  renderOpening(model, actions, events, wasStarting);
   animateCardMoves(model, events);
 }
 
