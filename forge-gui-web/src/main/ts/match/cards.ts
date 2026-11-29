@@ -103,9 +103,9 @@ export function updateCard(el: HTMLElement, model: Model, card: CardView): void 
   }
   el.dataset.detained = detained ? '1' : '';
   el.classList.toggle('detained', detained);
-  // The board shows a small copy of the image. The preview (data-zoom) uses the full image
+  // The board shows a small copy of the image, unless the board is zoomed (boardzoom.ts). The preview (data-zoom) uses the full image
   const src = cardImageSrc(model, card);
-  const small = visible ? smallImage(src) : '';
+  const small = !visible ? '' : el.closest('.seat.zoomed') ? src : smallImage(src);
   if (setImage(q<HTMLImageElement>(el, 'img'), small)) {
     el.classList.remove('noimg');
   }

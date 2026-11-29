@@ -7,6 +7,7 @@ import { commanderTax, game, me, players, zone, deref, stackPick, stateOf, isLoc
 import { fanOut, renderHand, resetHand } from './hand';
 import { renderZones, togglePile, zoneTitle } from './zones';
 import { renderBattlefield } from './battlefield';
+import { resetZoom } from './boardzoom';
 import { watchBlockTap } from './combatdrag';
 import { followPointer, hoverPlayer, hoverable, inspectCard, inspectPlayer } from '../preview';
 import { foldStack, renderStack, resetStack } from './stack';
@@ -614,6 +615,7 @@ export function resetTable(): void {
   resetHand();
   resetOverlay();
   resetGameOver();
+  resetZoom();
   // The seats' markup outlives the game, so the next game's starting life would show as a change
   for (const life of document.querySelectorAll<HTMLElement>('#match .avatar .life')) delete life.dataset.life;
 }
