@@ -6,7 +6,7 @@
 import { appendSymbolText, cardImageSrc, imageUrl, setImage, setSymbolText } from './images';
 import { showFoil, tiltFoil } from './match/foil';
 import { changesOf, plain, sortRulesText, type Block, type Changes, type Line, type SortedText } from './match/rulestext';
-import { byId, pointerOn, q, replay, make, placeBeside } from './dom';
+import { byId, pointerOn, q, replay, make, placeBeside, reducedMotion } from './dom';
 import { changeUi, redrawUi, ui } from './ui';
 import { keyName } from './keys';
 import { boundKeys } from './settings';
@@ -79,13 +79,15 @@ export function nextFace(model: Model): void {
 
 /** How long the pointer must stay on a card or a player before a preview opens. An open preview moves to the next one at once. */
 const HOVER_DELAY_MS = 300;
+/** A hand card shows nothing until its preview grows out of it, so it waits less. The wait still keeps a pointer crossing the hand from opening previews */
+const HAND_DELAY_MS = 120;
 let opening: ReturnType<typeof setTimeout> | undefined;
 
 /** Shows a preview after the hover delay, or at once if one is already showing. Moving the pointer across the board opens nothing. */
-function afterRest(show: () => void): void {
+function afterRest(show: () => void, delay = HOVER_DELAY_MS): void {
   clearTimeout(opening);
   if (ui.hover) show();
-  else opening = setTimeout(show, HOVER_DELAY_MS);
+  else opening = setTimeout(show, delay);
 }
 
 // el has data-key and data-zoom, which is empty when the viewer may not see the card. data-from marks a hand card that is in another zone
@@ -100,7 +102,7 @@ export function hoverCard(el: HTMLElement | null): void {
   }
   afterRest(() => {
     if (el.isConnected) showCard(el);
-  });
+  }, overHand(el) ? HAND_DELAY_MS : HOVER_DELAY_MS);
 }
 
 function showCard(el: HTMLElement): void {
@@ -111,7 +113,7 @@ function showCard(el: HTMLElement): void {
   changeUi(u => { u.hover = { card, src, from, at: el }; u.faceIndex = 0; });
   if (card !== null) actions?.inspectCard(card);
   // A card that grows while it rises would make a preview beside it jump, so the preview stays hidden until the card settles.
-  // A preview over a hand card is placed from the card's slot, which the rise does not move
+  // A preview over a hand card grows out of the card wherever it is
   const zoom = byId('zoom');
   const rising = overHand(el) ? [] : (el.closest<HTMLElement>('.card') ?? el).getAnimations().filter(a => a instanceof CSSTransition);
   zoom.classList.toggle('settling', rising.length > 0);
@@ -320,6 +322,18 @@ function placeAtPointer(zoom: HTMLElement): void {
 /** A desktop hand card's preview is drawn over the card, as if the card grew to preview size, so the card is not shown twice. */
 const overHand = (el: HTMLElement): boolean => !isPortrait() && !!el.closest('#hand');
 
+/** Grows the preview out of the hand card, so the card seems to grow into it rather than being replaced. */
+function growFrom(zoom: HTMLElement, card: DOMRect): void {
+  const face = zoom.querySelector<HTMLElement>(zoom.classList.contains('text-card') ? '.detail' : '.shot');
+  if (!face) return;
+  const z = zoom.getBoundingClientRect(), f = face.getBoundingClientRect();
+  if (!f.width) return;
+  const s = card.width / f.width;
+  const dx = card.left - z.left - s * (f.left - z.left), dy = card.top - z.top - s * (f.top - z.top);
+  zoom.animate([{ transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${s})` }, { transformOrigin: '0 0', transform: 'none' }],
+    { duration: 200, easing: 'cubic-bezier(.33, 1, .68, 1)' });
+}
+
 /** Puts the preview beside its card, or over a hand card, inside the board clear of the side column. */
 function placeZoom(zoom: HTMLElement, at: HTMLElement): void {
   if (zoom.hidden || !at.isConnected) return;
@@ -328,16 +342,16 @@ function placeZoom(zoom: HTMLElement, at: HTMLElement): void {
   const left = 8;
   const right = side && side.width < window.innerWidth / 2 && side.left > card.right ? side.left - 8 : window.innerWidth - 8;
   const w = zoom.offsetWidth, h = zoom.offsetHeight;
+  const fresh = !zoom.classList.contains('placed') || !zoom.classList.contains('over-hand');
   zoom.classList.toggle('over-hand', overHand(at));
   if (overHand(at)) {
-    // The card may still be sliding back from beside another hovered card, so its slot is its centre less that slide
-    const slide = new DOMMatrix(getComputedStyle(at).transform === 'none' ? undefined : getComputedStyle(at).transform).e;
-    const centre = card.left + card.width / 2 - slide;
+    const centre = card.left + card.width / 2;
     const tab = zoom.querySelector<HTMLElement>('.from-tab');
     const above = tab?.offsetParent ? tab.offsetHeight + 8 : 0;
     zoom.classList.add('placed');
     zoom.style.left = `${Math.round(Math.min(Math.max(left, centre - w / 2), right - w))}px`;
     zoom.style.top = `${Math.round(Math.max(8 + above, window.innerHeight - h - 8))}px`;
+    if (fresh && !reducedMotion()) growFrom(zoom, card);
     return;
   }
   const after = card.right + ZOOM_GAP, before = card.left - ZOOM_GAP - w;
