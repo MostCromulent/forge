@@ -43,7 +43,7 @@ export interface UiState {
   /** The concede confirmation is open, from the game menu or its shortcut. */
   concedeAsk: boolean;
   /** The game menu behind the prompt's ⋯ button, or a dialog opened from it. */
-  gameMenu: 'menu' | 'stops' | 'decisions' | 'dev' | 'devSetup' | null;
+  gameMenu: 'menu' | 'stops' | 'decisions' | 'excludedSets' | 'dev' | 'devSetup' | null;
   /** The host stores the macro but does not report its state. The page tracks whether one is being recorded or is ready. */
   macro: 'none' | 'recording' | 'recorded';
   /** The volume control beside the options button is open. */
