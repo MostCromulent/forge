@@ -319,8 +319,8 @@ function placeAtPointer(zoom: HTMLElement): void {
   placeBeside(zoom, pointer.x, pointer.y, ZOOM_GAP);
 }
 
-/** A desktop hand card's preview is drawn over the card, as if the card grew to preview size, so the card is not shown twice. */
-const overHand = (el: HTMLElement): boolean => !isPortrait() && !!el.closest('#hand');
+/** A desktop hand card's preview is drawn over the card, as if the card grew to preview size, so the card is not shown twice. The opening hand's cards are already large (opening.ts). */
+const overHand = (el: HTMLElement): boolean => !isPortrait() && !!el.closest('#hand') && !el.closest('#match.opening');
 
 /** Grows the preview out of the hand card, so the card seems to grow into it rather than being replaced. */
 function growFrom(zoom: HTMLElement, card: DOMRect): void {

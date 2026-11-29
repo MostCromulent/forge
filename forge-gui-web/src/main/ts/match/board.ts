@@ -26,6 +26,7 @@ import type { CardView, GameEvent, PlayerView, ZoneType } from '../protocol';
 import { commandKind, renderEmblems } from './command';
 import { notePick, resetOverlay } from './overlay';
 import { resetStarter, showStarter, starterShowing, wentFirst } from './firstplayer';
+import { renderOpening, resetOpening } from './opening';
 import { announceTurn, resetTurnBanner } from './turnbanner';
 import { noticeLosses, renderGameOver, resetGameOver } from './gameover';
 import { hovers, isTouch, longPress } from '../press';
@@ -92,6 +93,7 @@ export function renderMatch(model: Model, actions: Actions, events: readonly Gam
   renderHand(model, me(model), select);
   renderZones(model, actions, select);
   renderGameOver(model, g, actions);
+  renderOpening(model, actions, events);
   animateCardMoves(model, events);
 }
 
@@ -606,6 +608,7 @@ export function resetTable(): void {
   stopWaiting();
   forgetPictures();
   resetStarter();
+  resetOpening();
   seating = null;
   shownSeat = null;
   outSaid = false;

@@ -33,6 +33,15 @@
   line-height: 1.15; overflow-wrap: anywhere; box-shadow: 0 1px 4px #000a; }
 #hand .card.foreign .owned-by small { display: block; font-size: .78em; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; opacity: .8; }
 #hand .card { flex: none; transform: translateY(var(--drop, 0px)) rotate(var(--tilt, 0deg)); transform-origin: 50% 100%; transition: transform .2s cubic-bezier(.2, .8, .2, 1), filter .3s ease; }
+/* The opening hand is laid out large and flat over the middle of the board, in the opening panel's middle row (opening.ts, board.css) */
+#match { --open-w: min(120px, calc((100vw - var(--side-w) - 160px) / 8)); }
+#match.opening #hand { position: fixed; z-index: 69; left: 0; right: calc(var(--side-w) + 16px); top: 50%; translate: 0 -50%; height: auto; margin: 0; padding: 0; gap: 12px;
+  align-items: center; --hand-w: var(--open-w); --hand-h: calc(var(--open-w) * 88 / 63); }
+#match.opening #hand::before { display: none; }
+#match.opening #hand .card { transform: none; }
+#match.opening #hand .card + .card { margin-left: 0; --lift: 0 4px 14px #000b; }
+/* A card chosen for the bottom of the library is dimmed */
+#match.opening #hand .card.highlighted { filter: brightness(.45) saturate(.6); outline: 2px solid var(--accent-2); outline-offset: 0; }
 /* Once the preview opens over the hovered card, the card is hidden under it. Opacity keeps the card's hover, which visibility would lose */
 body:has(#zoom.over-hand.placed:not([hidden], .settling)) #hand .card:hover { opacity: 0; }
 
