@@ -469,7 +469,7 @@ public final class ConquestGame implements Campaign, IHasForgeLog {
         // A card that cannot be exiled shows why, and is still listed
         final Function<PaperCard, String> problem = exile ? c -> null : c -> data.getExileProblem(List.of(c));
         final CataloguePage page = CardCatalog.of(cards).query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(),
-                q.offset(), true), problem, null, name -> 0, c -> new CardCatalog.Extra(data.isNewCard(c) ? Boolean.TRUE : null,
+                q.offset(), true, null), problem, null, name -> 0, c -> new CardCatalog.Extra(data.isNewCard(c) ? Boolean.TRUE : null,
                 exile ? data.getRetrieveCost(List.of(c)) : data.getExileValue(List.of(c)), null, null, null, null));
         return page.from(exile ? "exile" : "collection");
     }

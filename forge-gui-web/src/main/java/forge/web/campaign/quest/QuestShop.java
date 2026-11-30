@@ -161,7 +161,7 @@ final class QuestShop {
         final double multiplier = QuestSpellShop.updateMultiplier();
         final Map<PaperCard, Integer> using = shop ? Map.of() : decksUsing();
         final CataloguePage page = CardCatalog.of(shop ? cardsIn(stock) : cardsIn(owned)).query(q.request(), new CardCatalog.Query(q.text(),
-                q.colours(), q.type(), q.filters(), q.sort(), q.offset(), true), c -> null, null, name -> 0, c -> shop
+                q.colours(), q.type(), q.filters(), q.sort(), q.offset(), true, null), c -> null, null, name -> 0, c -> shop
                 ? new CardCatalog.Extra(null, QuestSpellShop.getCardValue(c), stock.count(c), owned.count(c), null, key(c))
                 : new CardCatalog.Extra(QuestGame.quest().getCards().isNew(c) ? Boolean.TRUE : null, salePrice(c, multiplier), owned.count(c), null,
                         !using.containsKey(c) ? null : using.get(c) == 1 ? Localizer.getInstance().getMessage("lblWebQuestInOneDeck")

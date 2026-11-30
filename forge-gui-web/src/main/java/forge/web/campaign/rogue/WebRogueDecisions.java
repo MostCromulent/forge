@@ -110,7 +110,7 @@ final class WebRogueDecisions implements RogueDecisions {
         for (int i = 0; i < cards.size(); i++) {
             ids.putIfAbsent(cards.get(i), i);
         }
-        return q -> all.query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(), q.offset(), true),
+        return q -> all.query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(), q.offset(), true, null),
                 c -> null, null, name -> 0, c -> new CardCatalog.Extra(null, null, null, null, null, String.valueOf(ids.get(c)))).from(COMMANDERS);
     }
 

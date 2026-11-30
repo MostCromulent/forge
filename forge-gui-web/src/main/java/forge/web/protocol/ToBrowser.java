@@ -245,11 +245,12 @@ public final class ToBrowser {
 
     /** hiddenBySwitch counts the matching cards the deck can't use. It is sent only when nothing else matched. */
     @Message("catalogue")
+    /** printed: the filters chose the printing each row shows, so the browser shows it in place of its own preferred printing. */
     public record CataloguePage(int request, List<CatalogueRow> rows, int total, int offset, int hiddenBySwitch, boolean ranked,
-            @Nullable String source) {
+            boolean printed, @Nullable String source) {
         /** The same page, marked with the mode's list it belongs to, so the browser never shows one list's cards as another's. */
         public CataloguePage from(final String list) {
-            return new CataloguePage(request, rows, total, offset, hiddenBySwitch, ranked, list);
+            return new CataloguePage(request, rows, total, offset, hiddenBySwitch, ranked, printed, list);
         }
     }
 

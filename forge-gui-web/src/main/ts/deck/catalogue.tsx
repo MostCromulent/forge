@@ -12,7 +12,7 @@ import type { Model } from '../model';
 import type { CataloguePage, CatalogueQuery, CatalogueRow, DeckSection, EditorState, LimitedEdition } from '../protocol';
 import { store, stored } from '../storage';
 import { isPlanar } from './planareditor';
-import { addCard, choosesPrintings, preferredPrinting } from './preferred';
+import { addCard, choosesPrintings, preferredPrinting, showPrintings } from './preferred';
 import { CARD_TYPES } from './decklist';
 import { t, type TextKey } from '../text';
 import { GROUP_NAMES, groupsOf, isCardPool } from '../formatmenu';
@@ -115,11 +115,14 @@ export function Catalogue({ model, actions, state, handlers, adding, stopAdding 
   // The deck's rules decide which cards are shown. A change of commander or check asks for the first page again
   const more = useCataloguePages(actions, query, page, [text, query.colours, type, query.filters, sort, filter.showAll, query.identity,
     filter.sets.join(), filter.format, state.check, state.identity, state.commanderWanted, adding]);
-  // Each card is shown in the printing this browser prefers. This applies to the tile, the table, the preview and the drag
+  // Each card is shown in the printing this browser prefers. This applies to the tile, the table, the preview and the drag.
+  // A filter on printings, such as a set or a rarity, shows the printing the server chose to match it instead
+  const filtered = !!page?.printed;
   const rows = (page?.rows ?? []).map(row => {
-    const key = choosesPrintings(state) ? preferredPrinting(row.name) : undefined;
+    const key = choosesPrintings(state) && !filtered ? preferredPrinting(row.name) : undefined;
     return key ? { ...row, image: key } : row;
   });
+  showPrintings(filtered ? rows : []);
   // A sealed pool that has just been opened is dealt onto its first page of cards
   const grid = useRef<HTMLDivElement>(null);
   const endIntro = useRef<() => void>(() => { });
