@@ -65,7 +65,7 @@ public enum CWorkshopFolders implements ICDoc {
                 // a card loaded from neither folder (no file recorded) counts as cardsfolder's
                 final String folder = folders.folderOf(rules);
                 folderOf.put(rules.getName(), folder != null ? folder : CardFolders.CARDS);
-                folders.add(rules);
+                folders.add(folder);
             }
         }
         final String saved = selected != null ? selected : FModel.getPreferences().getPref(FPref.WORKSHOP_FOLDER);
@@ -79,7 +79,7 @@ public enum CWorkshopFolders implements ICDoc {
         final PaperCard current = script.getCurrentCard();
         final CardFolders before = folders;
         // the open card leaves the editor if it isn't in the folder: ask about unsaved changes first
-        if (current != null && !inFolder(current, path) && !script.canSwitchAway(true)) {
+        if (current != null && !inFolder(current, path) && !isEmpty(path) && !script.canSwitchAway(true)) {
             // after the click that selected the row has been handled, or it selects it again
             SwingUtilities.invokeLater(() -> VWorkshopFolders.SINGLETON_INSTANCE.show(folders, selected));
             return;
@@ -98,20 +98,28 @@ public enum CWorkshopFolders implements ICDoc {
         FModel.getPreferences().save();
     }
 
-    /** Shows the selected folder's cards, and opens its first card unless the open one is in it (or is new). */
+    /**
+     * Shows the selected folder's cards, and opens its first card unless the open one is in it (or is new). An empty
+     * folder keeps the open card, so it can be moved there; cardsfolder itself opens none, its first card being arbitrary.
+     */
     private void showSelected() {
         final VWorkshopCatalog catalog = VWorkshopCatalog.SINGLETON_INSTANCE;
         catalog.showOnly(card -> inFolder(card, selected));
         final CCardScript script = CCardScript.SINGLETON_INSTANCE;
         final PaperCard current = script.getCurrentCard();
-        if (script.isEditingNewCard() || current != null && inFolder(current, selected)) {
+        final boolean empty = catalog.getCardManager().getFilteredItems().isEmpty();
+        if (script.isEditingNewCard() || current != null && (empty || inFolder(current, selected))) {
             if (current != null) {
                 catalog.getCardManager().setSelectedItem(current);
             }
             return;
         }
         // the new pool selects its first card without opening it
-        script.openCard(catalog.getCardManager().getSelectedItem());
+        script.openCard(selected.equals(CardFolders.CARDS) ? null : catalog.getCardManager().getSelectedItem());
+    }
+
+    private boolean isEmpty(final String path) {
+        return !folders.exists(path) || folders.nodeFor(path).count == 0;
     }
 
     private boolean inFolder(final PaperCard card, final String folder) {
@@ -136,8 +144,10 @@ public enum CWorkshopFolders implements ICDoc {
         GuiUtils.addMenuItem(menu, msg("lblWorkshopNewFolder"), null, () -> newFolder(node));
         GuiUtils.addMenuItem(menu, msg("lblWorkshopRenameFolder"), null, () -> rename(node), sub);
         GuiUtils.addMenuItem(menu, msg("lblWorkshopDeleteFolder"), null, () -> delete(node), sub);
-        GuiUtils.addSeparator(menu);
-        GuiUtils.addMenuItem(menu, msg("lblWorkshopMoveCardHere", card != null ? card.getName() : "…"), null, () -> move(card, node), movable);
+        if (card != null) {
+            GuiUtils.addSeparator(menu);
+            GuiUtils.addMenuItem(menu, msg("lblWorkshopMoveCardHere", card.getName()), null, () -> move(card, node), movable);
+        }
         menu.show(e.getComponent(), e.getX(), e.getY());
     }
 

@@ -1,5 +1,7 @@
 package forge.screens.workshop.views;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import javax.swing.JPanel;
@@ -36,6 +38,7 @@ public enum VWorkshopCatalog implements IVDoc<CWorkshopCatalog> {
     private final CardManager cardManager;
     private final CDetailPicture cDetailPicture = new CDetailPicture();
     private boolean replacingPool;
+    private final Set<String> renamedAway = new HashSet<>();
 
     //========== Constructor
     VWorkshopCatalog() {
@@ -88,9 +91,17 @@ public enum VWorkshopCatalog implements IVDoc<CWorkshopCatalog> {
         parentBody.add(cardManagerContainer, "push, grow");
     }
 
-    /** Every card the database holds now, a card saved in the Workshop included. */
+    /** Every card the database holds now, a card saved in the Workshop included and one renamed away left out. */
     public Iterable<PaperCard> allCards() {
-        return Iterables.concat(FModel.getMagicDb().getCommonCards().getAllCards(), FModel.getMagicDb().getVariantCards().getAllCards());
+        final Iterable<PaperCard> all = Iterables.concat(FModel.getMagicDb().getCommonCards().getAllCards(),
+            FModel.getMagicDb().getVariantCards().getAllCards());
+        return renamedAway.isEmpty() ? all : Iterables.filter(all, c -> !renamedAway.contains(c.getName()));
+    }
+
+    /** The database can't drop a card, so one whose Name line changed is hidden here until Forge restarts. */
+    public void renamed(final String oldName, final String newName) {
+        renamedAway.add(oldName);
+        renamedAway.remove(newName);
     }
 
     /**

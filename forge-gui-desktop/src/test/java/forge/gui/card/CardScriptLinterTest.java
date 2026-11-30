@@ -77,6 +77,9 @@ public class CardScriptLinterTest {
         Finding typo = linter.lint(HEAD + "A:SP$ DealDamage | ValidTgts$ Any | NumDmgg$ 3").stream()
             .filter(f -> f.code().equals("KEY-TYPO")).findFirst().orElseThrow();
         assertEquals(typo.replacement(), "NumDmg");
+        Finding braces = linter.lint("Name:Test\nManaCost:{1}{R}\nTypes:Instant\n").stream()
+            .filter(f -> f.code().equals("MANA")).findFirst().orElseThrow();
+        assertEquals(braces.replacement(), "1 R");
     }
 
     /** A card saved from the Workshop must land where getScriptFor will look for it. */
@@ -114,7 +117,7 @@ public class CardScriptLinterTest {
             assertEquals(folders.folderOf(mine), "custom/cards/my set");
             assertEquals(folders.folderOf(rulesAt(cards.resolve("a/abc.txt").toString())), "cardsfolder/a");
             assertEquals(folders.folderOf(rulesAt("b/bolt.txt")), "cardsfolder/b");
-            folders.add(mine);
+            folders.add(folders.folderOf(mine));
             assertEquals(folders.nodeFor("custom/cards").count, 1);
             assertTrue(folders.nodeFor("custom/cards/my set").children.containsKey("empty"), "an empty folder shows, to save into");
             assertTrue(CardFolders.inFolder("custom/cards/my set", "custom/cards"));
@@ -162,8 +165,9 @@ public class CardScriptLinterTest {
     @Test
     public void flagsScriptMistakes() {
         assertEquals(codes(HEAD + "A:SP$ DealDamge | ValidTgts$ Any | NumDmg$ 1"), List.of("API-UNKNOWN"));
-        assertEquals(codes(HEAD + "A:SP$ DealDamage | ValidTgts$ Any | NumDmgg$ 1"), List.of("KEY-TYPO", "MISSING-KEY"));
-        assertEquals(codes(HEAD + "A:SP$ DealDamage | ValidTgts$ Any | Numdmg$ 1"), List.of("KEY-CASE", "MISSING-KEY"));
+        assertEquals(codes(HEAD + "A:SP$ DealDamage | ValidTgts$ Any | NumDmgg$ 1"), List.of("KEY-TYPO"),
+            "the typo names the required param, so it isn't reported missing as well");
+        assertEquals(codes(HEAD + "A:SP$ DealDamage | ValidTgts$ Any | Numdmg$ 1"), List.of("KEY-CASE"));
         assertEquals(codes(HEAD + "A:SP$ Draw | Frobnicate$ 1"), List.of("UNKNOWN-KEY"));
         assertEquals(codes(HEAD + "A:SP$ Pump | Defined$ Self | CumulativeUpkeep$ True"), List.of("INTERNAL-KEY"));
         assertEquals(codes(HEAD + "A:SP$ Attach | Defined$ Self | AIValid$ Creature"), List.of("INTERNAL-KEY"),

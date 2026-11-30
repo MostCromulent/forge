@@ -136,6 +136,9 @@ public enum VWorkshopFolders implements IVDoc<CWorkshopFolders> {
                 root.add(t);
             }
         }
+        if (root.getChildCount() == 0) {
+            root.add(new DefaultMutableTreeNode(Localizer.getInstance().getMessage("lblWorkshopNoFolderMatch")));
+        }
         final Consumer<String> listener = onSelect;
         onSelect = p -> { };
         tree.setModel(new DefaultTreeModel(root));
@@ -246,7 +249,10 @@ public enum VWorkshopFolders implements IVDoc<CWorkshopFolders> {
             final JLabel label = (JLabel) super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, false);
             final CardFolders.Node n = value instanceof DefaultMutableTreeNode t && t.getUserObject() instanceof CardFolders.Node f ? f : null;
             label.setFont(WorkshopStyle.body());
-            label.setIcon(FOLDER);
+            label.setIcon(n != null ? FOLDER : null);
+            if (n == null) {
+                label.setForeground(WorkshopStyle.muted());
+            }
             label.setBorder(BorderFactory.createEmptyBorder(3, 2, 3, 6));
             if (n != null) {
                 final String muted = String.format("#%06x", WorkshopStyle.muted().getRGB() & 0xffffff);

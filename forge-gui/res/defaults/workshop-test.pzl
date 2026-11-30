@@ -4,12 +4,13 @@ Goal:Win
 Turns:999
 Difficulty:Easy
 HideGoal:true
-Description:The Card Workshop's test game. The card being tested is added to your hand. Nobody loses for drawing from an empty library, so the opponent, with no cards, does nothing. Edit this file to test from another position.
+Description:The Card Workshop's test game. The card being tested is added to your hand, and your library holds basic lands to draw. Nobody loses for drawing from an empty library, so the opponent, with no cards, does nothing. Edit this file to test from another position.
 [state]
 ActivePlayer=human
 ActivePhase=main1
 HumanLife=20
 AILife=20
 humanhand=
+humanlibrary=Plains; Island; Swamp; Mountain; Forest; Plains; Island; Swamp; Mountain; Forest
 humanbattlefield=Plains; Plains; Island; Island; Swamp; Swamp; Mountain; Mountain; Forest; Forest
 aibattlefield=

@@ -5,7 +5,6 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Insets;
-import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
@@ -21,7 +20,6 @@ import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextPane;
-import javax.swing.Scrollable;
 import javax.swing.SwingUtilities;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.SimpleAttributeSet;
@@ -149,9 +147,25 @@ public enum VCardProblems implements IVDoc<CCardProblems> {
         }
         if (suggestion != null) {
             final MouseAdapter link = new MouseAdapter() {
+                // the position under the mouse is the nearer gap between letters, so a click on the right half of a
+                // letter lands after it; a one-letter link needs the letter before the position checked too
                 private boolean onLink(final MouseEvent e) {
                     final int at = pane.viewToModel2D(e.getPoint());
-                    return at >= 0 && d.getCharacterElement(at).getAttributes().getAttribute(FIX) != null;
+                    return isFix(at, e) || isFix(at - 1, e);
+                }
+
+                private boolean isFix(final int at, final MouseEvent e) {
+                    if (at < 0 || at >= d.getLength() || d.getCharacterElement(at).getAttributes().getAttribute(FIX) == null) {
+                        return false;
+                    }
+                    try {
+                        final Rectangle2D from = pane.modelToView2D(at);
+                        final Rectangle2D to = pane.modelToView2D(at + 1);
+                        return e.getY() >= from.getY() && e.getY() < from.getMaxY()
+                            && (to.getY() != from.getY() || e.getX() >= from.getX() && e.getX() < to.getX());
+                    } catch (final BadLocationException ex) {
+                        return false;
+                    }
                 }
 
                 @Override
@@ -292,33 +306,5 @@ public enum VCardProblems implements IVDoc<CCardProblems> {
         final JPanel body = parentCell.getBody();
         body.setLayout(new MigLayout("insets 1, gap 0, wrap"));
         body.add(scroll, "w 100%, h 100%");
-    }
-
-    /** Follows the viewport's width, so the findings wrap instead of scrolling sideways. */
-    private static final class TrackingPanel extends JPanel implements Scrollable {
-        @Override
-        public Dimension getPreferredScrollableViewportSize() {
-            return getPreferredSize();
-        }
-
-        @Override
-        public int getScrollableUnitIncrement(final Rectangle r, final int orientation, final int direction) {
-            return 12;
-        }
-
-        @Override
-        public int getScrollableBlockIncrement(final Rectangle r, final int orientation, final int direction) {
-            return r.height;
-        }
-
-        @Override
-        public boolean getScrollableTracksViewportWidth() {
-            return true;
-        }
-
-        @Override
-        public boolean getScrollableTracksViewportHeight() {
-            return false;
-        }
     }
 }

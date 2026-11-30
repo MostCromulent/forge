@@ -142,20 +142,31 @@ final class ScriptCompletion {
         }
     }
 
-    /** The effect's own params first, then the shared ones, without those the engine sets itself. */
+    /**
+     * The required params first, then the effect's own, then the shared ones, then the rest; the hints only the AI
+     * reads come last. Params the engine sets itself are left out.
+     */
     private static Set<String> candidates(final ApiType api) {
         final CardScriptParams params = WorkshopLint.params();
-        final Set<String> out = new LinkedHashSet<>();
+        final Set<String> ordered = new LinkedHashSet<>();
+        params.requiredParams(api).forEach(ordered::addAll);
         final Set<String> own = params.ownParams(api);
         if (own != null) {
-            out.addAll(own);
+            ordered.addAll(own);
         }
-        out.addAll(params.sharedParams());
+        ordered.addAll(params.sharedParams());
         final Set<String> all = params.forApi(api);
         if (all != null) {
-            all.stream().filter(p -> !params.isInternal(p)).sorted().forEach(out::add);
+            all.stream().filter(p -> !params.isInternal(p)).sorted().forEach(ordered::add);
         }
+        final Set<String> out = new LinkedHashSet<>();
+        ordered.stream().filter(p -> !isAiHint(p)).forEach(out::add);
+        ordered.stream().filter(ScriptCompletion::isAiHint).forEach(out::add);
         return out;
+    }
+
+    private static boolean isAiHint(final String param) {
+        return param.length() > 2 && param.startsWith("AI") && Character.isUpperCase(param.charAt(2));
     }
 
     private void move(final int delta) {

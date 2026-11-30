@@ -46,11 +46,14 @@ public final class CardFolders {
     }
 
     private final File cardsDir, customDir;
+    private final Path cardsRoot, customRoot;
     private final Node cards, custom;
 
     public CardFolders(final File cardsDir, final File customDir) {
         this.cardsDir = cardsDir;
         this.customDir = customDir;
+        cardsRoot = cardsDir.toPath().toAbsolutePath().normalize();
+        customRoot = customDir.toPath().toAbsolutePath().normalize();
         cards = new Node(CARDS, cardsDir);
         custom = new Node(CUSTOM, customDir);
         // empty folders under custom/cards too, so a new card can be saved into one
@@ -69,8 +72,7 @@ public final class CardFolders {
     }
 
     /** Counts a card in its folder and every folder above it. */
-    public void add(final CardRules rules) {
-        final String folder = folderOf(rules);
+    public void add(final String folder) {
         for (Node n = folder == null ? null : nodeFor(folder), up; n != null; n = up) {
             n.count++;
             final int slash = n.path.lastIndexOf('/');
@@ -91,9 +93,7 @@ public final class CardFolders {
         if (!file.isAbsolute()) {
             return under(CARDS, file.getParent());                       // an entry of cardsfolder's zip
         }
-        final Path f = file.toAbsolutePath().normalize();
-        final Path customRoot = customDir.toPath().toAbsolutePath().normalize();
-        final Path cardsRoot = cardsDir.toPath().toAbsolutePath().normalize();
+        final Path f = file.normalize();
         if (f.startsWith(customRoot)) {
             return under(CUSTOM, customRoot.relativize(f).getParent());
         }

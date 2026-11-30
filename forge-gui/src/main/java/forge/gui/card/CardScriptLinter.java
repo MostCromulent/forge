@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.EnumUtils;
@@ -39,6 +40,7 @@ import forge.util.TextUtil;
 public final class CardScriptLinter {
 
     private static final String TO = " → ";
+    private static final Pattern DASH = Pattern.compile("\\s*[\u2014\u2013]\\s*");
 
     public enum Severity { ERROR, WARN }
 
@@ -336,8 +338,11 @@ public final class CardScriptLinter {
             }
 
             if (api != null) {
+                // a miscased or misspelt key already names the required one it should be
+                Set<String> fixes = out.stream().filter(f -> f.line() == ln && f.code().startsWith("KEY-") && f.replacement() != null)
+                    .map(Finding::replacement).collect(Collectors.toSet());
                 for (List<String> group : params.requiredParams(api)) {
-                    if (group.stream().noneMatch(keys::containsKey)) {
+                    if (group.stream().noneMatch(k -> keys.containsKey(k) || fixes.contains(k))) {
                         add(ln, Severity.ERROR, "MISSING-KEY", "`" + api + "` needs `" + String.join("$` or `", group) + "$`", api.toString());
                     }
                 }
@@ -499,8 +504,19 @@ public final class CardScriptLinter {
             if (cost.equalsIgnoreCase("no cost")) {
                 return;
             }
-            for (String tok : cost.split(" +")) {
-                if (!isManaToken(tok)) {
+            if (cost.isBlank()) {
+                add(ln, Severity.ERROR, "MANA", "empty mana cost", null);
+                return;
+            }
+            for (String tok : cost.trim().split(" +")) {
+                if (isManaToken(tok)) {
+                    continue;
+                }
+                // {1}{R} as printed: suggest the symbols the engine reads, when each one is one
+                String spaced = tok.matches("(\\{[^{}]+\\})+") ? tok.substring(1, tok.length() - 1).replace("}{", " ") : null;
+                if (spaced != null && Stream.of(spaced.split(" ")).allMatch(CardScriptLinter::isManaToken)) {
+                    out.add(new Finding(ln, Severity.ERROR, "MANA", "`" + tok + "`" + TO + "`" + spaced + "`", tok, spaced));
+                } else {
                     add(ln, Severity.ERROR, "MANA", "`" + tok + "`" + TO + "not a mana symbol", tok);
                 }
             }
@@ -511,6 +527,12 @@ public final class CardScriptLinter {
             // the type lists load with the card database; before that, every subtype would look unknown
             if (!CardType.Constant.LOADED.isSet()) {
                 return;
+            }
+            // the dash between card types and subtypes on a printed card isn't written in a script
+            if (DASH.matcher(types).find()) {
+                String fixed = DASH.matcher(types).replaceAll(" ").trim();
+                out.add(new Finding(ln, Severity.ERROR, "TYPE-DASH", "`" + types.trim() + "`" + TO + "`" + fixed + "`", types.trim(), fixed));
+                types = fixed;
             }
             // parse as the engine does: it matches multi-word types first, and files every word it doesn't know as a subtype
             for (String t : CardType.parse(types.trim(), false).getSubtypes()) {

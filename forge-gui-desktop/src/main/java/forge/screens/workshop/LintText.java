@@ -20,7 +20,7 @@ public final class LintText {
         Map.entry("ORPHAN", "Remove it, or refer to it from the line that should use it."),
         Map.entry("DUP-PARAM", "Remove one of them."),
         Map.entry("COST", "Check the cost's spelling."),
-        Map.entry("MANA", "Write each symbol separately, for example `W W`."),
+        Map.entry("MANA", "Write each symbol separately, for example `1 R`, or `no cost`."),
         Map.entry("NO-MANACOST", "Every card that isn't a land needs one."),
         Map.entry("TYPE-UNKNOWN", "The engine accepts it, but choices of a creature type won't offer it."),
         Map.entry("LEX-DOLLAR", "Write it as a parameter, for example `NumDmg$ 3`."),
@@ -64,7 +64,12 @@ public final class LintText {
                     ? "The cost `" + t + "` doesn't parse."
                     : "`" + t + "` isn't a cost the engine knows, so it's treated as free.";
             case "MANA":
-                return "`" + t + "` isn't a mana symbol.";
+                if (t == null) {
+                    return "The mana cost is empty.";
+                }
+                return r != null ? "Mana is written without braces. Did you mean `" + r + "`?" : "`" + t + "` isn't a mana symbol.";
+            case "TYPE-DASH":
+                return "A script's type line has no dash. Did you mean `" + r + "`?";
             case "NO-MANACOST":
                 return "This card has no `ManaCost` line.";
             case "TYPE-TYPO":

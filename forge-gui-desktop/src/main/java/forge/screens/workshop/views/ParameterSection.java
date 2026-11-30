@@ -32,7 +32,7 @@ import forge.util.Localizer;
 import net.miginfocom.swing.MigLayout;
 
 /** The parameters the effect on the caret's line accepts, under the script. Clicking one adds it to the line. */
-public final class ParameterSection extends JPanel {
+public final class ParameterSection extends TrackingPanel {
 
     private static final Color SET = WorkshopStyle.SET;
     private static final Color MISSING = WorkshopStyle.ERROR;
@@ -43,7 +43,7 @@ public final class ParameterSection extends JPanel {
     private boolean showAllShared;
 
     ParameterSection() {
-        super(new BorderLayout());
+        setLayout(new BorderLayout());
         setOpaque(false);
         setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, FSkin.getColor(FSkin.Colors.CLR_BORDERS).getColor()));
         content.setLayout(new MigLayout("insets 6 8 6 8, gap 8 2, wrap 2", "[" + labelWidth() + "!][grow,fill]"));
@@ -158,9 +158,10 @@ public final class ParameterSection extends JPanel {
         return row;
     }
 
-    /** {@code state} colours the text: green when on the line, red with a "!" when required and missing. */
+    /** {@code state} colours the text: green with a tick when on the line, red with a "!" when required and missing. */
     private JComponent chip(final String param, final Color state) {
-        final String mark = state == MISSING ? "! " : "";
+        final String tick = WorkshopStyle.code().canDisplay('\u2713') ? "\u2713 " : "+ ";
+        final String mark = state == MISSING ? "! " : state == SET ? tick : "";
         final JLabel chip = WorkshopStyle.label(mark + param, WorkshopStyle.code(), state != null ? state : WorkshopStyle.text());
         final Color face = FSkin.getColor(FSkin.Colors.CLR_INACTIVE).getColor();
         final Color hover = FSkin.getColor(FSkin.Colors.CLR_ACTIVE).getColor();

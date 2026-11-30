@@ -253,6 +253,7 @@ public enum VCardScript implements IVDoc<CCardScript> {
         toolbar.add(btnTest, "w 84!, h 26!");
         body.add(toolbar, "w 100%");
         body.add(scrollScript, "w 100%, h 100%, pushy");
-        body.add(parameters, "w 100%, h pref!");
+        // a fixed share, so the script doesn't jump as the caret moves on and off ability lines
+        body.add(new FScrollPane(parameters, false), "w 100%, h 30%!");
     }
 }

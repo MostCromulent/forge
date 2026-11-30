@@ -315,7 +315,8 @@ public enum CCardScript implements ICDoc {
 
     /** Plays the card, as written, in the Workshop's test game; unsaved changes are saved first. */
     private void testCard() {
-        if (hasChanges() && !saveChanges()) {
+        if (hasChanges() && (!FOptionPane.showConfirmDialog(Localizer.getInstance().getMessage("lblWorkshopSaveBeforeTest"),
+                Localizer.getInstance().getMessage("lblWorkshopTest")) || !saveChanges())) {
             return;
         }
         if (currentCard == null) {
@@ -480,6 +481,12 @@ public enum CCardScript implements ICDoc {
                 e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
             return false;
         }
+        final long errors = lastLint == null || !lastLint.text().equals(text) ? 0
+            : lastLint.findings().stream().filter(f -> f.severity() == CardScriptLinter.Severity.ERROR).count();
+        if (errors > 0 && !FOptionPane.showConfirmDialog(Localizer.getInstance().getMessage("lblWorkshopSaveWithErrors", errors),
+                Localizer.getInstance().getMessage("lblSave"))) {
+            return false;
+        }
         final CardDb cardDb = newRules.isVariant() ? FModel.getMagicDb().getVariantCards() :
             FModel.getMagicDb().getCommonCards();
 
@@ -510,6 +517,9 @@ public enum CCardScript implements ICDoc {
         if (newRules.getName().equals(oldName)) {
             Card.updateCard(currentCard);
         } else {
+            if (oldName != null) {
+                VWorkshopCatalog.SINGLETON_INSTANCE.renamed(oldName, newRules.getName());
+            }
             currentCard = cardDb.getCard(newRules.getName());
             CWorkshopFolders.SINGLETON_INSTANCE.refresh();
             if (currentCard != null) {
