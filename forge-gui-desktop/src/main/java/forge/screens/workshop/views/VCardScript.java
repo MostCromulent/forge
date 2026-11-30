@@ -30,7 +30,6 @@ import forge.gui.framework.IVDoc;
 import forge.localinstance.skin.FSkinProp;
 import forge.screens.workshop.controllers.CCardScript;
 import forge.screens.workshop.controllers.LintResult;
-import forge.toolbox.FComboBoxWrapper;
 import forge.toolbox.FLabel;
 import forge.toolbox.FScrollPane;
 import forge.toolbox.FSkin;
@@ -38,7 +37,7 @@ import forge.toolbox.FTextPane;
 import forge.util.Localizer;
 import net.miginfocom.swing.MigLayout;
 
-/**
+/** 
  * Assembles Swing components of workshop card script tab.
  *
  * <br><br><i>(V at beginning of class name denotes a view class.)</i>
@@ -48,7 +47,7 @@ public enum VCardScript implements IVDoc<CCardScript> {
     SINGLETON_INSTANCE;
 
     private static final Pattern LINE_PREFIX = Pattern.compile("^(SVar:[^:]+:|[A-Za-z]+:)");
-    private static final Pattern PARAM = Pattern.compile("\\b([A-Za-z][A-Za-z0-9]*)\\$");
+    static final Pattern PARAM = Pattern.compile("\\b([A-Za-z][A-Za-z0-9]*)\\$");
     private static final Pattern DESCRIPTION = Pattern.compile("(?:Description|Desc)\\$\\s*([^|]*)");
 
     // Fields used with interface IVDoc
@@ -73,8 +72,9 @@ public enum VCardScript implements IVDoc<CCardScript> {
     private final FLabel btnSave = new FLabel.Builder().opaque().hoverable().fontSize(WorkshopStyle.BODY)
         .text(Localizer.getInstance().getMessage("lblSave")).icon(FSkin.getIcon(FSkinProp.ICO_SAVE)).enabled(false).build();
     private final FLabel btnNewCard = new FLabel.Builder().opaque().hoverable().fontSize(WorkshopStyle.BODY)
-        .text(Localizer.getInstance().getMessage("lblWorkshopNewCard")).icon(FSkin.getIcon(FSkinProp.ICO_NEW)).build();
-    private final FComboBoxWrapper<String> cbNewCardLocation = new FComboBoxWrapper<>();
+        .text(Localizer.getInstance().getMessage("lblWorkshopNew")).icon(FSkin.getIcon(FSkinProp.ICO_NEW)).build();
+    private final FLabel btnTest = new FLabel.Builder().opaque().hoverable().fontSize(WorkshopStyle.BODY)
+        .text(Localizer.getInstance().getMessage("lblWorkshopTest")).icon(FSkin.getIcon(FSkinProp.ICO_DOCK_MACRO_PLAY)).build();
 
     //========== Constructor
     VCardScript() {
@@ -95,9 +95,6 @@ public enum VCardScript implements IVDoc<CCardScript> {
         gutter = new ScriptGutter(txtScript, WorkshopStyle.muted());
         scrollScript.setRowHeaderView(gutter);
         scrollScript.getRowHeader().setOpaque(false);
-        cbNewCardLocation.addItem(Localizer.getInstance().getMessage("lblWorkshopUpcoming"));
-        cbNewCardLocation.addItem(Localizer.getInstance().getMessage("lblWorkshopCustomCards"));
-        cbNewCardLocation.setSkinFont(FSkin.getFont());
         painters.put(Severity.ERROR, new SquigglePainter(WorkshopStyle.ERROR, true));
         painters.put(Severity.WARN, new SquigglePainter(WorkshopStyle.WARNING, false));
         styles.put("plain", color(FSkin.getColor(FSkin.Colors.CLR_TEXT).getColor()));
@@ -127,9 +124,8 @@ public enum VCardScript implements IVDoc<CCardScript> {
         return btnNewCard;
     }
 
-    /** 0: cardsfolder/upcoming, 1: the custom cards folder. */
-    public FComboBoxWrapper<String> getCbNewCardLocation() {
-        return cbNewCardLocation;
+    public FLabel getBtnTest() {
+        return btnTest;
     }
 
     public ParameterSection getParameters() {
@@ -203,41 +199,58 @@ public enum VCardScript implements IVDoc<CCardScript> {
 
     //========== Overridden methods
 
+    /* (non-Javadoc)
+     * @see forge.gui.framework.IVDoc#getDocumentID()
+     */
     @Override
     public EDocID getDocumentID() {
         return EDocID.WORKSHOP_CARDSCRIPT;
     }
 
+    /* (non-Javadoc)
+     * @see forge.gui.framework.IVDoc#getTabLabel()
+     */
     @Override
     public DragTab getTabLabel() {
         return tab;
     }
 
+    /* (non-Javadoc)
+     * @see forge.gui.framework.IVDoc#getLayoutControl()
+     */
     @Override
     public CCardScript getLayoutControl() {
         return CCardScript.SINGLETON_INSTANCE;
     }
 
+    /* (non-Javadoc)
+     * @see forge.gui.framework.IVDoc#setParentCell(forge.gui.framework.DragCell)
+     */
     @Override
     public void setParentCell(final DragCell cell0) {
         this.parentCell = cell0;
     }
 
+    /* (non-Javadoc)
+     * @see forge.gui.framework.IVDoc#getParentCell()
+     */
     @Override
     public DragCell getParentCell() {
         return this.parentCell;
     }
 
+    /* (non-Javadoc)
+     * @see forge.gui.framework.IVDoc#populate()
+     */
     @Override
     public void populate() {
         final JPanel body = parentCell.getBody();
         body.setLayout(new MigLayout("insets 1, gap 0, wrap"));
         final JPanel toolbar = new JPanel(new MigLayout("insets 4 6 4 6, gap 6"));
         toolbar.setOpaque(false);
-        toolbar.add(btnSave, "w 90!, h 26!");
-        toolbar.add(btnNewCard, "w 120!, h 26!");
-        toolbar.add(new FLabel.Builder().text(Localizer.getInstance().getMessage("lblWorkshopSaveNewTo")).fontSize(WorkshopStyle.BODY).build(), "gapleft push, h 26!");
-        cbNewCardLocation.addTo(toolbar, "h 26!");
+        toolbar.add(btnSave, "w 84!, h 26!");
+        toolbar.add(btnNewCard, "w 84!, h 26!");
+        toolbar.add(btnTest, "w 84!, h 26!");
         body.add(toolbar, "w 100%");
         body.add(scrollScript, "w 100%, h 100%, pushy");
         body.add(parameters, "w 100%, h pref!");

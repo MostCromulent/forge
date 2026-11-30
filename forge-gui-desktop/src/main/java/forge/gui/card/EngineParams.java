@@ -247,7 +247,7 @@ public final class EngineParams {
         return hierarchyReads(ai, SpellAbilityAi.class);
     }
 
-    /** The params with this scan filling every gap, as the Card Workshop and the lint tests use them. */
+    /** The params with this scan filling every gap. */
     public CardScriptParams cardScriptParams() {
         return new CardScriptParams(scanned());
     }

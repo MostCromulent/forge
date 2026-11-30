@@ -47,10 +47,6 @@ public final class CardScriptLinter {
      * {@code replacement} the text the linter suggests instead of it, if it names one.
      */
     public record Finding(int line, Severity severity, String code, String message, String token, String replacement) {
-        public Finding(int line, Severity severity, String code, String message, String token) {
-            this(line, severity, code, message, token, null);
-        }
-
         @Override
         public String toString() {
             return line + ": [" + severity + "] " + code + " " + message;
@@ -558,7 +554,7 @@ public final class CardScriptLinter {
         }
 
         private void add(int ln, Severity s, String code, String msg, String token) {
-            out.add(new Finding(ln, s, code, msg, token));
+            out.add(new Finding(ln, s, code, msg, token, null));
         }
     }
 

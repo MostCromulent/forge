@@ -1,7 +1,6 @@
 package forge.screens.workshop;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import forge.gui.FThreads;
 import forge.gui.card.CardScriptParams;
@@ -13,43 +12,24 @@ import forge.gui.card.EngineParams;
  */
 public final class WorkshopLint {
 
-    private static volatile CardScriptParams scanned;
-    private static boolean started;
-    private static final List<Runnable> waiting = new ArrayList<>();
+    private static volatile CompletableFuture<CardScriptParams> scan;
 
     private WorkshopLint() { }
 
     public static CardScriptParams params() {
-        final CardScriptParams p = scanned;
-        return p != null ? p : CardScriptParams.get();
+        return isScanned() ? scan.join() : CardScriptParams.get();
     }
 
     public static boolean isScanned() {
-        return scanned != null;
+        final CompletableFuture<CardScriptParams> s = scan;
+        return s != null && s.isDone() && !s.isCompletedExceptionally();
     }
 
     /** Starts the scan once. {@code onReady} runs on the EDT when it finishes, or at once if it has. */
     public static synchronized void start(final Runnable onReady) {
-        if (scanned != null) {
-            FThreads.invokeInEdtLater(onReady);
-            return;
+        if (scan == null) {
+            scan = CompletableFuture.supplyAsync(() -> EngineParams.get().cardScriptParams());
         }
-        waiting.add(onReady);
-        if (started) {
-            return;
-        }
-        started = true;
-        final Thread thread = new Thread(() -> {
-            final CardScriptParams result = EngineParams.get().cardScriptParams();
-            final List<Runnable> ready;
-            synchronized (WorkshopLint.class) {
-                scanned = result;
-                ready = new ArrayList<>(waiting);
-                waiting.clear();
-            }
-            ready.forEach(FThreads::invokeInEdtLater);
-        }, "Workshop param scan");
-        thread.setDaemon(true);
-        thread.start();
+        scan.thenRun(() -> FThreads.invokeInEdtLater(onReady));
     }
 }

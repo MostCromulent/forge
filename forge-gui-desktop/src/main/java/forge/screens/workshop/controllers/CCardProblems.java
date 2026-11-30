@@ -11,7 +11,7 @@ public enum CCardProblems implements ICDoc {
     CCardProblems() {
         final VCardProblems view = VCardProblems.SINGLETON_INSTANCE;
         view.setOnLine(CCardScript.SINGLETON_INSTANCE::goToLine);
-        view.setOnFix((index, f) -> CCardScript.SINGLETON_INSTANCE.replaceInLine(f.line(), LintText.target(f), LintText.suggestion(f)));
+        view.setOnFix(f -> CCardScript.SINGLETON_INSTANCE.replaceInLine(f.line(), LintText.target(f), LintText.suggestion(f)));
         CCardScript.SINGLETON_INSTANCE.addLintListener(view::show);
     }
 

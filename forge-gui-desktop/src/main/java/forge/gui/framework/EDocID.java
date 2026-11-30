@@ -39,6 +39,7 @@ import forge.screens.home.settings.VSubmenuReleaseNotes;
 import forge.screens.workshop.views.VCardProblems;
 import forge.screens.workshop.views.VCardScript;
 import forge.screens.workshop.views.VWorkshopCatalog;
+import forge.screens.workshop.views.VWorkshopFolders;
 
 /**
  * These are the identifiers for tabs found in the drag layout.
@@ -62,6 +63,7 @@ public enum EDocID {
     EDITOR_OATHBREAKER (VOathbreakerDecks.SINGLETON_INSTANCE),
     EDITOR_LOG(VEditorLog.SINGLETON_INSTANCE),
 
+    WORKSHOP_FOLDERS (VWorkshopFolders.SINGLETON_INSTANCE),
     WORKSHOP_CATALOG (VWorkshopCatalog.SINGLETON_INSTANCE),
     WORKSHOP_PROBLEMS (VCardProblems.SINGLETON_INSTANCE),
     WORKSHOP_CARDSCRIPT (VCardScript.SINGLETON_INSTANCE),

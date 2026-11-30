@@ -70,8 +70,8 @@ final class ScriptCompletion {
         });
         bind("UP", "completionUp", () -> move(-1));
         bind("DOWN", "completionDown", () -> move(1));
-        bind("ENTER", "completionInsert", this::insert);
-        bind("TAB", "completionInsert", this::insert);
+        bind("ENTER", "completionInsertEnter", this::insert);
+        bind("TAB", "completionInsertTab", this::insert);
         bind("ESCAPE", "completionClose", () -> popup.setVisible(false));
     }
 

@@ -239,7 +239,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         LEGACY_ORDER_COMBATANTS("false"),
 
         DEV_MODE_ENABLED ("false"),
-        WORKSHOP_NEW_CARD_LOCATION ("upcoming"),
+        WORKSHOP_FOLDER ("custom/cards"),
         DEV_LOG_ENTRY_TYPE (GameLogVerbosity.MEDIUM.name()),
         DEV_LOG_CUSTOM_TYPES (defaultCustomLogTypes()),
         UI_LOG_SHOW_CARD_IMAGES ("true"),

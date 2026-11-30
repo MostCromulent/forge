@@ -1,6 +1,7 @@
 package forge.gui.card;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
 
@@ -11,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -24,11 +26,13 @@ import java.util.stream.Stream;
 import org.testng.SkipException;
 import org.testng.annotations.Test;
 
+import forge.card.CardRules;
 import forge.card.CardType;
 import forge.game.ability.ApiType;
 import forge.game.trigger.TriggerType;
 import forge.gui.card.CardScriptLinter.Finding;
 import forge.gui.card.CardScriptLinter.Severity;
+import forge.screens.workshop.CardFolders;
 import forge.util.FileSection;
 import forge.util.FileUtil;
 
@@ -90,9 +94,46 @@ public class CardScriptLinterTest {
         CardScriptInfo script = CardScriptInfo.newCard("Name:Zz Test Card\n");
         assertTrue(script.saveAs(dir.toFile(), "Zz Test Card", script.getText()));
         assertTrue(Files.exists(dir.resolve("zz_test_card.txt")));
-        assertTrue(!script.isNew());
+        assertFalse(script.isNew());
         Files.delete(dir.resolve("zz_test_card.txt"));
         Files.delete(dir);
+    }
+
+    /**
+     * The Workshop's folder tree places a card by the file it was loaded from: anywhere under custom/cards, under
+     * cardsfolder, or in cardsfolder's zip. A folder holds the cards of its subfolders, and cardsfolder itself saves
+     * new cards to upcoming.
+     */
+    @Test
+    public void foldersPlaceCardsByTheirFile() throws IOException {
+        Path cards = Files.createTempDirectory("cards"), custom = Files.createTempDirectory("custom");
+        try {
+            Files.createDirectories(custom.resolve("my set/empty"));
+            CardFolders folders = new CardFolders(cards.toFile(), custom.toFile());
+            CardRules mine = rulesAt(custom.resolve("my set/spark.txt").toString());
+            assertEquals(folders.folderOf(mine), "custom/cards/my set");
+            assertEquals(folders.folderOf(rulesAt(cards.resolve("a/abc.txt").toString())), "cardsfolder/a");
+            assertEquals(folders.folderOf(rulesAt("b/bolt.txt")), "cardsfolder/b");
+            folders.add(mine);
+            assertEquals(folders.nodeFor("custom/cards").count, 1);
+            assertTrue(folders.nodeFor("custom/cards/my set").children.containsKey("empty"), "an empty folder shows, to save into");
+            assertTrue(CardFolders.inFolder("custom/cards/my set", "custom/cards"));
+            assertFalse(CardFolders.inFolder("custom/cards/my settings", "custom/cards/my set"));
+            assertEquals(folders.newCardDir("cardsfolder"), cards.resolve("upcoming").toFile());
+            assertEquals(folders.newCardDir("custom/cards/my set/empty"), custom.resolve("my set/empty").toFile());
+        } finally {
+            for (Path root : List.of(cards, custom)) {
+                try (Stream<Path> walk = Files.walk(root)) {
+                    walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+                }
+            }
+        }
+    }
+
+    private static CardRules rulesAt(String path) {
+        CardRules rules = CardRules.fromScript(List.of("Name:Zz Folder Test", "ManaCost:1", "Types:Instant"));
+        rules.setPath(path);
+        return rules;
     }
 
     /** The Workshop's text pane holds \n line ends, so a CRLF script must give the same offsets. */

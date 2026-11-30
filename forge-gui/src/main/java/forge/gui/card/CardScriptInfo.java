@@ -17,6 +17,7 @@
  */
 package forge.gui.card;
 
+import forge.card.CardRules;
 import forge.localinstance.properties.ForgeConstants;
 import forge.util.FileUtil;
 import forge.util.TextUtil;
@@ -98,6 +99,19 @@ public final class CardScriptInfo {
     }
 
     private static Map<String, CardScriptInfo> allScripts = new ConcurrentHashMap<>();
+
+    /**
+     * The script a card was loaded from, which may be in any subfolder of the custom cards folder; else the one
+     * found by its name in the usual folders. Read from the file each time: a script moved away and back must not
+     * come back as the text it had when it left.
+     */
+    public static CardScriptInfo getScriptFor(final CardRules rules) {
+        final String path = rules.getPath();
+        if (path != null && new File(path).isFile()) {
+            return new CardScriptInfo(FileUtil.readFileToString(new File(path)), new File(path));
+        }
+        return getScriptFor(rules.getNormalizedName());
+    }
     public static CardScriptInfo getScriptFor(final String name) {
         CardScriptInfo script = allScripts.get(name);
         if (script == null) { //attempt to load script if not previously loaded

@@ -24,17 +24,20 @@ final class WorkshopStyle {
     /** Extra space between lines, as a fraction of the line height, shared by the script and the findings. */
     static final float LINE_SPACING = 0.25f;
 
-    static final Color ERROR = new Color(255, 107, 94);
-    static final Color WARNING = new Color(242, 193, 78);
-    static final Color SET = new Color(127, 209, 139);
-    static final Color KEY = new Color(140, 195, 236);
-    static final Color PARAM = new Color(199, 163, 255);
-    static final Color TEXT_VALUE = new Color(154, 214, 160);
-    static final Color CURRENT_LINE = new Color(255, 255, 255, 16);
-    static final Color SEPARATOR = new Color(255, 255, 255, 28);
+    /** A skin with dark text has a light background, where the script colours must be darker to read. */
+    private static final boolean LIGHT = !FSkin.isColorBright(FSkin.getColor(FSkin.Colors.CLR_TEXT).getColor());
+
+    static final Color ERROR = LIGHT ? new Color(196, 43, 28) : new Color(255, 107, 94);
+    static final Color WARNING = LIGHT ? new Color(166, 110, 0) : new Color(242, 193, 78);
+    static final Color SET = LIGHT ? new Color(30, 120, 50) : new Color(127, 209, 139);
+    static final Color KEY = LIGHT ? new Color(25, 95, 160) : new Color(140, 195, 236);
+    static final Color PARAM = LIGHT ? new Color(120, 60, 190) : new Color(199, 163, 255);
+    static final Color TEXT_VALUE = LIGHT ? new Color(40, 115, 55) : new Color(154, 214, 160);
+    static final Color CURRENT_LINE = FSkin.getColor(FSkin.Colors.CLR_TEXT).alphaColor(16).getColor();
 
     // the logical "Monospaced" font is Courier on Windows, thin and unlike the rest of the skin
     private static final String CODE_FAMILY = pickCodeFamily();
+    private static final Font CODE = new Font(CODE_FAMILY, Font.PLAIN, BODY);
 
     private WorkshopStyle() { }
 
@@ -49,7 +52,7 @@ final class WorkshopStyle {
     }
 
     static Font code() {
-        return new Font(CODE_FAMILY, Font.PLAIN, BODY);
+        return CODE;
     }
 
     static String codeFamily() {
@@ -87,6 +90,7 @@ final class WorkshopStyle {
         return (int) Math.ceil(new TextLayout(text, font, frc).getAdvance()) + 2;
     }
 
+    /** The text colour mixed towards grey, opaque so it also works as an HTML colour in the folder tree. */
     static Color muted() {
         final Color c = text();
         return new Color((c.getRed() * 2 + 128) / 3, (c.getGreen() * 2 + 128) / 3, (c.getBlue() * 2 + 128) / 3);

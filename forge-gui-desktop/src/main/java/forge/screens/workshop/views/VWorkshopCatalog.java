@@ -1,5 +1,7 @@
 package forge.screens.workshop.views;
 
+import java.util.function.Predicate;
+
 import javax.swing.JPanel;
 
 import com.google.common.collect.Iterables;
@@ -33,16 +35,19 @@ public enum VWorkshopCatalog implements IVDoc<CWorkshopCatalog> {
     private final ItemManagerContainer cardManagerContainer = new ItemManagerContainer();
     private final CardManager cardManager;
     private final CDetailPicture cDetailPicture = new CDetailPicture();
+    private boolean replacingPool;
 
     //========== Constructor
     VWorkshopCatalog() {
         this.cardManager = new CardManager(cDetailPicture, true, false, false);
         this.cardManager.setCaption(localizer.getMessage("lblCatalog"));
-        final Iterable<PaperCard> allCards = Iterables.concat(FModel.getMagicDb().getCommonCards().getAllCards(), FModel.getMagicDb().getVariantCards().getAllCards());
-        this.cardManager.setPool(ItemPool.createFrom(allCards, PaperCard.class), true);
+        this.cardManager.setPool(ItemPool.createFrom(allCards(), PaperCard.class), true);
         this.cardManagerContainer.setItemManager(this.cardManager);
 
         this.cardManager.addSelectionListener(e -> {
+            if (replacingPool) {
+                return;
+            }
             final PaperCard card = cardManager.getSelectedItem();
             cDetailPicture.showItem(card);
             CCardScript.SINGLETON_INSTANCE.showCard(card);
@@ -81,6 +86,24 @@ public enum VWorkshopCatalog implements IVDoc<CWorkshopCatalog> {
         final JPanel parentBody = parentCell.getBody();
         parentBody.setLayout(new MigLayout("insets 5, gap 0, wrap, hidemode 3"));
         parentBody.add(cardManagerContainer, "push, grow");
+    }
+
+    /** Every card the database holds now, a card saved in the Workshop included. */
+    public Iterable<PaperCard> allCards() {
+        return Iterables.concat(FModel.getMagicDb().getCommonCards().getAllCards(), FModel.getMagicDb().getVariantCards().getAllCards());
+    }
+
+    /**
+     * Shows only the cards that pass, such as those in the selected folder. The new pool selects its first card
+     * without opening it: the caller decides which card the editor shows.
+     */
+    public void showOnly(final Predicate<PaperCard> filter) {
+        replacingPool = true;
+        try {
+            cardManager.setPool(ItemPool.createFrom(Iterables.filter(allCards(), filter::test), PaperCard.class), true);
+        } finally {
+            replacingPool = false;
+        }
     }
 
     public CardManager getCardManager() {

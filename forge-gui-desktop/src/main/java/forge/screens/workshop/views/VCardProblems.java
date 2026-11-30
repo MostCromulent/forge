@@ -5,6 +5,7 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
@@ -13,13 +14,14 @@ import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextPane;
+import javax.swing.Scrollable;
 import javax.swing.SwingUtilities;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.SimpleAttributeSet;
@@ -48,10 +50,10 @@ public enum VCardProblems implements IVDoc<CCardProblems> {
 
     private DragCell parentCell;
     private final DragTab tab = new DragTab(Localizer.getInstance().getMessage("lblWorkshopProblems"));
-    private final ParameterSection.TrackingPanel rows = new ParameterSection.TrackingPanel();
+    private final TrackingPanel rows = new TrackingPanel();
     private final FScrollPane scroll = new FScrollPane(rows, false);
     private IntConsumer onLine = n -> { };
-    private BiConsumer<Integer, Finding> onFix = (i, f) -> { };
+    private Consumer<Finding> onFix = f -> { };
     private LintResult shown;
 
     VCardProblems() {
@@ -72,13 +74,12 @@ public enum VCardProblems implements IVDoc<CCardProblems> {
         onLine = onLine0;
     }
 
-    public void setOnFix(final BiConsumer<Integer, Finding> onFix0) {
+    public void setOnFix(final Consumer<Finding> onFix0) {
         onFix = onFix0;
     }
 
     public void show(final LintResult result) {
         shown = result;
-        // errors first, each group in line order
         final List<Finding> findings = new ArrayList<>(result.findings());
         findings.sort(Comparator.comparing((Finding f) -> f.severity() != Severity.ERROR).thenComparingInt(Finding::line));
         final long errors = findings.stream().filter(f -> f.severity() == Severity.ERROR).count();
@@ -93,7 +94,7 @@ public enum VCardProblems implements IVDoc<CCardProblems> {
         if (!result.scanned()) {
             summary += " " + msg("lblWorkshopScanLoading");
         }
-        rows.add(new JLabel(), "gaptop 4");
+        rows.add(WorkshopStyle.label("", WorkshopStyle.body(), WorkshopStyle.text()), "gaptop 4");
 
         int lineWidth = 0;
         final List<JLabel> lines = new ArrayList<>();
@@ -116,8 +117,7 @@ public enum VCardProblems implements IVDoc<CCardProblems> {
 
         for (int i = 0; i < findings.size(); i++) {
             final Finding f = findings.get(i);
-            final int index = i;
-            final JTextPane text = text(f, textWidth, () -> onFix.accept(index, f));
+            final JTextPane text = text(f, textWidth, () -> onFix.accept(f));
             final JLabel severity = severity(f.severity());
             // drop the labels so their baseline meets the first line of the description
             final int drop = Math.max(0, firstBaseline(text) - severity.getBaseline(dotWidth, severity.getPreferredSize().height));
@@ -195,6 +195,7 @@ public enum VCardProblems implements IVDoc<CCardProblems> {
 
     private static JTextPane textPane() {
         final JTextPane pane = new JTextPane();
+        pane.setFont(WorkshopStyle.body());
         pane.getDocument().putProperty("i18n", Boolean.TRUE);
         pane.setEditable(false);
         pane.setFocusable(false);
@@ -291,5 +292,33 @@ public enum VCardProblems implements IVDoc<CCardProblems> {
         final JPanel body = parentCell.getBody();
         body.setLayout(new MigLayout("insets 1, gap 0, wrap"));
         body.add(scroll, "w 100%, h 100%");
+    }
+
+    /** Follows the viewport's width, so the findings wrap instead of scrolling sideways. */
+    private static final class TrackingPanel extends JPanel implements Scrollable {
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(final Rectangle r, final int orientation, final int direction) {
+            return 12;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(final Rectangle r, final int orientation, final int direction) {
+            return r.height;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return false;
+        }
     }
 }

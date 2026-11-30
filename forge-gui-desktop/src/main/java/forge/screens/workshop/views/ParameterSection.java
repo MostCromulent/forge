@@ -5,7 +5,6 @@ import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
@@ -16,13 +15,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
@@ -37,11 +34,10 @@ import net.miginfocom.swing.MigLayout;
 /** The parameters the effect on the caret's line accepts, under the script. Clicking one adds it to the line. */
 public final class ParameterSection extends JPanel {
 
-    private static final Pattern PARAM = Pattern.compile("\\b([A-Za-z][A-Za-z0-9]*)\\$");
     private static final Color SET = WorkshopStyle.SET;
     private static final Color MISSING = WorkshopStyle.ERROR;
 
-    private final TrackingPanel content = new TrackingPanel();
+    private final JPanel content = new JPanel();
     private Consumer<String> onPick = p -> { };
     private Runnable refresh = () -> { };
     private boolean showAllShared;
@@ -68,8 +64,6 @@ public final class ParameterSection extends JPanel {
         });
         showIdle();
     }
-
-
 
     public void setOnPick(final Consumer<String> onPick0) {
         onPick = onPick0;
@@ -105,7 +99,7 @@ public final class ParameterSection extends JPanel {
         content.add(head, "span 2, growx, gapbottom 4");
 
         final Set<String> onLine = new HashSet<>();
-        final Matcher m = PARAM.matcher(line);
+        final Matcher m = VCardScript.PARAM.matcher(line);
         while (m.find()) {
             onLine.add(m.group(1));
         }
@@ -219,33 +213,5 @@ public final class ParameterSection extends JPanel {
 
     private static String msg(final String key, final Object... args) {
         return Localizer.getInstance().getMessage(key, args);
-    }
-
-    /** Follows the viewport's width, so the chip rows wrap instead of scrolling sideways. */
-    static final class TrackingPanel extends JPanel implements Scrollable {
-        @Override
-        public Dimension getPreferredScrollableViewportSize() {
-            return getPreferredSize();
-        }
-
-        @Override
-        public int getScrollableUnitIncrement(final Rectangle r, final int orientation, final int direction) {
-            return 12;
-        }
-
-        @Override
-        public int getScrollableBlockIncrement(final Rectangle r, final int orientation, final int direction) {
-            return r.height;
-        }
-
-        @Override
-        public boolean getScrollableTracksViewportWidth() {
-            return true;
-        }
-
-        @Override
-        public boolean getScrollableTracksViewportHeight() {
-            return false;
-        }
     }
 }

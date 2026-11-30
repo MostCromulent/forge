@@ -1,8 +1,16 @@
 package forge.screens.workshop.controllers;
 
+import java.awt.Cursor;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.File;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
@@ -10,8 +18,11 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
+import javax.swing.AbstractAction;
 import javax.swing.JTextPane;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
@@ -35,10 +46,9 @@ import forge.gui.card.CardScriptLinter;
 import forge.gui.framework.FScreen;
 import forge.gui.framework.ICDoc;
 import forge.item.PaperCard;
-import forge.localinstance.properties.ForgeConstants;
-import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.screens.workshop.WorkshopLint;
+import forge.screens.workshop.WorkshopTest;
 import forge.screens.workshop.menus.WorkshopFileMenu;
 import forge.screens.workshop.views.VCardScript;
 import forge.screens.workshop.views.VWorkshopCatalog;
@@ -99,17 +109,9 @@ public enum CCardScript implements ICDoc {
         view.getParameters().setRefresh(this::showParameters);
         view.getBtnSave().setCommand((UiCommand) this::saveChanges);
         view.getBtnNewCard().setCommand((UiCommand) this::newCard);
-        view.getCbNewCardLocation().setSelectedIndex(isCustomLocation() ? 1 : 0);
-        view.getCbNewCardLocation().addActionListener(e -> {
-            FModel.getPreferences().setPref(FPref.WORKSHOP_NEW_CARD_LOCATION,
-                view.getCbNewCardLocation().getSelectedIndex() == 1 ? "custom" : "upcoming");
-            FModel.getPreferences().save();
-        });
+        view.getBtnTest().setCommand((UiCommand) this::testCard);
         new ScriptCompletion(view.getTxtScript(), this::currentAbility);
-    }
-
-    private static boolean isCustomLocation() {
-        return "custom".equals(FModel.getPreferences().getPref(FPref.WORKSHOP_NEW_CARD_LOCATION));
+        installSVarNavigation(view.getTxtScript());
     }
 
     private void updateDirtyFlag() {
@@ -152,8 +154,9 @@ public enum CCardScript implements ICDoc {
     private void showPreview(final String text) {
         final PaperCard preview;
         try {
-            final CardRules rules = CardRules.fromScript(Arrays.asList(text.split("\n")));
-            if (rules.getName() == null || rules.getName().isBlank()) {
+            final CardRules rules = CardRules.fromScript(scriptLines(text));
+            // Card Detail can't show a card without a type line yet
+            if (rules.getName() == null || rules.getName().isBlank() || rules.getType() == null) {
                 return;
             }
             preview = currentCard != null && currentCard.getName().equals(rules.getName())
@@ -167,12 +170,17 @@ public enum CCardScript implements ICDoc {
         VWorkshopCatalog.SINGLETON_INSTANCE.getCDetailPicture().showItem(preview);
     }
 
+    /** The script's lines without blank ones, which the card reader can't take. */
+    private static List<String> scriptLines(final String text) {
+        return Arrays.stream(text.split("\n")).filter(l -> !l.isBlank()).collect(Collectors.toList());
+    }
+
     private void showParameters() {
         final int line = caretLine();
         final String text = lineText(line);
         final Matcher m = ABILITY.matcher(text);
-        final Optional<ApiType> api = currentAbility();
-        if (!m.find() || api.isEmpty()) {
+        final Optional<ApiType> api = m.find() ? apiOf(m) : Optional.empty();
+        if (api.isEmpty()) {
             VCardScript.SINGLETON_INSTANCE.getParameters().showIdle();
             return;
         }
@@ -188,9 +196,10 @@ public enum CCardScript implements ICDoc {
     /** The API named by SP$, AB$ or DB$ on the caret's line. */
     public Optional<ApiType> currentAbility() {
         final Matcher m = ABILITY.matcher(lineText(caretLine()));
-        if (!m.find()) {
-            return Optional.empty();
-        }
+        return m.find() ? apiOf(m) : Optional.empty();
+    }
+
+    private static Optional<ApiType> apiOf(final Matcher m) {
         try {
             return Optional.of(ApiType.smartValueOf(m.group(2)));
         } catch (final RuntimeException e) {
@@ -230,10 +239,19 @@ public enum CCardScript implements ICDoc {
         pane.setCaretPosition(e.getStartOffset());
     }
 
-    /** Replaces the first {@code from} on this line, as a finding's fix does. */
+    /**
+     * Replaces the first {@code from} on this line, as a finding's fix does. A word must start a word, so a fix to
+     * {@code Tgts$} leaves {@code ValidTgts$} alone.
+     */
     public void replaceInLine(final int line, final String from, final String to) {
         final Element e = lineElement(line);
-        final int at = lineText(line).indexOf(from);
+        final String text = lineText(line);
+        int at = text.indexOf(from);
+        if (!from.isEmpty() && Character.isLetterOrDigit(from.charAt(0))) {
+            while (at > 0 && Character.isLetterOrDigit(text.charAt(at - 1))) {
+                at = text.indexOf(from, at + 1);
+            }
+        }
         if (e == null || at < 0 || !VCardScript.SINGLETON_INSTANCE.getTxtScript().isEditable()) {
             return;
         }
@@ -278,13 +296,116 @@ public enum CCardScript implements ICDoc {
             return;
         }
 
+        openCard(card);
+    }
+
+    /** Opens a card, or clears the editor for null, without asking about unsaved changes: the caller has asked. */
+    public void openCard(final PaperCard card) {
         currentCard = card;
-        currentScriptInfo = card != null ? CardScriptInfo.getScriptFor(currentCard.getRules().getNormalizedName()) : null;
+        currentScriptInfo = card != null ? CardScriptInfo.getScriptFor(card.getRules()) : null;
+        back.clear();
         refresh();
         WorkshopLint.start(this::lint);
     }
 
-    /** Opens an unsaved script from a template; Save writes it to the chosen folder. */
+    /** True while the editor holds a new card that hasn't been saved yet. */
+    public boolean isEditingNewCard() {
+        return currentScriptInfo != null && currentScriptInfo.isNew();
+    }
+
+    /** Plays the card, as written, in the Workshop's test game; unsaved changes are saved first. */
+    private void testCard() {
+        if (hasChanges() && !saveChanges()) {
+            return;
+        }
+        if (currentCard == null) {
+            FOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblWorkshopTestNeedsSave"));
+            return;
+        }
+        if (currentCard.getRules().isVariant()) {
+            // the test scenario only finds cards in the common card database
+            FOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblWorkshopTestVariant"));
+            return;
+        }
+        WorkshopTest.start(currentCard);
+    }
+
+    /** Caret positions before each SVar jump, newest first, for Alt+Left. */
+    private final Deque<Integer> back = new ArrayDeque<>();
+
+    /**
+     * Ctrl+click on a word naming one of the script's SVars jumps to its SVar line; on the SVar line's own name, to the
+     * first line that refers to it. Alt+Left returns. Ctrl over such a word shows the hand cursor.
+     */
+    private void installSVarNavigation(final JTextPane pane) {
+        pane.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(final MouseEvent e) {
+                if (!e.isControlDown() && !e.isMetaDown()) {
+                    return;
+                }
+                final int target = svarTarget(pane, pane.viewToModel2D(e.getPoint()));
+                if (target >= 0) {
+                    back.push(pane.getCaretPosition());
+                    pane.setCaretPosition(target);
+                    pane.requestFocusInWindow();
+                }
+            }
+        });
+        pane.addMouseMotionListener(new MouseAdapter() {
+            @Override
+            public void mouseMoved(final MouseEvent e) {
+                final boolean link = (e.isControlDown() || e.isMetaDown()) && svarTarget(pane, pane.viewToModel2D(e.getPoint())) >= 0;
+                pane.setCursor(Cursor.getPredefinedCursor(link ? Cursor.HAND_CURSOR : Cursor.TEXT_CURSOR));
+            }
+        });
+        pane.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_LEFT, InputEvent.ALT_DOWN_MASK), "workshopBack");
+        pane.getActionMap().put("workshopBack", new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent e) {
+                if (!back.isEmpty()) {
+                    pane.setCaretPosition(Math.min(back.pop(), pane.getDocument().getLength()));
+                }
+            }
+        });
+    }
+
+    /** Where Ctrl+click at this offset goes: the SVar a word names, or its first use from its own name; else -1. */
+    private static int svarTarget(final JTextPane pane, final int offset) {
+        final String text = pane.getText().replace("\r\n", "\n");
+        if (offset < 0 || offset >= text.length()) {
+            return -1;
+        }
+        int start = offset, end = offset;
+        while (start > 0 && isWordChar(text.charAt(start - 1))) {
+            start--;
+        }
+        while (end < text.length() && isWordChar(text.charAt(end))) {
+            end++;
+        }
+        if (start == end) {
+            return -1;
+        }
+        final String word = text.substring(start, end);
+        final int lineStart = text.lastIndexOf('\n', start - 1) + 1;
+        final String definition = "SVar:" + word + ":";
+        final boolean onDefinition = text.startsWith(definition, lineStart) && start == lineStart + 5;
+        final Pattern use = Pattern.compile("\\b" + Pattern.quote(word) + "\\b");
+        int at = 0;
+        for (final String line : text.split("\n", -1)) {
+            if (onDefinition ? at != lineStart && use.matcher(line).find() : line.startsWith(definition)) {
+                return at;
+            }
+            at += line.length() + 1;
+        }
+        return -1;
+    }
+
+    private static boolean isWordChar(final char c) {
+        return Character.isLetterOrDigit(c) || c == '_';
+    }
+
+    /** Opens an unsaved script from a template; Save writes it to the selected folder. */
     public void newCard() {
         if (!canSwitchAway(true)) {
             return;
@@ -353,9 +474,10 @@ public enum CCardScript implements ICDoc {
         final String text = VCardScript.SINGLETON_INSTANCE.getTxtScript().getText();
         final CardRules newRules;
         try {
-            newRules = CardRules.fromScript(Arrays.asList(text.split("\n")));
+            newRules = CardRules.fromScript(scriptLines(text));
         } catch (final RuntimeException e) {
-            FOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblWorkshopNoName"));
+            FOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblWorkshopParseError",
+                e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
             return false;
         }
         final CardDb cardDb = newRules.isVariant() ? FModel.getMagicDb().getVariantCards() :
@@ -370,8 +492,7 @@ public enum CCardScript implements ICDoc {
                 FOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblWorkshopNameTaken", newRules.getName()));
                 return false;
             }
-            final File dir = new File(isCustomLocation() ? ForgeConstants.USER_CUSTOM_CARDS_DIR
-                : ForgeConstants.CARD_DATA_DIR + "upcoming");
+            final File dir = CWorkshopFolders.SINGLETON_INSTANCE.newCardDir();
             if (!currentScriptInfo.saveAs(dir, newRules.getName(), text)) {
                 FOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblWorkshopSaveFailed", newRules.getName()));
                 return false;
@@ -382,14 +503,16 @@ public enum CCardScript implements ICDoc {
 
         updateDirtyFlag();
 
+        // the folder tree places a card by the file it came from
+        newRules.setPath(currentScriptInfo.getFile().getPath());
         final String oldName = currentCard != null ? currentCard.getName() : null;
         cardDb.getEditor().putCard(newRules);
         if (newRules.getName().equals(oldName)) {
             Card.updateCard(currentCard);
         } else {
             currentCard = cardDb.getCard(newRules.getName());
+            CWorkshopFolders.SINGLETON_INSTANCE.refresh();
             if (currentCard != null) {
-                VWorkshopCatalog.SINGLETON_INSTANCE.getCardManager().addItem(currentCard, 1);
                 VWorkshopCatalog.SINGLETON_INSTANCE.getCardManager().setSelectedItem(currentCard);
             }
         }
@@ -406,10 +529,16 @@ public enum CCardScript implements ICDoc {
     public void register() {
     }
 
+    /* (non-Javadoc)
+     * @see forge.gui.framework.ICDoc#initialize()
+     */
     @Override
     public void initialize() {
     }
 
+    /* (non-Javadoc)
+     * @see forge.gui.framework.ICDoc#update()
+     */
     @Override
     public void update() {
     }

@@ -1,6 +1,9 @@
 <?xml version="1.0"?>
-<layout serial="2026113001">
-	<cell x="0.0" y="0.0" w="0.28" h="1.0">
+<layout serial="2026120101">
+	<cell x="0.0" y="0.0" w="0.28" h="0.3">
+		<doc>WORKSHOP_FOLDERS</doc>
+	</cell>
+	<cell x="0.0" y="0.3" w="0.28" h="0.7">
 		<doc>WORKSHOP_CATALOG</doc>
 	</cell>
 	<cell x="0.28" y="0.0" w="0.51" h="0.72">
