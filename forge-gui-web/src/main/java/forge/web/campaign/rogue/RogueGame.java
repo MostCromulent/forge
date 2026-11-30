@@ -89,7 +89,7 @@ public final class RogueGame implements Campaign, IHasForgeLog {
     private static final String COMPLETE = "complete";
     private static final String ENDLESS = "endless";
 
-    private final Executor worker = WebGuiBase.worker("WebRogue");
+    private final Executor worker;
     private final AtomicBoolean busy = new AtomicBoolean(true);
     private final RogueFlow flow;
     /** Guards the latest snapshot and the sending of pages, so pages reach the browser in the order they were numbered. */
@@ -139,7 +139,12 @@ public final class RogueGame implements Campaign, IHasForgeLog {
     }
 
     private static final class Shared {
-        static final RogueGame GAME = new RogueGame(WebRogueDecisions::new);
+        static final RogueGame GAME = answeredInTheBrowser(WebGuiBase.worker("WebRogue"));
+    }
+
+    /** A game whose questions the browser answers, as the server's own game, with its jobs run by worker. */
+    public static RogueGame answeredInTheBrowser(final Executor worker) {
+        return new RogueGame(WebRogueDecisions::new, worker);
     }
 
     public static RogueGame shared() {
@@ -151,8 +156,9 @@ public final class RogueGame implements Campaign, IHasForgeLog {
         return flow.run();
     }
 
-    /** decisions is given the game, so tests can answer the flow's questions from a script. */
-    public RogueGame(final Function<RogueGame, RogueDecisions> decisions) {
+    /** decisions is given the game, so tests can answer the flow's questions from a script. worker runs the jobs one at a time, so tests can run them by hand. */
+    public RogueGame(final Function<RogueGame, RogueDecisions> decisions, final Executor worker) {
+        this.worker = worker;
         this.decisions = decisions.apply(this);
         web = this.decisions instanceof WebRogueDecisions w ? w : null;
         flow = new RogueFlow(this.decisions);

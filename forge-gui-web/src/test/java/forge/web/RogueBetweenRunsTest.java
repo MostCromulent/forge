@@ -38,7 +38,7 @@ public class RogueBetweenRunsTest extends RogueSessionTest {
         command.addProperty("snapshot", before);
         sessions.onMessage(host, command);
         host.awaitMatching("rogueHome", h -> h.get("snapshot").getAsLong() > before, "the command published no pages");
-        awaitTrue(() -> game().mayLeave(null), "the command's job never finished");
+        idle(host);
     }
 
     private static JsonObject work(final TestBrowser host, final AetherEffect work) {

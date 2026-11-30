@@ -9,15 +9,28 @@ import forge.gamemodes.rogue.RogueIO;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.path.RoguePathNode;
 import forge.localinstance.properties.ForgePreferences;
+import forge.web.campaign.CampaignSession;
 import forge.web.campaign.rogue.RogueGame;
+import org.testng.Assert;
 import org.testng.annotations.BeforeMethod;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
-/** Opens the fixture's run in the server's Rogue game for a browser, and answers the flow's questions as a browser would. */
+/**
+ * Opens the fixture's run in a Rogue game for a browser, and answers the flow's questions as a browser would. The game is the server's own kind,
+ * with its jobs counted, so a test waits for the game to be idle or to ask, which lasts until the test acts, and never for a moment in between.
+ */
 abstract class RogueSessionTest extends WebHubTest {
+    private static RogueGame game;
     final Set<Integer> handled = ConcurrentHashMap.newKeySet();
+    /** The jobs of this test's game that have not ended. Each game has its own, so a job an earlier test left waiting is not counted. */
+    private AtomicInteger jobs;
+    private CampaignSession campaigns;
     RogueRun run;
 
     /**
@@ -37,18 +50,58 @@ abstract class RogueSessionTest extends WebHubTest {
     public void clean() {
         RogueFixture.clean();
         ForgePreferences.DEV_MODE = false;
+        // Each game numbers its questions from the start, so the earlier game's answers are forgotten
+        handled.clear();
+        jobs = new AtomicInteger();
+        game = RogueGame.answeredInTheBrowser(counted(jobs, WebGuiBase.worker("WebRogueTest")));
     }
 
     static RogueGame game() {
-        return RogueGame.shared();
+        return game;
     }
 
-    TestBrowser seat(final String id) {
+    /** Runs each job on worker, counted in running, and wakes the browsers' waits when it ends. */
+    private Executor counted(final AtomicInteger running, final Executor worker) {
+        return job -> {
+            running.incrementAndGet();
+            worker.execute(() -> {
+                try {
+                    job.run();
+                } finally {
+                    running.decrementAndGet();
+                    browsers.forEach(TestBrowser::signal);
+                }
+            });
+        };
+    }
+
+    /** Seats the browser as the host, with this test's game in its table of modes. */
+    TestBrowser seat(final String id) throws InterruptedException {
         final TestBrowser browser = connect(id);
         sessions.onMessage(browser, TestBrowser.action("claimHost"));
         sessions.onMessage(browser, message("setName", "name", id));
-        awaitTrue(() -> game().mayLeave(null), "the game's job never finished");
+        campaigns = sessions.host.addCampaign(RogueGame.MODE, game);
+        idle(browser);
         return browser;
+    }
+
+    /** Waits for the commands the campaign thread holds, which may start jobs. Its work runs in order, so this ends after theirs. */
+    void campaignThreadDone() throws InterruptedException {
+        final CountDownLatch done = new CountDownLatch(1);
+        campaigns.run(done::countDown);
+        Assert.assertTrue(done.await(60, TimeUnit.SECONDS), "the campaign thread never reached the end of its work");
+    }
+
+    /** The newest question the browser was sent and nobody has answered, or null. */
+    private JsonObject unanswered(final TestBrowser browser) {
+        final JsonObject question = browser.last("rogueQuestion");
+        return question != null && !handled.contains(question.get("id").getAsInt()) ? question : null;
+    }
+
+    /** Waits until no job runs or the job waits on a question, after the commands sent so far have started theirs. Either lasts until the test acts. */
+    void idle(final TestBrowser browser) throws InterruptedException {
+        campaignThreadDone();
+        browser.await(() -> game.mayLeave(null), "the game's job never finished");
     }
 
     /** Opens the fixture's run at a node of the given type, with 3 removal credits and the gold given, with every question on the way answered. */
@@ -119,19 +172,17 @@ abstract class RogueSessionTest extends WebHubTest {
         return leave;
     }
 
-    /** Answers every question until the flow is idle. A step that does nothing is accepted only then. */
-    void settle(final TestBrowser browser) {
-        final boolean[] idle = {false};
-        awaitTrue(() -> {
-            final JsonObject question = browser.last("rogueQuestion");
-            if (question != null && handled.add(question.get("id").getAsInt())) {
-                sessions.onMessage(browser, answer(question.get("id").getAsInt(), acceptable(question)));
-                return false;
+    /** Answers every question until no job runs. A job either ends or stops at a question, which stays open until answered. */
+    void settle(final TestBrowser browser) throws InterruptedException {
+        for (;;) {
+            campaignThreadDone();
+            browser.await(() -> jobs.get() == 0 || unanswered(browser) != null, "the game's job neither ended nor asked anything");
+            final JsonObject question = unanswered(browser);
+            if (question == null) {
+                return;
             }
-            final JsonObject home = browser.last("rogueHome");
-            idle[0] |= home != null && game().submit(home.get("snapshot").getAsLong(), -1, () -> { });
-            return idle[0];
-        }, "the flow never became idle");
-        awaitTrue(() -> game().mayLeave(null), "the last step never finished");
+            handled.add(question.get("id").getAsInt());
+            sessions.onMessage(browser, answer(question.get("id").getAsInt(), acceptable(question)));
+        }
     }
 }

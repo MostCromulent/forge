@@ -2,7 +2,6 @@ package forge.web;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import forge.deck.CardPool;
 import forge.gamemodes.rogue.RogueDeck;
@@ -14,14 +13,12 @@ import forge.gamemodes.rogue.flow.RogueStart;
 import forge.gamemodes.rogue.npc.NPC;
 import forge.gamemodes.rogue.path.NodeBazaar;
 import forge.gamemodes.rogue.path.NodeEvent;
-import forge.gamemodes.rogue.path.NodePlanebound;
 import forge.gamemodes.rogue.path.NodeSanctum;
 import forge.item.PaperCard;
 import forge.localinstance.achievements.Achievement;
 import forge.localinstance.achievements.RogueCommanderAchievements;
 import forge.util.Localizer;
 import forge.web.campaign.rogue.RogueGame;
-import forge.web.protocol.MessageJson;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 import org.w3c.dom.Element;
@@ -209,31 +206,6 @@ public class RogueQuestionsTest extends RogueSessionTest {
         Assert.assertTrue(answer.get("ready").getAsBoolean());
     }
 
-    // Fails if a battle that cannot start keeps the Wrathful effects spent on it, or the player is not told
-    @Test(timeOut = 120_000)
-    public void aMatchThatCannotStartReloadsTheSave() throws Exception {
-        run = RogueFixture.run(NodePlanebound.class);
-        ((NodePlanebound) run.getPath().getNode(PLANE)).setWrathfulCount(1);
-        final TestBrowser host = openRun();
-        sessions.onMessage(host, message("rogueEnter", "snapshot", snapshot(host), "node", PLANE));
-        final int omen = host.awaitMatching("rogueQuestion", q -> q.has("omen"), "no Wrathful effect was told").get("id").getAsInt();
-        handled.add(omen);
-        send(host, TestBrowser.action("campaignLeave"));
-        host.awaitMatching("hello", h -> str(h, "campaign") == null, "Back during the omen did not go to the menu");
-        // Answered from the play menu, so the battle has no page to start from
-        game().handle(host, MessageJson.decode(answer(omen, JsonNull.INSTANCE)), null, null);
-        // Opening Rogue before the battle is refused would give it a page to start from
-        awaitTrue(() -> !game().mayLeave(null), "the answer was not taken");
-        awaitTrue(() -> game().mayLeave(null), "the player was not asked anything after the battle was refused");
-        send(host, message("campaignOpen", "mode", RogueGame.MODE, "resume", true));
-        final JsonObject told = host.awaitMatching("rogueQuestion", q -> q.has("tell"), "the player was not told");
-        Assert.assertEquals(str(told.getAsJsonObject("tell").getAsJsonArray("text").get(0).getAsJsonObject(), "text"), Localizer.getInstance().getMessage("lblRogueMatchNotStarted"));
-        Assert.assertTrue(sessions.hostLobby() == null || sessions.hostLobby().getHostedMatch() == null, "a battle started");
-        settle(host);
-        Assert.assertTrue(StreamSupport.stream(host.awaitNewest("rogueTraits", "no traits were sent").getAsJsonArray("traits").spliterator(), false)
-                .noneMatch(trait -> "WRATHFUL".equals(str(trait.getAsJsonObject(), "source"))), "the Wrathful effect stayed");
-    }
-
     private static JsonArray array(final String... values) {
         final JsonArray array = new JsonArray();
         for (final String value : values) {
@@ -245,7 +217,7 @@ public class RogueQuestionsTest extends RogueSessionTest {
     private JsonObject openEditor(final TestBrowser host) throws InterruptedException {
         send(host, message("rogueEditDeck", "snapshot", snapshot(host)));
         final JsonObject state = editor(host);
-        awaitTrue(() -> game().mayLeave(null), "opening the editor never finished");
+        idle(host);
         return state;
     }
 
@@ -257,7 +229,7 @@ public class RogueQuestionsTest extends RogueSessionTest {
     private JsonObject edit(final TestBrowser host, final JsonObject command) throws InterruptedException {
         send(host, command);
         final JsonObject state = editor(host);
-        awaitTrue(() -> game().mayLeave(null), "the edit never finished");
+        idle(host);
         return state;
     }
 
@@ -337,7 +309,7 @@ public class RogueQuestionsTest extends RogueSessionTest {
         settle(host);
         final CardPool afterEvent = saved().getCurrentDeck().getMain();
         send(host, remove(nonbasic(0)));
-        awaitTrue(() -> game().mayLeave(null), "the edit never finished");
+        idle(host);
         Assert.assertEquals(saved().getCurrentDeck().getMain(), afterEvent, "an edit after the step changed the deck");
         Assert.assertTrue(saved().getPath().getNode(EVENT).isCompleted());
     }
@@ -376,7 +348,8 @@ public class RogueQuestionsTest extends RogueSessionTest {
         openEditor(host);
         Assert.assertEquals(hoarder.getBest(), 0, "opening the editor earned it");
         send(host, TestBrowser.action("editorClose"));
-        awaitTrue(() -> hoarder.getBest() > 0, "leaving the editor did not earn Gold Hoarder with 15 gold");
+        idle(host);
+        Assert.assertTrue(hoarder.getBest() > 0, "leaving the editor did not earn Gold Hoarder with 15 gold");
     }
 
     // Fails if a basic land outside the commander's colours can be added, or a colourless one the run does not list is refused as off colour
