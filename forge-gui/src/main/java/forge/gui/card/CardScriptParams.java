@@ -55,6 +55,8 @@ public final class CardScriptParams {
     private final Set<ApiType> declared = new TreeSet<>();
     private final Map<ApiType, Set<String>> accepted = new EnumMap<>(ApiType.class);
     private final Map<ApiType, List<List<String>>> required = new EnumMap<>(ApiType.class);
+    private final Map<ApiType, Set<String>> declaredOwn = new EnumMap<>(ApiType.class);
+    private final Set<String> declaredShared = new TreeSet<>();
     private final Map<TriggerType, Set<String>> triggers = new EnumMap<>(TriggerType.class);
     private final Map<ReplacementType, Set<String>> replacements = new EnumMap<>(ReplacementType.class);
     private Set<String> statics;
@@ -76,6 +78,7 @@ public final class CardScriptParams {
             shared.addAll(List.of(orEmpty(IHasForgeParams.optionalParams(c))));
             internal.addAll(List.of(orEmpty(IHasForgeParams.internalParams(c))));
         }
+        declaredShared.addAll(shared);
         if (scanned != null) {
             shared.addAll(scanned.framework()); // read by classes that don't declare yet
         }
@@ -109,6 +112,9 @@ public final class CardScriptParams {
             if (declared.contains(api)) {
                 own.put(api, params);
                 required.put(api, req);
+                Set<String> scriptable = new TreeSet<>(params);
+                scriptable.removeAll(internal);
+                declaredOwn.put(api, scriptable);
             } else if (scanned != null) {
                 own.put(api, scanned.apis().getOrDefault(api, Set.of()));
             }
@@ -170,6 +176,16 @@ public final class CardScriptParams {
     /** Set by the engine itself (keyword abilities etc.), so wrong in a script. */
     public boolean isInternal(String param) {
         return internal.contains(param);
+    }
+
+    /** The params this API's effect and AI declare, without the shared and internal ones; null if undeclared. */
+    public Set<String> ownParams(ApiType api) {
+        return declaredOwn.get(api);
+    }
+
+    /** The params the framework classes declare, which any ability may use. */
+    public Set<String> sharedParams() {
+        return declaredShared;
     }
 
     /** The groups of params this API needs; each group is satisfied by any one of its params. */

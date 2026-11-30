@@ -36,7 +36,7 @@ import forge.gui.card.ParamReadScanner.Read;
  *   <li>trigger, replacement and static layers: their params read outside a handler.</li>
  * </ul>
  */
-final class EngineParams {
+public final class EngineParams {
 
     private static final String[] PACKAGES = {"forge.game.", "forge.ai.", "forge.player."};
     private static EngineParams instance;
@@ -50,7 +50,7 @@ final class EngineParams {
     /** Reads made in each handler class (nested classes included), by outer class name. */
     private final Map<String, Set<String>> handlers = new HashMap<>();
 
-    static synchronized EngineParams get() {
+    public static synchronized EngineParams get() {
         if (instance == null) {
             instance = new EngineParams();
         }
@@ -245,6 +245,11 @@ final class EngineParams {
 
     Set<String> aiReads(Class<?> ai) {
         return hierarchyReads(ai, SpellAbilityAi.class);
+    }
+
+    /** The params with this scan filling every gap, as the Card Workshop and the lint tests use them. */
+    public CardScriptParams cardScriptParams() {
+        return new CardScriptParams(scanned());
     }
 
     /** What CardScriptParams needs to check every line, declared or not. */

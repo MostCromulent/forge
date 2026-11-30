@@ -19,6 +19,7 @@ package forge.gui.card;
 
 import forge.localinstance.properties.ForgeConstants;
 import forge.util.FileUtil;
+import forge.util.TextUtil;
 
 import java.io.File;
 import java.io.PrintWriter;
@@ -27,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class CardScriptInfo {
     private String text;
-    private final File file;
+    private File file;
 
     public CardScriptInfo(final String text0, final File file0) {
         text = text0;
@@ -65,11 +66,42 @@ public final class CardScriptInfo {
         }
     }
 
+    /** A script not saved yet; {@link #saveAs} gives it a file. */
+    public static CardScriptInfo newCard(final String text0) {
+        return new CardScriptInfo(text0, null);
+    }
+
+    public boolean isNew() {
+        return file == null;
+    }
+
+    /** Saves a new card's script in this folder, named after the card. False if that file exists or can't be written. */
+    public boolean saveAs(final File dir, final String cardName, final String text0) {
+        final String fileName = fileNameFor(TextUtil.normalizeText(cardName));
+        final File target = new File(dir, fileName);
+        if (fileName.equals(".txt") || target.exists()) {
+            return false;
+        }
+        dir.mkdirs();
+        file = target;
+        if (!trySetText(text0)) {
+            file = null;
+            return false;
+        }
+        allScripts.put(fileName.substring(0, fileName.length() - 4), this);
+        return true;
+    }
+
+    /** The script file name for a card name with its accents removed, as the card folders name them. */
+    public static String fileNameFor(final String name) {
+        return name.toLowerCase().replaceAll("[^-a-z0-9_\\s]","").replaceAll("[-\\s]","_").replaceAll("__","_") + ".txt";
+    }
+
     private static Map<String, CardScriptInfo> allScripts = new ConcurrentHashMap<>();
     public static CardScriptInfo getScriptFor(final String name) {
         CardScriptInfo script = allScripts.get(name);
         if (script == null) { //attempt to load script if not previously loaded
-            final String filename = name.toLowerCase().replaceAll("[^-a-z0-9_\\s]","").replaceAll("[-\\s]","_").replaceAll("__","_") + ".txt";
+            final String filename = fileNameFor(name);
             String[] folders = {
                 ForgeConstants.CARD_DATA_DIR + File.separator + String.valueOf(filename.charAt(0)),
                 ForgeConstants.CARD_DATA_DIR + File.separator + "upcoming",

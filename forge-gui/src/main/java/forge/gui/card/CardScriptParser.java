@@ -1,31 +1,28 @@
 package forge.gui.card;
 
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Error regions of a card script for the Card Workshop's syntax highlighting, from
- * {@link CardScriptLinter}'s ERRORs: the offending token where the linter names one, else the line.
+ * Where each {@link CardScriptLinter} finding sits in a card script, for the Card Workshop's highlighting:
+ * the offending token where the linter names one, else the whole line.
  */
 public final class CardScriptParser {
 
-    private final String script;
+    public record Region(int offset, int length, CardScriptLinter.Finding finding) { }
 
-    public CardScriptParser(final String script) {
-        this.script = script;
-    }
+    private CardScriptParser() { }
 
-    /** Maps the start offset of each error region to its length. */
-    public Map<Integer, Integer> getErrorRegions() {
-        final Map<Integer, Integer> result = new TreeMap<>();
+    public static List<Region> regions(final String script, final List<CardScriptLinter.Finding> findings) {
         // the text pane holds \n line ends, so offsets count one char per line break
         final String[] lines = script.split("\r?\n", -1);
         final int[] starts = new int[lines.length];
         for (int i = 1; i < lines.length; i++) {
             starts[i] = starts[i - 1] + lines[i - 1].length() + 1;
         }
-        for (final CardScriptLinter.Finding f : new CardScriptLinter().lint(script)) {
-            if (f.severity() != CardScriptLinter.Severity.ERROR) {
+        final List<Region> result = new ArrayList<>();
+        for (final CardScriptLinter.Finding f : findings) {
+            if (f.line() < 1 || f.line() > lines.length) {
                 continue;
             }
             final String line = lines[f.line() - 1];
@@ -35,9 +32,9 @@ public final class CardScriptParser {
                 at = line.indexOf(f.token());
             }
             if (at >= 0) {
-                result.put(starts[f.line() - 1] + at, f.token().length());
+                result.add(new Region(starts[f.line() - 1] + at, f.token().length(), f));
             } else {
-                result.put(starts[f.line() - 1], line.length());
+                result.add(new Region(starts[f.line() - 1], line.length(), f));
             }
         }
         return result;

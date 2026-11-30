@@ -42,8 +42,15 @@ public final class CardScriptLinter {
 
     public enum Severity { ERROR, WARN }
 
-    /** A problem on a line; {@code token} is the offending text on that line, if any. */
-    public record Finding(int line, Severity severity, String code, String message, String token) {
+    /**
+     * A problem on a line; {@code token} is the offending text on that line, if any, and
+     * {@code replacement} the text the linter suggests instead of it, if it names one.
+     */
+    public record Finding(int line, Severity severity, String code, String message, String token, String replacement) {
+        public Finding(int line, Severity severity, String code, String message, String token) {
+            this(line, severity, code, message, token, null);
+        }
+
         @Override
         public String toString() {
             return line + ": [" + severity + "] " + code + " " + message;
@@ -188,18 +195,19 @@ public final class CardScriptLinter {
             String prefix = colon > 0 ? line.substring(0, colon) : line.trim();
             String value = colon > 0 ? line.substring(colon + 1) : "";
             if (colon > 0 && value.startsWith(":")) {
-                add(ln, Severity.ERROR, "LEX-PREFIX", "`" + prefix + "::`" + TO + "`" + prefix + ":`", prefix);
+                out.add(new Finding(ln, Severity.ERROR, "LEX-PREFIX", "`" + prefix + "::`" + TO + "`" + prefix + ":`",
+                    prefix + "::", prefix + ":"));
                 return;
             }
             if (!PREFIXES.contains(prefix)) {
                 String want = PREFIX_BY_LOWER.get(prefix.toLowerCase(Locale.ROOT));
-                add(ln, Severity.ERROR, "LEX-PREFIX", want != null
+                out.add(new Finding(ln, Severity.ERROR, "LEX-PREFIX", want != null
                     ? "`" + prefix + ":`" + TO + "`" + want + ":`"
-                    : "`" + prefix + ":`" + TO + "not a line the card reader knows", prefix);
+                    : "`" + prefix + ":`" + TO + "not a line the card reader knows", prefix, want));
                 return;
             }
             if (line.contains("’")) {
-                add(ln, Severity.WARN, "LEX-CURLY", "curly apostrophe `’`" + TO + "`'`", "’");
+                out.add(new Finding(ln, Severity.WARN, "LEX-CURLY", "curly apostrophe `’`" + TO + "`'`", "’", "'"));
             }
             switch (prefix) {
                 case "ManaCost" -> checkMana(value.trim(), ln);
@@ -334,7 +342,7 @@ public final class CardScriptLinter {
             if (api != null) {
                 for (List<String> group : params.requiredParams(api)) {
                     if (group.stream().noneMatch(keys::containsKey)) {
-                        add(ln, Severity.ERROR, "MISSING-KEY", "`" + api + "` needs `" + String.join("$` or `", group) + "$`", null);
+                        add(ln, Severity.ERROR, "MISSING-KEY", "`" + api + "` needs `" + String.join("$` or `", group) + "$`", api.toString());
                     }
                 }
             }
@@ -367,9 +375,11 @@ public final class CardScriptLinter {
             } else if (params.isKnown(key) || !params.isComplete()) {
                 add(ln, Severity.WARN, "WRONG-KEY", k + TO + "not used by " + by, key);
             } else if (params.correctCase(key) != null) {
-                add(ln, Severity.ERROR, "KEY-CASE", k + TO + "`" + params.correctCase(key) + "$` (params are case-sensitive)", key);
+                String fix = params.correctCase(key);
+                out.add(new Finding(ln, Severity.ERROR, "KEY-CASE", k + TO + "`" + fix + "$` (params are case-sensitive)", key, fix));
             } else if (suggestion(key, accepted) != null) {
-                add(ln, Severity.ERROR, "KEY-TYPO", k + TO + "`" + suggestion(key, accepted) + "$`", key);
+                String fix = suggestion(key, accepted);
+                out.add(new Finding(ln, Severity.ERROR, "KEY-TYPO", k + TO + "`" + fix + "$`", key, fix));
             } else {
                 add(ln, Severity.ERROR, "UNKNOWN-KEY", k + TO + "not a param the engine reads", key);
             }
@@ -443,7 +453,7 @@ public final class CardScriptLinter {
                 String head = val.split(" ")[0];
                 for (String c : CANONICAL.get(key)) {
                     if (c.equalsIgnoreCase(head) && !c.equals(head)) {
-                        add(ln, Severity.ERROR, "CASE", "`" + key + "$ " + head + "`" + TO + "`" + key + "$ " + c + "` (case-sensitive)", head);
+                        out.add(new Finding(ln, Severity.ERROR, "CASE", "`" + key + "$ " + head + "`" + TO + "`" + key + "$ " + c + "` (case-sensitive)", head, c));
                     }
                 }
             }
@@ -516,7 +526,7 @@ public final class CardScriptLinter {
                     .filter(k -> k.equalsIgnoreCase(t) || (k.charAt(0) == t.charAt(0) && CardScriptParams.oneEditApart(t, k)))
                     .findFirst().orElse(null);
                 if (fix != null) {
-                    add(ln, Severity.ERROR, "TYPE-TYPO", "`" + t + "`" + TO + "`" + fix + "`", t);
+                    out.add(new Finding(ln, Severity.ERROR, "TYPE-TYPO", "`" + t + "`" + TO + "`" + fix + "`", t, fix));
                 } else {
                     add(ln, Severity.WARN, "TYPE-UNKNOWN", "`" + t + "`" + TO + "not in the type lists", t);
                 }

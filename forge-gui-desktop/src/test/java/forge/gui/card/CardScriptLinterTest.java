@@ -67,6 +67,45 @@ public class CardScriptLinterTest {
             "matchesValidParam(\"AttackingPlayer\", runParams.get(...))");
     }
 
+    /** The Workshop's fix button needs the suggested name, not just the message. */
+    @Test
+    public void typoCarriesReplacement() {
+        Finding typo = linter.lint(HEAD + "A:SP$ DealDamage | ValidTgts$ Any | NumDmgg$ 3").stream()
+            .filter(f -> f.code().equals("KEY-TYPO")).findFirst().orElseThrow();
+        assertEquals(typo.replacement(), "NumDmg");
+    }
+
+    /** A card saved from the Workshop must land where getScriptFor will look for it. */
+    @Test
+    public void fileNameForMatchesExistingScripts() {
+        assertEquals(CardScriptInfo.fileNameFor("Fiery Temper"), "fiery_temper.txt");
+        assertEquals(CardScriptInfo.fileNameFor("Ach! Hans, Run!"), "ach_hans_run.txt");
+        assertEquals(CardScriptInfo.fileNameFor("Kongming, \"Sleeping Dragon\""), "kongming_sleeping_dragon.txt");
+    }
+
+    /** A parsed script has no file name yet, so a new card's file is named from its Name line. */
+    @Test
+    public void newCardSavesUnderItsName() throws IOException {
+        Path dir = Files.createTempDirectory("workshop-new-card");
+        CardScriptInfo script = CardScriptInfo.newCard("Name:Zz Test Card\n");
+        assertTrue(script.saveAs(dir.toFile(), "Zz Test Card", script.getText()));
+        assertTrue(Files.exists(dir.resolve("zz_test_card.txt")));
+        assertTrue(!script.isNew());
+        Files.delete(dir.resolve("zz_test_card.txt"));
+        Files.delete(dir);
+    }
+
+    /** The Workshop's text pane holds \n line ends, so a CRLF script must give the same offsets. */
+    @Test
+    public void regionsMatchCrlfScript() {
+        String[] lines = {"Name:Test", "A:SP$ DealDamage | ValidTgts$ Any | NumDmgg$ 3"};
+        String crlf = String.join("\r\n", lines);
+        String lf = String.join("\n", lines);
+        CardScriptParser.Region region = CardScriptParser.regions(crlf, linter.lint(crlf)).stream()
+            .filter(r -> r.finding().code().equals("KEY-TYPO")).findFirst().orElseThrow();
+        assertEquals(region.offset(), lf.indexOf("NumDmgg"));
+    }
+
     /** At runtime only declarations count: an undeclared API isn't checked, a declared one is. */
     @Test
     public void runtimeUsesDeclarations() {
