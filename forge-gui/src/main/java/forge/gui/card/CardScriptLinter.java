@@ -11,21 +11,29 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.EnumUtils;
 
+import forge.StaticData;
 import forge.card.CardType;
+import forge.card.MagicColor;
 import forge.card.mana.ManaCostShard;
 import forge.game.ability.AbilityFactory;
 import forge.game.ability.ApiType;
+import forge.game.keyword.Keyword;
 import forge.game.cost.Cost;
 import forge.game.cost.CostPartMana;
 import forge.game.replacement.ReplacementType;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.trigger.TriggerType;
+import forge.game.zone.ZoneType;
 import forge.util.TextUtil;
 
 /**
@@ -42,8 +50,15 @@ public final class CardScriptLinter {
 
     public enum Severity { ERROR, WARN }
 
-    /** A problem on a line; {@code token} is the offending text on that line, if any. */
-    public record Finding(int line, Severity severity, String code, String message, String token) {
+    /**
+     * A problem on a line; {@code token} is the offending text on that line, if any, and
+     * {@code replacement} the text the linter suggests instead of it, if it names one.
+     */
+    public record Finding(int line, Severity severity, String code, String message, String token, String replacement) {
+        public Finding(int line, Severity severity, String code, String message, String token) {
+            this(line, severity, code, message, token, null);
+        }
+
         @Override
         public String toString() {
             return line + ": [" + severity + "] " + code + " " + message;
@@ -97,11 +112,112 @@ public final class CardScriptLinter {
     }
 
     public CardScriptLinter(CardScriptParams params) {
-        this.params = params;
+        this(params, defaultCardNames());
     }
+
+    /** {@code cardNames} says whether a card or token name exists, for {@code named...}; null skips that check. */
+    public CardScriptLinter(CardScriptParams params, Predicate<String> cardNames) {
+        this.params = params;
+        this.cardNames = cardNames;
+        words = params.restrictionWords();
+        vocabularies = new HashMap<>();
+        if (words != null) {
+            words.properties().forEach((kind, byHow) -> vocabularies.put(kind, new Vocabulary(byHow)));
+        }
+    }
+
+    /**
+     * One comma-separated piece of a restriction, parsed: {@code !Creature.YouCtrl+ControlledBy TriggeredTarget}
+     * has the head Creature and the properties YouCtrl and ControlledBy (with the argument TriggeredTarget).
+     * {@code text} is the whole piece and {@code first} the piece up to its first space, for a whole value such
+     * as an SVar name or a constant the engine compares the value with (Nonbasic Land).
+     */
+    record Piece(String text, String first, String head, List<Prop> props) { }
+
+    /** A property: the word, without its {@code !}, and the argument after a space, if any. */
+    record Prop(String word, String argument) { }
+
+    /** A restriction value as pieces, after any zone selector (ValidGraveyard Card.YouOwn) and leading {@code !}. */
+    static List<Piece> parseRestriction(String value) {
+        List<Piece> out = new ArrayList<>();
+        for (String piece : value.split(",| & ")) {
+            piece = piece.trim();
+            if (ZONE_SELECTOR.matcher(piece).lookingAt()) {
+                piece = piece.substring(piece.indexOf(' ') + 1).trim();
+            }
+            if (piece.startsWith("!")) {
+                piece = piece.substring(1);
+            }
+            int space = piece.indexOf(' ');
+            String first = space < 0 ? piece : piece.substring(0, space);
+            int dot = first.indexOf('.');
+            List<Prop> props = new ArrayList<>();
+            // after the head's dot, + separates properties; a space starts a property's argument, and a nested
+            // restriction in one (AttachedTo Creature.YouCtrl+named...) keeps its own words as properties too
+            String rest = dot < 0 ? (space < 0 ? "" : piece.substring(space + 1)) : piece.substring(dot + 1);
+            String[] parts = rest.isEmpty() ? new String[0] : rest.split("\\+");
+            for (int i = dot < 0 ? 1 : 0; i < parts.length; i++) {
+                String part = parts[i].startsWith("!") ? parts[i].substring(1) : parts[i];
+                int at = part.indexOf(' ');
+                props.add(new Prop(at < 0 ? part : part.substring(0, at), at < 0 ? "" : part.substring(at + 1)));
+            }
+            out.add(new Piece(piece, first, dot < 0 ? first : first.substring(0, dot), props));
+        }
+        return out;
+    }
+
+    /** The words restriction properties of one object kind are made of, as the engine compares them. */
+    private static final class Vocabulary {
+        /** Prefixes, longest first; "non" is a rule of its own (non + a type or colour), not a prefix. */
+        final List<String> prefixes;
+        /** Every whole word: exact matches, prefixes, and case-insensitive matches. */
+        final Set<String> words = new HashSet<>();
+        /** Words the engine compares with equalsIgnoreCase, lower-cased: any case matches. */
+        final Set<String> caseless;
+
+        Vocabulary(Map<String, Set<String>> byHow) {
+            prefixes = byHow.getOrDefault("startsWith", Set.of()).stream()
+                .map(String::trim).filter(p -> !p.isEmpty() && !p.equalsIgnoreCase("non"))
+                .sorted(Comparator.comparingInt(String::length).reversed()).collect(Collectors.toList());
+            words.addAll(byHow.getOrDefault("equals", Set.of()));
+            words.addAll(byHow.getOrDefault("equalsIgnoreCase", Set.of()));
+            words.addAll(prefixes);
+            caseless = byHow.getOrDefault("equalsIgnoreCase", Set.of()).stream()
+                .map(w -> w.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        }
+    }
+
+    private final CardScriptParams.RestrictionWords words;
+    private final Predicate<String> cardNames;
+    /** The names of the effects and tokens the script being linted makes. */
+    private Set<String> createdNames = Set.of();
+    private static final Pattern CREATED_NAME = Pattern.compile("\\bName\\$ ([^|\\n]+)");
+
+    /** The loaded card database's names, or null before it loads. */
+    private static Predicate<String> defaultCardNames() {
+        StaticData data = StaticData.instance();
+        return data == null ? null : n -> data.getCommonCards().contains(n) || data.getVariantCards().contains(n);
+    }
+    /** By object kind: card, player, spell. */
+    private final Map<String, Vocabulary> vocabularies;
+    /** What a keyword argument (withFlying) may start with: the engine's keywords. */
+    private static final List<String> KEYWORDS = Keyword.getAllKeywords().stream().map(Keyword::toString)
+        .filter(k -> !k.isEmpty()).collect(Collectors.toList());
+    /** The colour words a property may be (Red, RedSource, nonRed), from the engine's colours. */
+    private static final Set<String> COLOURS = Stream.of(MagicColor.Color.values())
+        .map(c -> c.name().charAt(0) + c.name().substring(1).toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+    /** A zone selector before a restriction: ValidGraveyard Card.YouOwn. */
+    private static final Pattern ZONE_SELECTOR = Pattern.compile("Valid(All|" + Stream.of(ZoneType.values())
+        .map(Enum::name).collect(Collectors.joining("|")) + ") ");
 
     public List<Finding> lint(String script) {
         List<Finding> out = new ArrayList<>();
+        // what the card names itself (an effect or token made with Name$ Coolness Badge)
+        createdNames = new HashSet<>();
+        Matcher named = CREATED_NAME.matcher(script);
+        while (named.find()) {
+            createdNames.add(named.group(1).trim());
+        }
         String[] lines = script.split("\r?\n", -1);
         // SVars belong to one face; ALTERNATE and SPECIALIZE start the next
         int start = 0;
@@ -328,6 +444,11 @@ public final class CardScriptLinter {
                 if (!p.getKey().equals(declarer)) {
                     checkKey(p.getKey(), ln, kind, api, trigger, event);
                     checkValue(p.getKey(), p.getValue(), ln, api);
+                    if (params.isRestriction(p.getKey(), api, trigger, event, kind == Kind.STATIC)) {
+                        checkRestriction(p.getKey(), p.getValue(), ln);
+                    } else if (params.isDefined(p.getKey(), api, trigger, event, kind == Kind.STATIC)) {
+                        checkDefined(p.getKey(), p.getValue(), ln);
+                    }
                 }
             }
 
@@ -453,6 +574,355 @@ public final class CardScriptLinter {
             if (key.equals("Cost")) {
                 checkCost(val, ln);
             }
+        }
+
+        /**
+         * Each word of a restriction such as {@code Creature.YouCtrl+nonToken} must be one the engine matches. An
+         * unknown one silently fails: a card property falls through to a type check, a player property to false.
+         */
+        private void checkRestriction(String key, String val, int ln) {
+            // subtypes load with the card database; before that, every type word would look unknown
+            if (!CardType.Constant.LOADED.isSet()) {
+                return;
+            }
+            CardScriptParams.RestrictionParams r = params.restrictionParams();
+            Set<String> special = r.comparedValues().getOrDefault(key, Set.of());
+            boolean defined = r.definedKinds().containsKey(key);
+            for (Piece piece : parseRestriction(val)) {
+                String first = piece.first();
+                // an amount (2, Count$CardPower) is never a restriction: the engine reads one here in another branch
+                if (first.isEmpty() || svars.containsKey(first) || first.equals("X") || first.matches("-?\\d+") || first.contains("$")
+                        || isSpecial(first, special)
+                        || isSpecial(piece.text(), special)) {
+                    continue;
+                }
+                Set<String> kinds = kindsOf(piece.head(), defined);
+                // a bare property (UnlessDefender$ controlsCreature.untapped) is matched with hasProperty, without a head
+                if (kinds.isEmpty() && isProperty(first, vocabularies.keySet())) {
+                    continue;
+                }
+                if (kinds.isEmpty()) {
+                    checkHead(key, piece.head(), defined, ln);
+                    kinds = vocabularies.keySet();
+                }
+                for (Prop prop : piece.props()) {
+                    checkProperty(key, prop, special, kinds, ln);
+                }
+            }
+        }
+
+        private void checkProperty(String key, Prop p, Set<String> special, Set<String> kinds, int ln) {
+            String prop = p.word();
+            if (prop.isEmpty() || special.contains(prop) || isProperty(prop, kinds)) {
+                String bad = badComparator(prop, kinds);
+                if (bad != null) {
+                    add(ln, Severity.ERROR, "VALUE-TYPO", "`" + prop + "`" + TO + (bad.length() == 2 ? "`" + bad + "` isn't a comparison"
+                        : "needs a comparison and an amount, such as `" + longestPrefix(prop, kinds) + "LE3`") + ": use "
+                        + String.join(", ", new TreeSet<>(words.comparators())), prop);
+                } else {
+                    checkArgument(p, kinds, ln);
+                }
+                return;
+            }
+            Set<String> known = new HashSet<>();
+            kinds.forEach(k -> known.addAll(vocabularies.get(k).words));
+            // non works with types and colours only: nonToken reads as "not of type Token", true of every card
+            if (prop.startsWith("non") && prop.length() > 3) {
+                String rest = prop.substring(3);
+                String word = known.stream().filter(w -> w.equalsIgnoreCase(rest)).sorted().findFirst().orElse(null);
+                if (word != null) {
+                    out.add(new Finding(ln, Severity.WARN, "VALUE-UNKNOWN", "`" + prop + "`" + TO + "`!" + word
+                        + "` (non only works with types and colours)", prop, "!" + word));
+                    return;
+                }
+            }
+            String fix = known.stream().filter(w -> w.equalsIgnoreCase(prop)).sorted().findFirst().orElse(null);
+            if (fix != null) {
+                out.add(new Finding(ln, Severity.ERROR, "VALUE-CASE", "`" + prop + "`" + TO + "`" + fix + "` (case-sensitive)", prop, fix));
+                return;
+            }
+            List<String> near = known.stream()
+                .filter(w -> w.length() > 2 && w.charAt(0) == prop.charAt(0) && CardScriptParams.oneEditApart(prop, w))
+                .sorted().collect(Collectors.toList());
+            if (near.size() == 1) {
+                out.add(new Finding(ln, Severity.ERROR, "VALUE-TYPO", "`" + prop + "`" + TO + "`" + near.get(0) + "`", prop, near.get(0)));
+            } else if (near.size() > 1) {
+                // with several close words the linter can't know which was meant
+                add(ln, Severity.WARN, "VALUE-UNKNOWN", "`" + prop + "`" + TO + "`" + String.join("` or `", near) + "`?", prop);
+            } else {
+                add(ln, Severity.WARN, "VALUE-UNKNOWN", "`" + prop + "`" + TO + "not a property the engine matches in `" + key + "$`", prop);
+            }
+        }
+
+        /**
+         * The argument of a prefix property, by what the engine parses it as: a zone (inZoneGraveyard, which the
+         * engine fails on if unknown), a keyword the card's keywords must start with (withFlying), or an amount after
+         * a comparator (cmcLE3: a number, X, or an SVar on this face).
+         */
+        private void checkArgument(Prop p, Set<String> kinds, int ln) {
+            String word = p.word();
+            String prefix = longestPrefix(word, kinds);
+            String kind = prefix == null ? null : words.argumentKinds().get(prefix);
+            // cmcEven is a word of its own, not cmc with an argument
+            if (kind == null || !word.equals(prefix) && kinds.stream().anyMatch(k -> vocabularies.get(k).words.contains(word))) {
+                return;
+            }
+            String arg = word.substring(prefix.length()) + (p.argument().isEmpty() ? "" : " " + p.argument());
+            if (words.comparisonPrefixes().contains(prefix) && arg.length() >= 2 && words.comparators().contains(arg.substring(0, 2))) {
+                arg = arg.substring(2);
+            }
+            // a word the engine compares the argument with: cmcEQChosen
+            String a0 = arg;
+            if (words.argumentWords().getOrDefault(prefix, Set.of()).stream().anyMatch(a0::startsWith)) {
+                return;
+            }
+            switch (kind) {
+                case "zone" -> {
+                    String a = arg.trim();                               // smartValueOf trims: inRealZone Graveyard
+                    if (a.equals("All") || Stream.of(ZoneType.values()).anyMatch(z -> z.name().equalsIgnoreCase(a))) {
+                        return;
+                    }
+                    List<String> near = Stream.of(ZoneType.values()).map(Enum::name)
+                        .filter(z -> CardScriptParams.oneEditApart(a.toLowerCase(Locale.ROOT), z.toLowerCase(Locale.ROOT)))
+                        .collect(Collectors.toList());
+                    out.add(new Finding(ln, Severity.ERROR, "VALUE-TYPO", "`" + word + "`" + TO + (near.size() == 1
+                        ? "`" + prefix + near.get(0) + "`" : "`" + a + "` isn't a zone"), word, near.size() == 1 ? prefix + near.get(0) : null));
+                }
+                case "keyword" -> {
+                    String a = arg;
+                    // the engine matches a keyword by its start (withFlyin finds Flying); a parameterized one
+                    // continues after a space or colon (Protection from red, Landwalk:Island)
+                    if (a.isEmpty() || KEYWORDS.stream().anyMatch(k -> k.startsWith(a) || a.startsWith(k + " ") || a.startsWith(k + ":"))) {
+                        return;
+                    }
+                    List<String> near = KEYWORDS.stream().filter(k -> CardScriptParams.oneEditApart(a, k)).collect(Collectors.toList());
+                    add(ln, Severity.WARN, "VALUE-UNKNOWN", "`" + word + "`" + TO + (near.size() == 1
+                        ? "`" + prefix + near.get(0) + "`?" : "`" + a + "` doesn't start any keyword"), word);
+                }
+                case "name" -> {
+                    // the engine reads ; as , and _ as a space (named...Lightning_Bolt)
+                    String name = arg.trim().replace(';', ',').replace('_', ' ');
+                    if (cardNames == null || name.isEmpty() || cardNames.test(name) || createdNames.contains(name)) {
+                        return;
+                    }
+                    add(ln, Severity.WARN, "VALUE-UNKNOWN", "`" + word + "`" + TO + "no card or token is named `" + name + "`", word);
+                }
+                case "amount" -> {
+                    // calculateAmount takes a number, an SVar (which may be set at runtime: RollDice's OtherSVar$), or
+                    // an expression such as Count$CardPower
+                    if (arg.isEmpty() || arg.matches("-?\\d+|[A-Z][A-Za-z0-9]*") || arg.contains("$")) {
+                        return;
+                    }
+                    add(ln, Severity.WARN, "VALUE-UNKNOWN", "`" + word + "`" + TO + "`" + arg + "` isn't a number, an SVar or an amount", word);
+                }
+                default -> { }
+            }
+        }
+
+        /** The longest property prefix of these kinds that a word starts with, or null. */
+        private String longestPrefix(String word, Set<String> kinds) {
+            String best = null;
+            for (String kind : kinds) {
+                for (String prefix : vocabularies.get(kind).prefixes) {
+                    if (word.startsWith(prefix) && (best == null || prefix.length() > best.length())) {
+                        best = prefix;
+                    }
+                }
+            }
+            return best;
+        }
+
+        /**
+         * A defined object such as {@code Remembered.Creature,Artifact} or {@code Valid Creature.YouCtrl}: the word must
+         * be one the engine resolves (an unknown one resolves to nothing), a Valid form holds a restriction, and the
+         * properties after the dot filter what it resolves to, as restrictions on a card or player.
+         */
+        private void checkDefined(String key, String val, int ln) {
+            if (!CardType.Constant.LOADED.isSet()) {
+                return;
+            }
+            Set<String> kinds = params.restrictionParams().definedKinds().get(key);
+            String filterHead = kinds.contains("card") && kinds.contains("player") ? "Any"
+                : kinds.contains("player") ? "Player" : kinds.contains("spell") ? "SpellAbility" : "Card";
+            Set<String> special = params.restrictionParams().comparedValues().getOrDefault(key, Set.of());
+            for (String part : val.split(" & ")) {
+                part = part.trim();
+                // a value the engine compares with first (GainControl$ True), or an amount
+                if (part.isEmpty() || svars.containsKey(part) || isSpecial(part, special) || part.matches("-?\\d+") || part.contains("$")) {
+                    continue;
+                }
+                if (part.startsWith("Valid")) {
+                    int space = part.indexOf(' ');
+                    if (space > 0) {
+                        checkRestriction(key, part.substring(space + 1), ln);
+                    }
+                    continue;
+                }
+                int dot = part.indexOf('.');
+                String head = dot < 0 ? part : part.substring(0, dot);
+                checkDefinedWord(key, head, kinds, ln);
+                if (dot >= 0) {
+                    for (String filter : part.substring(dot + 1).split(",")) {
+                        checkRestriction(key, filterHead + "." + filter, ln);
+                    }
+                }
+            }
+        }
+
+        /**
+         * A defined word: whole, one the engine reads as a prefix (TriggeredCard) or suffix (BottomOfLibrary), or a head
+         * of the kinds it resolves to. A context selector before it (Spawner>TriggeredCard) is the engine's too.
+         */
+        private void checkDefinedWord(String key, String word, Set<String> kinds, int ln) {
+            String h = word;
+            for (boolean stripped = true; stripped; ) {
+                stripped = false;
+                for (String p : words.definedPrefixes()) {
+                    if (p.endsWith(">") && h.startsWith(p)) {
+                        h = h.substring(p.length());
+                        stripped = true;
+                    }
+                }
+            }
+            String head = h;
+            if (head.isEmpty() || words.defined().contains(head) || words.definedPrefixes().stream().anyMatch(head::startsWith)
+                    || words.definedSuffixes().stream().anyMatch(head::endsWith)
+                    || kinds.stream().anyMatch(k -> words.heads().getOrDefault(k, Set.of()).contains(head))
+                    || head.matches("-?\\d+") || svars.containsKey(head)) {
+                return;
+            }
+            String fix = words.defined().stream().filter(w -> w.equalsIgnoreCase(head)).findFirst().orElse(null);
+            if (fix != null) {
+                // CANONICAL already reports the case of the values it lists
+                if (!CANONICAL.containsKey(key)) {
+                    out.add(new Finding(ln, Severity.ERROR, "VALUE-CASE", "`" + head + "`" + TO + "`" + fix + "` (case-sensitive)", head, fix));
+                }
+                return;
+            }
+            List<String> near = words.defined().stream()
+                .filter(w -> w.length() > 2 && w.charAt(0) == head.charAt(0) && CardScriptParams.oneEditApart(head, w))
+                .sorted().collect(Collectors.toList());
+            if (near.size() == 1) {
+                out.add(new Finding(ln, Severity.ERROR, "VALUE-TYPO", "`" + head + "`" + TO + "`" + near.get(0) + "`", head, near.get(0)));
+            } else {
+                add(ln, Severity.WARN, "VALUE-UNKNOWN", "`" + head + "`" + TO + (near.isEmpty()
+                    ? "not an object the engine resolves in `" + key + "$`" : "`" + String.join("` or `", near) + "`?"), head);
+            }
+        }
+
+        /** A property the engine matches for one of these object kinds: a word it compares, a type or colour, or non + a type or colour. */
+        private boolean isProperty(String p, Set<String> kinds) {
+            if (p.isEmpty()) {
+                return false;
+            }
+            if (isType(p)) {
+                return true;
+            }
+            for (String kind : kinds) {
+                Vocabulary v = vocabularies.get(kind);
+                if (v.words.contains(p) || v.caseless.contains(p.toLowerCase(Locale.ROOT)) || v.prefixes.stream().anyMatch(p::startsWith)) {
+                    return true;
+                }
+            }
+            if (p.startsWith("non") && p.length() > 3) {
+                String rest = p.substring(3);
+                return isType(rest) || COLOURS.contains(rest.endsWith("Source") ? rest.substring(0, rest.length() - 6) : rest);
+            }
+            return COLOURS.contains(p.endsWith("Source") ? p.substring(0, p.length() - 6) : p);
+        }
+
+        /**
+         * After a prefix the engine reads a comparison after ({@code cmcLE3}), a comparator and an amount must follow;
+         * the comparator found instead, or "" when it or the amount is missing. Words of their own (cmcEven) pass.
+         */
+        private String badComparator(String p, Set<String> kinds) {
+            String prefix = longestPrefix(p, kinds);
+            if (prefix == null || !words.comparisonPrefixes().contains(prefix) || p.equals(prefix)
+                    || kinds.stream().anyMatch(k -> vocabularies.get(k).words.contains(p))) {
+                return null;
+            }
+            String rest = p.substring(prefix.length());
+            if (words.argumentWords().getOrDefault(prefix, Set.of()).stream().anyMatch(rest::startsWith)) {
+                return null;                                                // cmcChosen...
+            }
+            if (rest.length() < 3) {
+                return rest;
+            }
+            return words.comparators().contains(rest.substring(0, 2)) ? null : rest.substring(0, 2);
+        }
+
+        /**
+         * The object kinds a head names, whose properties may follow it: card for types and card heads, player or
+         * spell for theirs, every kind for a defined object. Empty if the head isn't one.
+         */
+        private Set<String> kindsOf(String head, boolean defined) {
+            Set<String> kinds = new HashSet<>();
+            if (head.isEmpty()) {
+                return vocabularies.keySet();
+            }
+            words.heads().forEach((kind, heads) -> {
+                if (heads.contains(head)) {
+                    kinds.add(kind);
+                }
+            });
+            if (isType(head)) {
+                kinds.add("card");
+            }
+            // a spell's properties fall back to its card's (SpellAbilityProperty)
+            if (kinds.contains("spell")) {
+                kinds.add("card");
+            }
+            // a param the engine also resolves as a defined object takes those words, matched by prefix too
+            if (kinds.isEmpty() && defined && (words.defined().contains(head)
+                    || words.defined().stream().anyMatch(d -> d.length() >= 6 && head.startsWith(d)))) {
+                kinds.addAll(vocabularies.keySet());
+            }
+            kinds.retainAll(vocabularies.keySet());
+            return kinds;
+        }
+
+        /** A value the engine compares this param's own value with; one ending in '.' (Defined.) starts the value. */
+        private static boolean isSpecial(String piece, Set<String> special) {
+            return special.contains(piece) || special.stream().anyMatch(s -> s.endsWith(".") && piece.startsWith(s));
+        }
+
+        /** An unknown head: an error with the one type, head or defined word it is one edit from, else a warning. */
+        private void checkHead(String key, String head, boolean defined, int ln) {
+            Set<String> known = new TreeSet<>();
+            Stream.of(CardType.getAllCardTypes(), EnumUtils.getEnumMap(CardType.Supertype.class).keySet(), CardType.getSortedSubTypes())
+                .forEach(known::addAll);
+            words.heads().values().forEach(known::addAll);
+            if (defined) {
+                known.addAll(words.defined());
+            }
+            List<String> near = known.stream()
+                .filter(w -> w.length() > 2 && w.charAt(0) == head.charAt(0) && CardScriptParams.oneEditApart(head, w))
+                .collect(Collectors.toList());
+            if (near.size() == 1) {
+                out.add(new Finding(ln, Severity.ERROR, "VALUE-TYPO", "`" + head + "`" + TO + "`" + near.get(0) + "`", head, near.get(0)));
+            } else {
+                add(ln, Severity.WARN, "VALUE-UNKNOWN", "`" + head + "`" + TO + (near.isEmpty()
+                    ? "not a type or object the engine matches in `" + key + "$`" : "`" + String.join("` or `", near) + "`?"), head);
+            }
+        }
+
+        /**
+         * A type, as CardType#hasStringType reads it: core types and supertypes ignore the first letter's case, and
+         * creature types the first letter of each hyphenated part.
+         */
+        private static boolean isType(String w) {
+            if (CardType.isASubType(w)) {
+                return true;
+            }
+            String c = Character.toUpperCase(w.charAt(0)) + w.substring(1);
+            if (CardType.CoreType.isValidEnum(c) || CardType.Supertype.isValidEnum(c)) {
+                return true;
+            }
+            StringBuilder mixed = new StringBuilder();
+            for (String part : w.split("-", -1)) {
+                mixed.append(mixed.length() > 0 ? "-" : "").append(part.isEmpty() ? part : Character.toUpperCase(part.charAt(0)) + part.substring(1));
+            }
+            return CardType.isACreatureType(mixed.toString());
         }
 
         private void checkRef(String key, String val, int ln) {

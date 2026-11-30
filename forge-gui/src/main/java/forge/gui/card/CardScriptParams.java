@@ -46,11 +46,67 @@ public final class CardScriptParams {
     /** Params scanned from the engine bytecode, by handler. */
     record Scanned(Set<String> framework, Map<ApiType, Set<String>> apis, Map<TriggerType, Set<String>> triggers,
                    Map<ReplacementType, Set<String>> replacements, Set<String> general, Set<String> trigger,
-                   Set<String> replacement, Set<String> statics, Set<String> valid, Set<String> svars) { }
+                   Set<String> replacement, Set<String> statics, Set<String> valid, Set<String> svars,
+                   RestrictionParams restrictionParams, RestrictionWords restrictionWords) { }
+
+    /** Params of one kind, by where they hold it: every trait, an API, a trigger mode, a replacement event, statics. */
+    record Layered(Set<String> shared, Map<ApiType, Set<String>> apis, Map<TriggerType, Set<String>> triggers,
+                   Map<ReplacementType, Set<String>> replacements, Set<String> trigger, Set<String> replacement,
+                   Set<String> statics) {
+        /** True if this param is of this kind on a line of this kind. */
+        boolean holds(String param, ApiType api, TriggerType mode, ReplacementType event, boolean isStatic) {
+            if (shared.contains(param)) {
+                return true;
+            }
+            // an ability that creates a trigger (DelayedTrigger, ImmediateTrigger) carries that trigger's params too
+            if (api != null && apis.getOrDefault(api, Set.of()).contains(param)) {
+                return true;
+            }
+            if (mode != null) {
+                return trigger.contains(param) || triggers.getOrDefault(mode, Set.of()).contains(param);
+            }
+            if (event != null) {
+                return replacement.contains(param) || replacements.getOrDefault(event, Set.of()).contains(param);
+            }
+            return api == null && isStatic && statics.contains(param);
+        }
+    }
+
+    /**
+     * Params whose value is a restriction such as {@code Creature.YouCtrl+nonToken}, and params whose value is a
+     * defined object such as {@code Remembered.Creature}, each by where they hold one; the kinds of object (card,
+     * player, spell) each defined param resolves to; and the constants the engine compares each param's value with.
+     */
+    record RestrictionParams(Layered restrictions, Layered defined, Map<String, Set<String>> definedKinds,
+                             Map<String, Set<String>> comparedValues) { }
+
+    /**
+     * The words restrictions are made of. By object kind (card, player, spell): the property words compared in the
+     * methods its hasProperty reaches, by how ({@code equals}, {@code startsWith} ...), and the heads its isValid
+     * accepts. Also the defined-object words (whole, and those the engine reads as a prefix, Triggered..., or a
+     * suffix, ...OfLibrary), the
+     * prefixes read before a comparison ({@code cmcLE3}) and the
+     * comparators Expressions reads there, what each
+     * prefix's argument is ({@code inZone}: a zone), and the words the engine compares an argument with.
+     */
+    record RestrictionWords(Map<String, Map<String, Set<String>>> properties, Map<String, Set<String>> heads,
+                            Set<String> defined, Set<String> definedPrefixes, Set<String> definedSuffixes,
+                            Set<String> comparisonPrefixes,
+                            Set<String> comparators,
+                            Map<String, String> argumentKinds, Map<String, Set<String>> argumentWords) { }
+
+    /**
+     * Params that reach a restriction matcher but hold another vocabulary: zones, rooms, loss reasons, mana
+     * restrictions, AI logic and hints, roll results, type lists, counter types, keywords. Their values aren't checked.
+     */
+    static final Set<String> NOT_RESTRICTIONS = Set.of("ValidLoseReason", "ValidRoll", "ValidRoom", "Origin",
+        "Destination", "RestrictValid", "AITgts",
+        "ValidKeyword");
 
     private static CardScriptParams instance;
 
     private final Scanned scanned;
+    private final CardScriptValues values;
     private final Set<String> internal = new TreeSet<>();
     private final Set<ApiType> declared = new TreeSet<>();
     private final Map<ApiType, Set<String>> accepted = new EnumMap<>(ApiType.class);
@@ -64,13 +120,19 @@ public final class CardScriptParams {
     /** The declared params. */
     public static synchronized CardScriptParams get() {
         if (instance == null) {
-            instance = new CardScriptParams(null);
+            instance = new CardScriptParams(null, CardScriptValues.load());
         }
         return instance;
     }
 
     CardScriptParams(Scanned scanned) {
+        this(scanned, scanned == null ? null : new CardScriptValues(scanned.restrictionParams(), scanned.restrictionWords()));
+    }
+
+    /** Declarations and, if not null, the scan; {@code values} are the valid param values, from the scan or the file. */
+    CardScriptParams(Scanned scanned, CardScriptValues values) {
         this.scanned = scanned;
+        this.values = values;
         Set<String> shared = new TreeSet<>();
         for (Class<?> c : FRAMEWORK) {
             shared.addAll(List.of(orEmpty(IHasForgeParams.optionalParams(c))));
@@ -138,6 +200,36 @@ public final class CardScriptParams {
         for (String k : known) {
             byLowerCase.putIfAbsent(k.toLowerCase(Locale.ROOT), k);
         }
+    }
+
+    /** Which params hold restrictions, from the scan or the values file; null without either, and values go unchecked. */
+    public RestrictionParams restrictionParams() {
+        return values == null ? null : values.params();
+    }
+
+    /** The words restrictions are made of, from the scan or the values file; null without either. */
+    public RestrictionWords restrictionWords() {
+        return values == null ? null : values.words();
+    }
+
+    /** True if this param's value is a restriction on a line of this kind. */
+    public boolean isRestriction(String param, ApiType api, TriggerType trigger, ReplacementType event, boolean isStatic) {
+        RestrictionParams r = restrictionParams();
+        if (r == null || NOT_RESTRICTIONS.contains(param)) {
+            return false;
+        }
+        // ReplacePlaneswalk matches ValidCause against a cause name such as PlanarDie, not an object
+        if (event == ReplacementType.Planeswalk && param.equals("ValidCause")) {
+            return false;
+        }
+        return r.restrictions().holds(param, api, trigger, event, isStatic);
+    }
+
+    /** True if this param's value is a defined object (Remembered.Creature, Valid Creature.YouCtrl) on a line of this kind. */
+    public boolean isDefined(String param, ApiType api, TriggerType trigger, ReplacementType event, boolean isStatic) {
+        RestrictionParams r = restrictionParams();
+        return r != null && !NOT_RESTRICTIONS.contains(param) && r.definedKinds().containsKey(param)
+            && r.defined().holds(param, api, trigger, event, isStatic);
     }
 
     /** True when every param the engine reads is known, so an unknown one is certainly a mistake. */
@@ -238,8 +330,12 @@ public final class CardScriptParams {
         while (i < a.length() && a.charAt(i) == b.charAt(i)) {
             i++;
         }
-        return a.length() == b.length()
-            ? a.substring(i + 1).equals(b.substring(i + 1))
-            : a.substring(i).equals(b.substring(i + 1));
+        if (a.length() != b.length()) {
+            return a.substring(i).equals(b.substring(i + 1));
+        }
+        // a substitution, or two neighbouring letters swapped (YouCrtl)
+        return a.substring(i + 1).equals(b.substring(i + 1))
+            || i + 1 < a.length() && a.charAt(i) == b.charAt(i + 1) && a.charAt(i + 1) == b.charAt(i)
+                && a.substring(i + 2).equals(b.substring(i + 2));
     }
 }

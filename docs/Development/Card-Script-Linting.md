@@ -62,14 +62,21 @@ The review also adds a "Card-script review" row to the PR's checks. It shows a g
 | `CASE` | error | A zone or `Defined$` value in the wrong case, e.g. `self`. | Use the suggested case. |
 | `TRIG-CTX` | error | A `Triggered...` value on an `A:` line. An activated ability has no trigger to refer to. | Move it to the trigger's SVar. |
 | `LOYALTY` | error | A loyalty ability without `Planeswalker$ True`. | Add it. |
+| `VALUE-TYPO` | error | A word in a restriction such as `ValidTgts$ Creature.YouCtl` or `Creture.YouCtrl` that the engine doesn't match, but one edit (or two swapped letters) from exactly one word it does; a comparison the engine doesn't read (`cmcLR3`); or a zone that doesn't exist (`inZoneGraveyrd`). The engine reads an unknown card property as a type, so the restriction never matches, and it fails on an unknown zone. | Use the suggested word. |
+| `VALUE-CASE` | error | A restriction property in the wrong case, e.g. `youCtrl`. Types are exempt: the engine reads `creature` as `Creature`. | Use the suggested case. |
 | `WRONG-KEY` | warning | A real param, but this API doesn't read it. | Remove it, or check whether it belongs on another line. |
 | `INTERNAL-KEY` | warning | A param the engine sets itself. Scripts shouldn't set it. | Remove it. |
 | `TYPE-UNKNOWN` | warning | A word on the `Types` line that isn't in the type lists. The engine accepts it, but choices of a creature type won't offer it. | Fix the word, or add the type to `res/lists/TypeLists.txt` or its edition file. |
 | `ORPHAN` | warning | An SVar ability that nothing refers to. | Remove it, or add the missing reference. |
 | `LEX-PIPE`, `LEX-DBLSPACE`, `LEX-NOSPACE`, `LEX-CURLY` | warning | Spacing around `\|` or `$`, or a curly apostrophe. | Fix as the message says. |
 | `DESC-COST` | warning | `SpellDescription$` repeats the activation cost. | Remove the cost from the description. |
+| `VALUE-UNKNOWN` | warning | A word in a restriction that isn't a type, property or object the engine matches, with no single close match; or `non` before a word that isn't a type or colour (`nonToken` matches every card); or an argument that isn't what the engine parses it as, such as a keyword no keyword starts with (`withFlyng`) or an amount that isn't a number, SVar or expression (`powerLE3x`). The scan can miss words the engine builds at runtime, so check before you change it. | Fix the word, e.g. `!token` for `nonToken`. |
 
-The linter doesn't yet check param values (`Defined$`, `Valid*$`, values that must be `True`), keyword (`K:`) lines, or whether the script matches the Oracle text.
+Restriction values are the values of params the engine passes to its restriction matchers (`isValid`, `getValidCards` and the helpers that call them), such as `ValidTgts$`, `ValidCard$` and `Affected$`. Their words come from the engine's code: the properties compared for cards, players and spells, the heads each `isValid` accepts, the comparators `Expressions` reads, and the type lists. A prefix's argument is checked as whatever engine method it reaches: `inZone` takes a zone, `with` a keyword, `cmcLE` an amount, `named` a card or token name.
+
+Defined objects, the values of params such as `Defined$` that the engine resolves to cards or players, are checked the same way. The word must be one the engine resolves, such as `Remembered`, `TriggeredCard` or `BottomOfLibrary`; an unknown one resolves to nothing. A `Valid` form holds a restriction (`Valid Creature.YouCtrl`), and the properties after a dot filter what the word resolves to (`Remembered.Creature`). A property is checked against the words of the object its head names, so `Player.` takes player properties. They are checked in CI and by `checkCards`, where the bytecode scan runs.
+
+The linter doesn't yet check other param values (values that must be `True`, mana), keyword (`K:`) lines, or whether the script matches the Oracle text.
 
 ## How it works
 
@@ -77,6 +84,7 @@ The linter doesn't yet check param values (`Defined$`, `Valid*$`, values that mu
 |---|---|---|---|
 | 1. Param declarations | Classes list the params they read (see below). | `IHasForgeParams` | — |
 | 2. Declaration check | Reads the compiled engine code to find every param passed to `getParam`, `hasParam` and similar methods. Fails if the declarations don't match. | `CardScriptParamDeclarationTest` | test suite |
+| 2b. Values check | Reads the compiled engine code to find the valid param values (see below). Fails if `res/lists/card-script-values.txt` doesn't match. | `CardScriptLinterTest` | test suite |
 | 3. Lint | Checks card and token scripts (see the codes above). | `CardScriptLinter`, `CardScriptLinterTest` | CI on PRs, Card Workshop, `checkCards` |
 | 4. Scryfall check | Compares each changed card with its printed version. | `.github/scripts/card_script_review.py` | CI on PRs |
 | 5. PR comments | Posts the results of steps 3 and 4 on the lines a PR changes, and as a check run. | `.github/workflows/card-script-review.yml` | CI on PRs |
@@ -116,6 +124,26 @@ A param read by an effect goes in that effect's `OPTIONAL_PARAMS`. A param read 
 The check also follows method calls. A param read in a helper method belongs to the effects that call the helper. If shared code starts to call the helper, the param belongs to every ability instead. So an engine change can make the check fail for a class you didn't edit. The message still names the class and the fix.
 
 A read made on another ability doesn't count for the class that makes it. For example, `TokenAi` reads `SacValid$` from the ability on top of the stack, so `SacValid$` belongs to Sacrifice, not Token. The check counts a read as the class's own when it is made on one of the method's parameters, or on the root or targeting ability of one. A param that is only ever read on other abilities is accepted on every ability.
+
+### Valid param values
+
+The words a restriction or defined object can use, such as `YouCtrl`, `Remembered` or a zone after `inZone`, are kept in `forge-gui/res/lists/card-script-values.txt`. The file also says which params hold a restriction or a defined object. The card-script tests generate it from the compiled engine code, so nobody writes it by hand, and the linter reads it outside CI (the Card Workshop).
+
+If an engine change adds, removes or changes a valid value, `CardScriptLinterTest` fails and lists what changed, for example:
+
+```
+card-script-values.txt is out of date with the engine (1 change):
+  [argument.zone] + inZone
+Run the card-script tests with -DupdateValues=true to rewrite it, and check the diff.
+```
+
+Rewrite the file and commit it with the engine change:
+
+```
+mvn -pl forge-gui-desktop -am test "-Dtest=CardScriptLinterTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-DupdateValues=true"
+```
+
+Check the diff before committing: it shows exactly how the change affects what scripts may write. Each `[section]` names one list, such as `[property.card.equals]` for card properties or `[restriction.api.Destroy]` for the restriction params of Destroy.
 
 ### Declaring the next batch
 

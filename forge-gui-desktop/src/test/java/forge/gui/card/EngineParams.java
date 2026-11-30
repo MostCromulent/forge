@@ -38,7 +38,8 @@ import forge.gui.card.ParamReadScanner.Read;
  */
 final class EngineParams {
 
-    private static final String[] PACKAGES = {"forge.game.", "forge.ai.", "forge.player."};
+    /** The engine, plus Expressions, whose comparators restriction properties use. */
+    private static final String[] PACKAGES = {"forge.game.", "forge.ai.", "forge.player.", "forge.util.Expressions"};
     private static EngineParams instance;
 
     /** Ability params read outside effects and their AI, with the classes reading each. */
@@ -49,6 +50,33 @@ final class EngineParams {
     final Set<String> valid = new TreeSet<>(), svars = new TreeSet<>(), engineWritten = new TreeSet<>();
     /** Reads made in each handler class (nested classes included), by outer class name. */
     private final Map<String, Set<String>> handlers = new HashMap<>();
+    private final Layers params = new Layers(handlers, framework, general, trigger, replacement, statics);
+    /** Params holding restrictions, in the same layers as the params themselves. */
+    private final Layers restrictions = new Layers(new HashMap<>(), new TreeMap<>(), new TreeSet<>(),
+        new TreeSet<>(), new TreeSet<>(), new TreeSet<>());
+    /** Params holding a defined object, in the same layers. */
+    private final Layers definedLayers = new Layers(new HashMap<>(), new TreeMap<>(), new TreeSet<>(),
+        new TreeSet<>(), new TreeSet<>(), new TreeSet<>());
+    /** The words restriction values are made of, scanned from the classes that match them. */
+    /** By object kind (card, player, spell), then by how the engine compares them (equals, startsWith ...). */
+    final Map<String, Map<String, Set<String>>> properties = new TreeMap<>();
+    /** By object kind: the heads its isValid accepts. */
+    final Map<String, Set<String>> heads = new TreeMap<>();
+    final Set<String> defined = new TreeSet<>(), definedPrefixes = new TreeSet<>(), definedSuffixes = new TreeSet<>(),
+        comparisonPrefixes = new TreeSet<>();
+    /** What each property prefix's argument is (zone, keyword, amount, name), and the words compared with it. */
+    final Map<String, String> argumentKinds = new TreeMap<>();
+    final Map<String, Set<String>> argumentWords = new TreeMap<>();
+    /** Names the restriction scan is keyed on that no scanned method has: should be empty. */
+    final Set<String> staleNames;
+    /** The comparators Expressions reads: EQ, LE, M2 ... */
+    final Set<String> comparators;
+    final Map<String, Set<String>> comparedValues;
+    final Map<String, Set<String>> definedParams;
+
+    /** Where reads of one kind land: per handler class, framework, or a trait layer. */
+    private record Layers(Map<String, Set<String>> handlers, Map<String, Set<String>> framework, Set<String> general,
+                          Set<String> trigger, Set<String> replacement, Set<String> statics) { }
 
     static synchronized EngineParams get() {
         if (instance == null) {
@@ -86,18 +114,57 @@ final class EngineParams {
             }
         }
 
-        List<Read> foreign = new ArrayList<>();
+        List<Read> paramReads = new ArrayList<>();
         for (Read r : reads) {
-            String cls = outer(r.cls());
             switch (r.kind()) {
                 case WRITE -> engineWritten.add(r.name());
                 case SVAR -> svars.add(r.name());
                 case VALID -> valid.add(r.name());
                 default -> { }
             }
-            if (r.kind() != ParamReadScanner.Kind.READ && r.kind() != ParamReadScanner.Kind.VALID) {
-                continue;
+            if (r.kind() == ParamReadScanner.Kind.READ || r.kind() == ParamReadScanner.Kind.VALID) {
+                paramReads.add(r);
             }
+        }
+        route(paramReads, params, origins, declaring, effectOwn);
+        // a param matchesValidParam takes is a restriction wherever it's read
+        List<Read> restrictionReads = new ArrayList<>(scanner.restrictionReads());
+        reads.stream().filter(r -> r.kind() == ParamReadScanner.Kind.VALID).forEach(restrictionReads::add);
+        route(restrictionReads, restrictions, origins, declaring, effectOwn);
+        route(scanner.definedReads(), definedLayers, origins, declaring, effectOwn);
+
+        scanner.propertyMethods().forEach((kind, inMethods) -> {
+            properties.put(kind, scanner.comparedStrings(inMethods, true));
+            comparisonPrefixes.addAll(scanner.comparisonPrefixes(inMethods));
+            ParamReadScanner.Arguments arguments = scanner.arguments(inMethods);
+            argumentKinds.putAll(arguments.kinds());
+            arguments.words().forEach((p, w) -> argumentWords.computeIfAbsent(p, k -> new TreeSet<>()).addAll(w));
+        });
+        // isValid and getDefined* compare a local copy of their argument, so any compared constant counts there
+        scanner.headMethods().forEach((kind, inMethods) -> {
+            Set<String> words = new TreeSet<>();
+            scanner.comparedStrings(inMethods, false).values().forEach(words::addAll);
+            heads.put(kind, words);
+        });
+        Map<String, Set<String>> definedByHow = scanner.comparedStrings(scanner.definedMethods(), false);
+        definedByHow.values().forEach(defined::addAll);
+        defined.addAll(scanner.paidListKeys());
+        defined.addAll(scanner.placeholders());
+        definedPrefixes.addAll(definedByHow.getOrDefault("startsWith", Set.of()));
+        definedSuffixes.addAll(definedByHow.getOrDefault("endsWith", Set.of()));
+        staleNames = scanner.staleNames();
+        comparators = scanner.comparators();
+        comparedValues = scanner.comparedValues();
+        definedParams = scanner.definedKinds();
+    }
+
+
+    /** Sorts reads into handler, trait and framework layers, as the param checks need them. */
+    private void route(List<Read> reads, Layers into, Map<String, Set<String>> origins, Set<String> declaring,
+                       Set<String> effectOwn) {
+        List<Read> foreign = new ArrayList<>();
+        for (Read r : reads) {
+            String cls = outer(r.cls());
             if (r.context() == ParamReadScanner.Context.ABILITY && isAi(cls) && handlerBase(cls) == null
                     && !declaring.contains(cls) && effectOwn.contains(r.name())) {
                 continue;
@@ -113,7 +180,7 @@ final class EngineParams {
             // a handler's read of another ability, such as the top of the stack, is that ability's param
             if (ownContext) {
                 if (r.own()) {
-                    handlers.computeIfAbsent(cls, c -> new TreeSet<>()).add(r.name());
+                    into.handlers().computeIfAbsent(cls, c -> new TreeSet<>()).add(r.name());
                 } else {
                     foreign.add(r);
                 }
@@ -121,12 +188,12 @@ final class EngineParams {
             }
             Set<String> layer = switch (r.context()) {
                 case ABILITY -> null;
-                case TRIGGER -> trigger;
-                case REPLACEMENT -> replacement;
-                case STATIC -> statics;
-                case ANY -> cls.startsWith("forge/game/trigger/") ? trigger
-                    : cls.startsWith("forge/game/replacement/") ? replacement
-                    : cls.startsWith("forge/game/staticability/") || cls.startsWith("forge/game/StaticEffect") ? statics : null;
+                case TRIGGER -> into.trigger();
+                case REPLACEMENT -> into.replacement();
+                case STATIC -> into.statics();
+                case ANY -> cls.startsWith("forge/game/trigger/") ? into.trigger()
+                    : cls.startsWith("forge/game/replacement/") ? into.replacement()
+                    : cls.startsWith("forge/game/staticability/") || cls.startsWith("forge/game/StaticEffect") ? into.statics() : null;
             };
             if (layer != null) {
                 layer.add(r.name());
@@ -138,7 +205,7 @@ final class EngineParams {
                     .allMatch(h -> h.equals(API_CHECKED) || handlerBase(h) == SpellAbilityEffect.class)) {
                 if (r.own()) {
                     from.stream().filter(h -> !h.equals(API_CHECKED))
-                        .forEach(h -> handlers.computeIfAbsent(h, c -> new TreeSet<>()).add(r.name()));
+                        .forEach(h -> into.handlers().computeIfAbsent(h, c -> new TreeSet<>()).add(r.name()));
                 }
                 if (!r.own() || from.contains(API_CHECKED)) {
                     foreign.add(r);
@@ -146,29 +213,29 @@ final class EngineParams {
             } else if (r.apiChecked()) {
                 foreign.add(r); // shared code that checks an ability's API first reads an effect's params
             } else {
-                addShared(r, cls);
+                addShared(r, cls, into);
             }
         }
         // a param only ever read on other abilities (e.g. AINoRecursiveCheck) has no handler, so any may carry it
-        Set<String> known = new HashSet<>(framework.keySet());
-        handlers.values().forEach(known::addAll);
-        known.addAll(trigger);
-        known.addAll(replacement);
+        Set<String> known = new HashSet<>(into.framework().keySet());
+        into.handlers().values().forEach(known::addAll);
+        known.addAll(into.trigger());
+        known.addAll(into.replacement());
         for (Read r : foreign) {
             if (!known.contains(r.name())) {
                 switch (r.context()) {
-                    case TRIGGER -> trigger.add(r.name());
-                    case REPLACEMENT -> replacement.add(r.name());
-                    default -> addShared(r, outer(r.cls()));
+                    case TRIGGER -> into.trigger().add(r.name());
+                    case REPLACEMENT -> into.replacement().add(r.name());
+                    default -> addShared(r, outer(r.cls()), into);
                 }
             }
         }
     }
 
-    private void addShared(Read r, String cls) {
-        framework.computeIfAbsent(r.name(), k -> new TreeSet<>()).add(cls);
+    private static void addShared(Read r, String cls, Layers into) {
+        into.framework().computeIfAbsent(r.name(), k -> new TreeSet<>()).add(cls);
         if (r.context() == ParamReadScanner.Context.ANY) {
-            general.add(r.name());
+            into.general().add(r.name());
         }
     }
 
@@ -262,13 +329,49 @@ final class EngineParams {
             replacements.put(event, hierarchyReads(event.getReplacementClass(), ReplacementEffect.class));
         }
         return new CardScriptParams.Scanned(framework.keySet(), apis, triggers, replacements, general, trigger,
-            replacement, statics, valid, svars);
+            replacement, statics, valid, svars, restrictionParams(),
+            new CardScriptParams.RestrictionWords(properties, heads, defined, definedPrefixes, definedSuffixes, comparisonPrefixes, comparators,
+                argumentKinds, argumentWords));
+    }
+
+    /** Which params hold restrictions where. */
+    private CardScriptParams.RestrictionParams restrictionParams() {
+        return new CardScriptParams.RestrictionParams(layered(restrictions), layered(definedLayers), definedParams, comparedValues);
+    }
+
+    /** Reads of one kind, as the linter looks them up: by API, trigger mode, replacement event, or for every trait. */
+    private CardScriptParams.Layered layered(Layers restrictions) {
+        Map<ApiType, Set<String>> apis = new EnumMap<>(ApiType.class);
+        for (ApiType api : ApiType.values()) {
+            Set<String> own = hierarchyReads(api.getSpellEffect().getClass(), SpellAbilityEffect.class, restrictions.handlers());
+            Class<?> ai = SpellApiToAi.Converter.getAiClass(api);
+            if (ai != null) {
+                own.addAll(hierarchyReads(ai, SpellAbilityAi.class, restrictions.handlers()));
+            }
+            apis.put(api, own);
+        }
+        Map<TriggerType, Set<String>> triggers = new EnumMap<>(TriggerType.class);
+        for (TriggerType mode : TriggerType.values()) {
+            triggers.put(mode, hierarchyReads(mode.getTriggerClass(), Trigger.class, restrictions.handlers()));
+        }
+        Map<ReplacementType, Set<String>> replacements = new EnumMap<>(ReplacementType.class);
+        for (ReplacementType event : ReplacementType.values()) {
+            replacements.put(event, hierarchyReads(event.getReplacementClass(), ReplacementEffect.class, restrictions.handlers()));
+        }
+        Set<String> shared = new TreeSet<>(restrictions.framework().keySet());
+        shared.addAll(restrictions.general());
+        return new CardScriptParams.Layered(shared, apis, triggers, replacements, restrictions.trigger(),
+            restrictions.replacement(), restrictions.statics());
     }
 
     private Set<String> hierarchyReads(Class<?> cls, Class<?> stop) {
+        return hierarchyReads(cls, stop, handlers);
+    }
+
+    private static Set<String> hierarchyReads(Class<?> cls, Class<?> stop, Map<String, Set<String>> byClass) {
         Set<String> out = new TreeSet<>();
         for (Class<?> c = cls; c != null && c != stop && c != Object.class; c = c.getSuperclass()) {
-            out.addAll(handlers.getOrDefault(c.getName().replace('.', '/'), Set.of()));
+            out.addAll(byClass.getOrDefault(c.getName().replace('.', '/'), Set.of()));
         }
         return out;
     }

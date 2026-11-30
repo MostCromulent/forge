@@ -226,6 +226,7 @@ Mutant:Mutants
 Myr:Myrs
 Mystic:Mystics
 Na'kuhl:Na'kuhl
+Nautilid:Nautilids
 Nautilus:Nautili
 Necron:Necrons
 Nephilim:Nephilims

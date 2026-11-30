@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -39,7 +40,27 @@ public class CardScriptLinterTest {
     static {
         loadTypes(locateRoot());
     }
-    private final CardScriptLinter linter = new CardScriptLinter(PARAMS);
+    private static Set<String> cardNames;
+    private final CardScriptLinter linter = new CardScriptLinter(PARAMS, cardNames()::contains);
+
+    /** Every card and token name in the scripts, for named...: the card database isn't loaded here. */
+    static synchronized Set<String> cardNames() {
+        if (cardNames == null) {
+            cardNames = new HashSet<>();
+            try {
+                for (Path p : scripts(locateRoot())) {
+                    for (String line : Files.readAllLines(p, StandardCharsets.UTF_8)) {
+                        if (line.startsWith("Name:")) {
+                            cardNames.add(line.substring(5).trim());
+                        }
+                    }
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return cardNames;
+    }
 
     private List<String> codes(String... lines) {
         return linter.lint(String.join("\n", lines)).stream().map(Finding::code).collect(Collectors.toList());
@@ -65,6 +86,178 @@ public class CardScriptLinterTest {
         assertTrue(PARAMS.forApi(ApiType.Untap).contains("Radiance"), "read on sa.getSATargetingCard(), often sa itself");
         assertTrue(PARAMS.forTrigger(TriggerType.AttackersDeclared).contains("AttackingPlayer"),
             "matchesValidParam(\"AttackingPlayer\", runParams.get(...))");
+    }
+
+    private List<String> valueCodes(String line) {
+        return codes(HEAD + line).stream().filter(c -> c.startsWith("VALUE-")).collect(Collectors.toList());
+    }
+
+    /** A misspelt property never matches (it's read as a type), so it's an error with the word it's one edit from. */
+    @Test
+    public void valueTypoGetsSuggestion() {
+        Finding typo = linter.lint(HEAD + "A:SP$ Destroy | ValidTgts$ Creature.YouCtl").stream()
+            .filter(f -> f.code().equals("VALUE-TYPO")).findFirst().orElseThrow();
+        assertEquals(typo.replacement(), "YouCtrl");
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.cmcLR3"), List.of("VALUE-TYPO"));
+        // two letters swapped, a misspelt head, and a property after an argument
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.YouCrtl"), List.of("VALUE-TYPO"));
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creture.YouCtrl"), List.of("VALUE-TYPO"));
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Card.ControlledBy TriggeredTarget+YouCtl"), List.of("VALUE-TYPO"));
+    }
+
+    /** Words the engine matches by its own rules pass: non, !, colours, prefixes with arguments, lowercase types, objects. */
+    @Test
+    public void validValuesPass() {
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.YouCtrl+!token+!attacking,Permanent.nonLand+cmcLE3"), List.of());
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ creature.Red+powerGE2,Artifact.RedSource"), List.of());
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Card.Self,Card.Other+ControlledBy TriggeredTarget"), List.of());
+        // hasCreatureType reads goblin as Goblin
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.goblin+nonhuman"), List.of());
+    }
+
+    /** A word with no close property is a warning: the scan can miss words the engine builds at runtime. */
+    @Test
+    public void unknownValueWarns() {
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.Zorblax"), List.of("VALUE-UNKNOWN"));
+        assertEquals(valueCodes("A:AB$ Draw | Cost$ 0 | Activator$ Player.Owner"), List.of("VALUE-UNKNOWN"));
+        // non only negates types and colours: nonToken is true of every card
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.nonToken"), List.of("VALUE-UNKNOWN"));
+        // two words one edit away: no single fix to offer
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.Warz"), List.of("VALUE-UNKNOWN"));
+    }
+
+    /** A prefix's argument is checked as what the engine parses it as: a zone, a keyword, an amount. */
+    @Test
+    public void prefixArgumentsAreChecked() {
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Card.inZoneGraveyard+withFirst Strike+cmcLEX"), List.of());
+        Finding zone = linter.lint(HEAD + "A:SP$ Destroy | ValidTgts$ Card.inZoneGraveyrd").stream()
+            .filter(f -> f.code().startsWith("VALUE-")).findFirst().orElseThrow();
+        assertEquals(zone.code(), "VALUE-TYPO");
+        assertEquals(zone.replacement(), "inZoneGraveyard");
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.withFlyng"), List.of("VALUE-UNKNOWN"));
+        // an amount: a number, an SVar (set at runtime too) or an expression
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.powerLE3x"), List.of("VALUE-UNKNOWN"));
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.powerLEY,Creature.cmcEQCount$ChosenNumber"), List.of());
+    }
+
+    /** A defined object: the word must be one the engine resolves, and what follows its dot or Valid is a restriction. */
+    @Test
+    public void definedObjectsAreChecked() {
+        assertEquals(valueCodes("A:SP$ Pump | Defined$ Remembered.Creature+YouCtrl"), List.of());
+        assertEquals(valueCodes("A:SP$ Pump | Defined$ Valid Creature.YouCtrl"), List.of());
+        assertEquals(valueCodes("A:SP$ Pump | Defined$ Remembred"), List.of("VALUE-TYPO"));
+        assertEquals(valueCodes("A:SP$ Pump | Defined$ Remembered.Creature+YouCtl"), List.of("VALUE-TYPO"));
+        assertEquals(valueCodes("A:SP$ Pump | Defined$ Valid Creature.YouCtl"), List.of("VALUE-TYPO"));
+    }
+
+    /** A comparing prefix needs a comparator and an amount; a keyword argument must be a keyword, a name a card's name. */
+    @Test
+    public void comparisonsKeywordsAndNamesAreChecked() {
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.cmcLE"), List.of("VALUE-TYPO"));
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.cmcQ3"), List.of("VALUE-TYPO"));
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.cmcEven+withFlyin+withProtection from red"), List.of());
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.withFlyingg"), List.of("VALUE-UNKNOWN"));
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Card.namedLightning Bolt"), List.of());
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Card.namedLightnig Bolt"), List.of("VALUE-UNKNOWN"));
+    }
+
+    /** Only prefixes the engine reads a comparison after (cmcLE3) need one: setMH2 is a set code. */
+    @Test
+    public void comparatorOnlyAfterComparingPrefixes() {
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Permanent.setMH2"), List.of());
+        assertEquals(valueCodes("A:SP$ Destroy | ValidTgts$ Creature.powerXY2"), List.of("VALUE-TYPO"));
+    }
+
+    /**
+     * The params the scan must find as restrictions, each through a different path: a field (ValidTgts), a setter and
+     * inherited getter (ConditionPresent2), a renamed copy (ChangeZoneAll ChangeType), a String rewritten in place
+     * (Dig ChangeValid), and the trigger a DelayedTrigger creates. If one goes, the scanner has stopped following it.
+     */
+    @Test
+    public void scanFindsRestrictionParams() {
+        for (String p : List.of("ValidTgts", "Activator", "IsPresent", "ConditionPresent", "ConditionPresent2",
+                "ConditionNotPresent", "TargetValidTargeting", "ConditionTargetValidTargeting")) {
+            assertTrue(PARAMS.isRestriction(p, ApiType.Draw, null, null, false), p);
+        }
+        assertTrue(PARAMS.isRestriction("ChangeValid", ApiType.Dig, null, null, false));
+        assertTrue(PARAMS.isRestriction("ChangeType", ApiType.ChangeZoneAll, null, null, false));
+        assertTrue(PARAMS.isRestriction("ValidCard", ApiType.DelayedTrigger, TriggerType.ChangesZone, null, false));
+        assertTrue(PARAMS.isRestriction("TargetsValid", null, TriggerType.SpellCast, null, false));
+        assertTrue(EngineParams.get().staleNames.isEmpty(), "names the restriction scan is keyed on no longer exist: " + EngineParams.get().staleNames);
+    }
+
+    /**
+     * The committed values file must hold what the scan finds in the engine, so a change to the valid values is a
+     * reviewable diff. -DupdateValues=true rewrites it. The runtime linter, which has no scan, checks values from it.
+     */
+    @Test
+    public void valuesFileMatchesTheEngine() throws IOException {
+        Path file = locateRoot().resolve("forge-gui/res/lists/card-script-values.txt");
+        String scanned = new CardScriptValues(PARAMS.restrictionParams(), PARAMS.restrictionWords()).write();
+        if (Boolean.getBoolean("updateValues")) {
+            Files.writeString(file, scanned, StandardCharsets.UTF_8);
+        }
+        String committed = Files.exists(file) ? Files.readString(file, StandardCharsets.UTF_8).replace("\r\n", "\n") : "";
+        if (!committed.equals(scanned)) {
+            Map<String, Set<String>> was = CardScriptValues.sections(committed), now = CardScriptValues.sections(scanned);
+            List<String> changes = new ArrayList<>();
+            Set<String> sections = new TreeSet<>(was.keySet());
+            sections.addAll(now.keySet());
+            for (String s : sections) {
+                Set<String> added = new TreeSet<>(now.getOrDefault(s, Set.of())), removed = new TreeSet<>(was.getOrDefault(s, Set.of()));
+                added.removeAll(was.getOrDefault(s, Set.of()));
+                removed.removeAll(now.getOrDefault(s, Set.of()));
+                added.forEach(w -> changes.add("[" + s + "] + " + w));
+                removed.forEach(w -> changes.add("[" + s + "] - " + w));
+            }
+            fail("card-script-values.txt is out of date with the engine (" + changes.size() + (changes.size() == 1 ? " change" : " changes") + "):\n  "
+                + String.join("\n  ", changes.subList(0, Math.min(40, changes.size())))
+                + "\nRun the card-script tests with -DupdateValues=true to rewrite it, and check the diff.");
+        }
+        CardScriptValues values = CardScriptValues.read(committed);
+        assertEquals(values.write(), committed, "the file reads back as written");
+        CardScriptLinter runtime = new CardScriptLinter(new CardScriptParams(null, values));
+        assertTrue(runtime.lint(HEAD + "A:SP$ Destroy | ValidTgts$ Creature.YouCtl").stream().anyMatch(f -> f.code().equals("VALUE-TYPO")));
+    }
+
+    /** Each param listed as not a restriction must still be scanned as one; otherwise the entry is stale. */
+    @Test
+    public void notRestrictionsAreStillScanned() {
+        CardScriptParams.Layered r = PARAMS.restrictionParams().restrictions();
+        Set<String> scanned = new HashSet<>(r.shared());
+        scanned.addAll(r.trigger());
+        scanned.addAll(r.replacement());
+        scanned.addAll(r.statics());
+        r.apis().values().forEach(scanned::addAll);
+        r.triggers().values().forEach(scanned::addAll);
+        r.replacements().values().forEach(scanned::addAll);
+        Set<String> stale = new TreeSet<>(CardScriptParams.NOT_RESTRICTIONS);
+        stale.removeAll(scanned);
+        assertTrue(stale.isEmpty(), "no longer read as restrictions, remove from NOT_RESTRICTIONS: " + stale);
+    }
+
+    /**
+     * Every restriction word in the card scripts must be one the scan finds. An engine change the scanner can't
+     * follow, such as a property matched in a new class, shows up here as errors on existing cards.
+     */
+    @Test
+    public void corpusRestrictionsAreKnown() throws IOException {
+        Path root = locateRoot();
+        List<String> errors = new ArrayList<>();
+        Map<String, Set<Path>> warned = new TreeMap<>();
+        for (Path p : scripts(root)) {
+            for (Finding f : linter.lint(Files.readString(p, StandardCharsets.UTF_8))) {
+                if (f.code().startsWith("VALUE-") && f.severity() == Severity.ERROR) {
+                    errors.add(root.relativize(p) + ":" + f);
+                } else if (f.code().startsWith("VALUE-")) {
+                    warned.computeIfAbsent(f.token(), k -> new HashSet<>()).add(p);
+                }
+            }
+        }
+        assertTrue(errors.isEmpty(), "restriction value errors:\n  " + String.join("\n  ", errors));
+        // one word warned on in several scripts is more likely a word the scan misses, or a param it misclassifies
+        warned.values().removeIf(paths -> paths.size() < 3);
+        assertTrue(warned.isEmpty(), "words warned on in 3 or more scripts: " + warned.keySet());
     }
 
     /** At runtime only declarations count: an undeclared API isn't checked, a declared one is. */
@@ -124,7 +317,7 @@ public class CardScriptLinterTest {
         // no "did you mean" unless the suggestion is a param this ability reads
         assertEquals(codes(HEAD + "A:SP$ Draw | Host$ True"), List.of("UNKNOWN-KEY"));
         // a case fix is only suggested from the values of that param
-        assertEquals(codes(HEAD + "A:SP$ Pump | Defined$ hand"), List.of());
+        assertTrue(!codes(HEAD + "A:SP$ Pump | Defined$ hand").contains("CASE"));
         assertEquals(codes(HEAD + "A:SP$ Pump | Defined$ self"), List.of("CASE"));
     }
 
@@ -248,7 +441,7 @@ public class CardScriptLinterTest {
         System.out.println("Card-script lint: " + scripts.size() + " scripts");
         System.out.println("  lines checked:        " + pick(lineKinds, "A", "T", "S", "R", "SVar ability", "SVar trigger/static", "SVar replacement", "ManaCost", "K Chapter"));
         System.out.println("  lines not checked:    " + pick(lineKinds, "K", "SVar value", "other"));
-        System.out.println("  not checked anywhere: param values other than SVar references, Cost$ and"
+        System.out.println("  not checked anywhere: param values other than restrictions, SVar references, Cost$ and"
             + " Defined/Origin/Destination case; required params beyond the declared REQUIRED_PARAMS; Oracle text");
         System.out.println("  findings:             " + counts);
         assertTrue(blocking.isEmpty(), "card-script errors:\n  " + String.join("\n  ", blocking));
