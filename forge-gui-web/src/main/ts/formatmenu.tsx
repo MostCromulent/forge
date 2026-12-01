@@ -33,6 +33,11 @@ export function isCardPool(f: Format): boolean {
   return f.group === 'Sanctioned' || f.group === 'Casual' || f.group === 'Custom';
 }
 
+/** The formats a deck can be built for: Constructed and the Commander family, in the Format menu's order. */
+export function deckFormats(formats: readonly Format[]): Format[] {
+  return formats.filter(f => f.group === 'Constructed' || f.group === 'Commander');
+}
+
 /** Formats under their group, in the order the server lists them. */
 export function groupsOf(formats: readonly Format[]): [string, Format[]][] {
   const groups = new Map<string, Format[]>();

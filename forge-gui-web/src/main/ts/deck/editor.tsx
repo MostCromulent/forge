@@ -5,7 +5,6 @@ import { useDismiss } from '../hooks';
 import { Catalogue } from './catalogue';
 import { CardMenu, PrintingPicker, type MenuAt } from './cardmenu';
 import { DeckHalf } from './deckhalf';
-import { DECK_FORMATS } from './deckview';
 import { isPlanar, PlanarDeck, planarCount } from './planareditor';
 import { addCard } from './preferred';
 import { saveText } from '../dom';
@@ -17,7 +16,7 @@ import type { Actions } from '../actions';
 import type { Model } from '../model';
 import type { DeckSection, EditorState } from '../protocol';
 import { t } from '../text';
-import { FormatMenu, groupsOf, isCardPool } from '../formatmenu';
+import { deckFormats, FormatMenu, groupsOf, isCardPool } from '../formatmenu';
 import { Backdrop, Dropdown } from '../dialog';
 import { ICONS, Icon } from '../icons';
 import { showNotice } from '../notices';
@@ -144,8 +143,8 @@ export function Editor({ model, actions }: { model: Model; actions: Actions }) {
       {menu === 'new' && (
         <div class="deck-menu" role="menu">
           <span class="menu-cap">{t('lblWebEditorNewDeckFor')}</span>
-          {DECK_FORMATS.map(([id, name]) => (
-            <button key={id} role="menuitem" onClick={() => { setMenu(null); actions.openEditor({ newFormat: id }); }}>{t(name)}</button>
+          {deckFormats(model.formats).map(({ id, name }) => (
+            <button key={id} role="menuitem" onClick={() => { setMenu(null); actions.openEditor({ newFormat: id }); }}>{name}</button>
           ))}
         </div>
       )}
@@ -249,7 +248,7 @@ export function CheckSelect({ model, value, change }: {
   model: Model; value: string; change: (format: string, cardPool: string | null, unrestricted: boolean) => void;
 }) {
   const [format, pool] = value.split('|');
-  const offered = model.formats.filter(f => isCardPool(f) || DECK_FORMATS.some(([id]) => id === f.id));
+  const offered = model.formats.filter(f => isCardPool(f) || deckFormats(model.formats).includes(f));
   const chosen = value === 'none' ? undefined : offered.find(f => (pool ? isCardPool(f) && f.id === pool : !isCardPool(f) && f.id === format));
   return (
     <span class="legality set">
