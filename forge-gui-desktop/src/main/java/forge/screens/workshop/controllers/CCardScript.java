@@ -1,17 +1,20 @@
 package forge.screens.workshop.controllers;
 
 import java.awt.Cursor;
+import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -27,9 +30,11 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.text.AbstractDocument;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.Document;
 import javax.swing.text.Element;
+import javax.swing.undo.UndoManager;
 
 import com.google.common.collect.ImmutableList;
 
@@ -46,6 +51,7 @@ import forge.gui.card.CardScriptLinter;
 import forge.gui.framework.FScreen;
 import forge.gui.framework.ICDoc;
 import forge.item.PaperCard;
+import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
 import forge.screens.workshop.WorkshopLint;
 import forge.screens.workshop.WorkshopTest;
@@ -54,6 +60,7 @@ import forge.screens.workshop.views.VCardScript;
 import forge.screens.workshop.views.VWorkshopCatalog;
 import forge.toolbox.FOptionPane;
 import forge.util.Localizer;
+import forge.util.TextUtil;
 
 /**
  * Controls the "card script" panel in the workshop UI.
@@ -112,6 +119,36 @@ public enum CCardScript implements ICDoc {
         view.getBtnTest().setCommand((UiCommand) this::testCard);
         new ScriptCompletion(view.getTxtScript(), this::currentAbility);
         installSVarNavigation(view.getTxtScript());
+        installUndo(view.getTxtScript());
+    }
+
+    /** Ctrl+Z and Ctrl+Y for typing and fixes; the colouring's style changes aren't edits. */
+    private void installUndo(final JTextPane pane) {
+        pane.getDocument().addUndoableEditListener(e -> {
+            if (!(e.getEdit() instanceof AbstractDocument.DefaultDocumentEvent d) || d.getType() != DocumentEvent.EventType.CHANGE) {
+                undo.addEdit(e.getEdit());
+            }
+        });
+        final int menu = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+        pane.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_Z, menu), "workshopUndo");
+        pane.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_Y, menu), "workshopRedo");
+        pane.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_Z, menu | InputEvent.SHIFT_DOWN_MASK), "workshopRedo");
+        pane.getActionMap().put("workshopUndo", new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent e) {
+                if (undo.canUndo() && pane.isEditable()) {
+                    undo.undo();
+                }
+            }
+        });
+        pane.getActionMap().put("workshopRedo", new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent e) {
+                if (undo.canRedo() && pane.isEditable()) {
+                    undo.redo();
+                }
+            }
+        });
     }
 
     private void updateDirtyFlag() {
@@ -133,10 +170,19 @@ public enum CCardScript implements ICDoc {
 
     private void lint() {
         final String text = VCardScript.SINGLETON_INSTANCE.getTxtScript().getText();
+        final boolean isNew = isEditingNewCard();
         linting.execute(() -> {
             final boolean scanned = WorkshopLint.isScanned();
-            final List<CardScriptLinter.Finding> findings = text.isBlank() ? List.of()
-                : new CardScriptLinter(WorkshopLint.params()).lint(text);
+            final List<CardScriptLinter.Finding> findings = new ArrayList<>();
+            if (!text.isBlank()) {
+                findings.addAll(new CardScriptLinter(WorkshopLint.params()).lint(text));
+            }
+            final String name = scriptName(text);
+            if (isNew && name != null && isNameTaken(name)) {
+                // only Save would refuse it otherwise
+                findings.add(new CardScriptLinter.Finding(nameLine(text), CardScriptLinter.Severity.ERROR, "NAME-TAKEN",
+                    "a card named `" + name + "` already exists", name, null));
+            }
             SwingUtilities.invokeLater(() -> {
                 if (!text.equals(VCardScript.SINGLETON_INSTANCE.getTxtScript().getText())) {
                     return; // a newer lint is on its way
@@ -170,6 +216,32 @@ public enum CCardScript implements ICDoc {
         VWorkshopCatalog.SINGLETON_INSTANCE.getCDetailPicture().showItem(preview);
     }
 
+    /** The name on the script's Name line, or null if it has none. */
+    private static String scriptName(final String text) {
+        for (final String line : text.split("\n")) {
+            if (line.startsWith("Name:") && !line.substring(5).isBlank()) {
+                return line.substring(5).trim();
+            }
+        }
+        return null;
+    }
+
+    private static int nameLine(final String text) {
+        final String[] lines = text.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].startsWith("Name:")) {
+                return i + 1;
+            }
+        }
+        return 1;
+    }
+
+    /** A name in the card database, unless the Workshop renamed that card away. */
+    private static boolean isNameTaken(final String name) {
+        return (FModel.getMagicDb().getCommonCards().getCard(name) != null || FModel.getMagicDb().getVariantCards().getCard(name) != null)
+            && !VWorkshopCatalog.SINGLETON_INSTANCE.isRenamedAway(name);
+    }
+
     /** The script's lines without blank ones, which the card reader can't take. */
     private static List<String> scriptLines(final String text) {
         return Arrays.stream(text.split("\n")).filter(l -> !l.isBlank()).collect(Collectors.toList());
@@ -181,7 +253,8 @@ public enum CCardScript implements ICDoc {
         final Matcher m = ABILITY.matcher(text);
         final Optional<ApiType> api = m.find() ? apiOf(m) : Optional.empty();
         if (api.isEmpty()) {
-            VCardScript.SINGLETON_INSTANCE.getParameters().showIdle();
+            final boolean other = text.startsWith("T:") || text.startsWith("R:") || text.startsWith("S:");
+            VCardScript.SINGLETON_INSTANCE.getParameters().showIdle(other ? "lblWorkshopParamsNoHelp" : "lblWorkshopParamsIdle");
             return;
         }
         final String kind = switch (m.group(1)) {
@@ -333,6 +406,7 @@ public enum CCardScript implements ICDoc {
 
     /** Caret positions before each SVar jump, newest first, for Alt+Left. */
     private final Deque<Integer> back = new ArrayDeque<>();
+    private final UndoManager undo = new UndoManager();
 
     /**
      * Ctrl+click on a word naming one of the script's SVars jumps to its SVar line; on the SVar line's own name, to the
@@ -434,6 +508,12 @@ public enum CCardScript implements ICDoc {
         txtScript.setText(currentScriptInfo != null ? currentScriptInfo.getText() : "");
         txtScript.setEditable(currentScriptInfo != null && (currentScriptInfo.canEdit() || currentScriptInfo.isNew()));
         txtScript.setCaretPosition(0); //keep scrolled to top
+        undo.discardAllEdits();
+    }
+
+    /** A script under cardsfolder, which ships with Forge. */
+    private static boolean isShipped(final File file) {
+        return file.toPath().toAbsolutePath().normalize().startsWith(Path.of(ForgeConstants.CARD_DATA_DIR).toAbsolutePath().normalize());
     }
 
     public boolean hasChanges() {
@@ -452,8 +532,9 @@ public enum CCardScript implements ICDoc {
         switchInProgress = true;
         Singletons.getControl().ensureScreenActive(FScreen.WORKSHOP_SCREEN); //ensure Workshop is active before showing dialog
         final int choice = FOptionPane.showOptionDialog(
-                Localizer.getInstance().getMessage("lblSaveChangesToDestConfirm",
-                    currentCard != null ? currentCard.toString() : Localizer.getInstance().getMessage("lblWorkshopNewCard")),
+                Localizer.getInstance().getMessage("lblSaveChangesToDestConfirm", currentCard != null ? currentCard.toString()
+                    : Objects.requireNonNullElse(scriptName(VCardScript.SINGLETON_INSTANCE.getTxtScript().getText()),
+                        Localizer.getInstance().getMessage("lblWorkshopNewCard"))),
                 Localizer.getInstance().getMessage("lblSaveChangesConfirm"),
                 FOptionPane.QUESTION_ICON,
                 switchAwayOptions);
@@ -473,6 +554,15 @@ public enum CCardScript implements ICDoc {
         if (!hasChanges()) { return true; } //not need if text hasn't been changed
 
         final String text = VCardScript.SINGLETON_INSTANCE.getTxtScript().getText();
+        if (scriptName(text) == null) {
+            FOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblWorkshopNoName"));
+            return false;
+        }
+        if (!currentScriptInfo.isNew() && isShipped(currentScriptInfo.getFile())
+                && !FOptionPane.showConfirmDialog(Localizer.getInstance().getMessage("lblWorkshopSaveShipped"),
+                    Localizer.getInstance().getMessage("lblSave"))) {
+            return false;
+        }
         final CardRules newRules;
         try {
             newRules = CardRules.fromScript(scriptLines(text));
@@ -495,7 +585,7 @@ public enum CCardScript implements ICDoc {
                 FOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblWorkshopNoName"));
                 return false;
             }
-            if (cardDb.getCard(newRules.getName()) != null) {
+            if (isNameTaken(newRules.getName())) {
                 FOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblWorkshopNameTaken", newRules.getName()));
                 return false;
             }
@@ -510,16 +600,21 @@ public enum CCardScript implements ICDoc {
 
         updateDirtyFlag();
 
+        final String oldName = currentCard != null ? currentCard.getName() : null;
+        if (oldName != null && !oldName.equals(newRules.getName())) {
+            // the file follows the name, so the old name's file is free for a new card; kept if the name's is taken
+            currentScriptInfo.moveTo(new File(currentScriptInfo.getFile().getParentFile(),
+                CardScriptInfo.fileNameFor(TextUtil.normalizeText(newRules.getName()))));
+        }
         // the folder tree places a card by the file it came from
         newRules.setPath(currentScriptInfo.getFile().getPath());
-        final String oldName = currentCard != null ? currentCard.getName() : null;
         cardDb.getEditor().putCard(newRules);
+        // putCard keeps the stored rules of a name already in the database, with their old file
+        cardDb.getCard(newRules.getName()).getRules().setPath(newRules.getPath());
         if (newRules.getName().equals(oldName)) {
             Card.updateCard(currentCard);
         } else {
-            if (oldName != null) {
-                VWorkshopCatalog.SINGLETON_INSTANCE.renamed(oldName, newRules.getName());
-            }
+            VWorkshopCatalog.SINGLETON_INSTANCE.renamed(oldName, newRules.getName());
             currentCard = cardDb.getCard(newRules.getName());
             CWorkshopFolders.SINGLETON_INSTANCE.refresh();
             if (currentCard != null) {

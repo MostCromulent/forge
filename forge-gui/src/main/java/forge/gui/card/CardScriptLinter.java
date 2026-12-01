@@ -40,7 +40,8 @@ import forge.util.TextUtil;
 public final class CardScriptLinter {
 
     private static final String TO = " → ";
-    private static final Pattern DASH = Pattern.compile("\\s*[\u2014\u2013]\\s*");
+    /** The dash a printed type line has between types and subtypes; a hyphen counts only with spaces round it. */
+    private static final Pattern DASH = Pattern.compile("\\s*[\u2014\u2013]\\s*|\\s+-\\s+");
 
     public enum Severity { ERROR, WARN }
 
@@ -175,6 +176,13 @@ public final class CardScriptLinter {
             if (front && hasTypes && !hasManaCost && !isLand) {
                 add(from + 1, Severity.ERROR, "NO-MANACOST", "missing a `ManaCost` line", null);
             }
+            boolean hasName = false;
+            for (int i = from; i < to; i++) {
+                hasName |= lines[i].startsWith("Name:");
+            }
+            if (!hasName && to > from) {
+                add(from + 1, Severity.ERROR, "NO-NAME", "missing a `Name` line", null);
+            }
 
             for (Map.Entry<String, Integer> e : svars.entrySet()) {
                 String body = unwrapVariant(lines[e.getValue() - 1]).split(":", 3)[2];
@@ -183,6 +191,18 @@ public final class CardScriptLinter {
                     add(e.getValue(), Severity.WARN, "ORPHAN", "SVar `" + e.getKey() + "` is never referenced", e.getKey());
                 }
             }
+        }
+
+        /** True if the nearest line above with a known prefix, from this 1-based line up, is the Oracle line. */
+        private boolean continuesOracle(int ln) {
+            for (int i = ln - 1; i >= from; i--) {
+                int colon = lines[i].indexOf(':');
+                String prefix = colon > 0 ? lines[i].substring(0, colon) : "";
+                if (PREFIXES.contains(prefix)) {
+                    return prefix.equals("Oracle");
+                }
+            }
+            return false;
         }
 
         private void lintLine(String line, int ln) {
@@ -199,6 +219,10 @@ public final class CardScriptLinter {
             }
             if (!PREFIXES.contains(prefix)) {
                 String want = PREFIX_BY_LOWER.get(prefix.toLowerCase(Locale.ROOT));
+                if (want == null && continuesOracle(ln - 1)) {
+                    add(ln, Severity.ERROR, "ORACLE-BREAK", "line break inside the Oracle text; write it as `\\n`", null);
+                    return;
+                }
                 out.add(new Finding(ln, Severity.ERROR, "LEX-PREFIX", want != null
                     ? "`" + prefix + ":`" + TO + "`" + want + ":`"
                     : "`" + prefix + ":`" + TO + "not a line the card reader knows", prefix, want));
@@ -312,21 +336,21 @@ public final class CardScriptLinter {
                     add(ln, Severity.ERROR, "API-UNKNOWN", "ability has no `AB$`, `SP$` or `DB$`", null);
                 } else {
                     String name = keys.get(declarer);
-                    api = parseEnum(() -> ApiType.smartValueOf(name), ln, declarer + "$ " + name);
+                    api = parseEnum(() -> ApiType.smartValueOf(name), ln, declarer + "$ " + name, ApiType.values());
                 }
                 if (api == ApiType.ImmediateTrigger) {
                     trigger = TriggerType.Immediate;
                 } else if (api == ApiType.DelayedTrigger && !mode.isEmpty()) {
-                    trigger = parseEnum(() -> TriggerType.smartValueOf(mode), ln, "Mode$ " + mode);
+                    trigger = parseEnum(() -> TriggerType.smartValueOf(mode), ln, "Mode$ " + mode, TriggerType.values());
                 }
             } else if (kind == Kind.TRIGGER) {
-                trigger = parseEnum(() -> TriggerType.smartValueOf(mode), ln, "Mode$ " + mode);
+                trigger = parseEnum(() -> TriggerType.smartValueOf(mode), ln, "Mode$ " + mode, TriggerType.values());
             } else if (kind == Kind.REPLACEMENT) {
                 String name = seen.getOrDefault("Event", "");
-                event = parseEnum(() -> ReplacementType.smartValueOf(name), ln, "Event$ " + name);
+                event = parseEnum(() -> ReplacementType.smartValueOf(name), ln, "Event$ " + name, ReplacementType.values());
             } else if (!mode.isEmpty()) {
                 for (String m : mode.split("[, ]+")) {
-                    parseEnum(() -> StaticAbilityMode.smartValueOf(m), ln, "Mode$ " + m);
+                    parseEnum(() -> StaticAbilityMode.smartValueOf(m), ln, "Mode$ " + m, StaticAbilityMode.values());
                 }
             }
 
@@ -468,15 +492,23 @@ public final class CardScriptLinter {
 
         private void checkRef(String key, String val, int ln) {
             if (SVAR_NAME.matcher(val).matches() && !svars.containsKey(val)) {
-                add(ln, Severity.ERROR, "REF-UNDEF", "`" + key + "$ " + val + "`" + TO + "no such SVar on this face", val);
+                out.add(new Finding(ln, Severity.ERROR, "REF-UNDEF", "`" + key + "$ " + val + "`" + TO + "no such SVar on this face",
+                    val, closestSVar(val)));
             }
         }
 
         /** An SVar the engine looks up by exactly this name, untrimmed; {@code where} is the param or line naming it. */
         private void checkName(String where, String name, int ln) {
             if (!name.isEmpty() && !svars.containsKey(name)) {
-                add(ln, Severity.ERROR, "REF-UNDEF", "`" + where + " " + name + "`" + TO + "no such SVar on this face", name);
+                out.add(new Finding(ln, Severity.ERROR, "REF-UNDEF", "`" + where + " " + name + "`" + TO + "no such SVar on this face",
+                    name, closestSVar(name)));
             }
+        }
+
+        /** An SVar on this face one edit away from {@code name}, or with its case changed; null if none. */
+        private String closestSVar(String name) {
+            return svars.keySet().stream().filter(s -> s.equalsIgnoreCase(name) || CardScriptParams.oneEditApart(name, s))
+                .findFirst().orElse(null);
         }
 
         /** Each part must be a cost the engine parses, or mana; anything else silently becomes free. */
@@ -524,6 +556,10 @@ public final class CardScriptLinter {
 
         /** A miscased or one-letter-off type is an error; any other word the type lists lack is a warning. */
         private void checkTypes(String types, int ln) {
+            if (types.isBlank()) {
+                add(ln, Severity.ERROR, "TYPE-EMPTY", "empty type line", null);
+                return;
+            }
             // the type lists load with the card database; before that, every subtype would look unknown
             if (!CardType.Constant.LOADED.isSet()) {
                 return;
@@ -562,7 +598,8 @@ public final class CardScriptLinter {
             return false;
         }
 
-        private <T> T parseEnum(Supplier<T> parser, int ln, String what) {
+        /** {@code values} are the names to suggest from when the one written isn't one of them. */
+        private <T> T parseEnum(Supplier<T> parser, int ln, String what, Enum<?>[] values) {
             try {
                 T t = parser.get();
                 if (t != null) {
@@ -571,7 +608,10 @@ public final class CardScriptLinter {
             } catch (RuntimeException e) {
                 // reported below
             }
-            add(ln, Severity.ERROR, "API-UNKNOWN", "`" + what + "`" + TO + "unknown API or mode", what.substring(what.indexOf(' ') + 1));
+            String written = what.substring(what.indexOf(' ') + 1);
+            String fix = Stream.of(values).map(Enum::name)
+                .filter(v -> v.equalsIgnoreCase(written) || CardScriptParams.oneEditApart(written, v)).findFirst().orElse(null);
+            out.add(new Finding(ln, Severity.ERROR, "API-UNKNOWN", "`" + what + "`" + TO + "unknown API or mode", written, fix));
             return null;
         }
 

@@ -87,7 +87,7 @@ public enum VCardProblems implements IVDoc<CCardProblems> {
                 + count("lblWorkshopWarningCount", warnings) + ")");
 
         rows.removeAll();
-        String summary = errors > 0 ? msg("lblWorkshopHasErrors")
+        String summary = result.text().isBlank() ? msg("lblWorkshopEmptyHint") : errors > 0 ? msg("lblWorkshopHasErrors")
             : warnings > 0 ? msg("lblWorkshopOnlyWarnings") : msg("lblWorkshopNoProblems");
         if (!result.scanned()) {
             summary += " " + msg("lblWorkshopScanLoading");

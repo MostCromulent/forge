@@ -27,7 +27,11 @@ public final class LintText {
         Map.entry("TRIG-CTX", "Move it to the trigger's SVar."),
         Map.entry("LOYALTY", "Add it to the line."),
         Map.entry("API-UNKNOWN", "Check the spelling."),
-        Map.entry("DESC-COST", "Remove the cost from the description.")
+        Map.entry("DESC-COST", "Remove the cost from the description."),
+        Map.entry("NO-NAME", "Add `Name:` and the card's name as the first line."),
+        Map.entry("NAME-TAKEN", "Choose another name; Save refuses one already in use."),
+        Map.entry("ORACLE-BREAK", "Join it to the Oracle line, writing the line break as `\\n`."),
+        Map.entry("TYPE-EMPTY", "Write the card's types, for example `Creature Human`.")
     );
 
     private LintText() { }
@@ -52,9 +56,11 @@ public final class LintText {
             case "ORPHAN":
                 return "Nothing uses the SVar `" + t + "`.";
             case "REF-UNDEF":
-                return m.endsWith("no such SVar on this face")
-                    ? m.substring(0, m.indexOf(" → ")) + " names an SVar `" + t + "`, but this card has none."
-                    : "`" + t + "` isn't a room on this card's `K:Dungeon:` line.";
+                if (!m.endsWith("no such SVar on this face")) {
+                    return "`" + t + "` isn't a room on this card's `K:Dungeon:` line.";
+                }
+                return m.substring(0, m.indexOf(" → ")) + " names an SVar `" + t + "`, but this card has none."
+                    + (r != null ? " Did you mean `" + r + "`?" : "");
             case "DUP-PARAM":
                 return m.contains("the engine keeps")
                     ? "`" + t + "$` appears twice on this line with different values. The engine uses the last one."
@@ -68,6 +74,14 @@ public final class LintText {
                     return "The mana cost is empty.";
                 }
                 return r != null ? "Mana is written without braces. Did you mean `" + r + "`?" : "`" + t + "` isn't a mana symbol.";
+            case "NO-NAME":
+                return "This card has no `Name` line.";
+            case "NAME-TAKEN":
+                return "A card named `" + t + "` already exists.";
+            case "ORACLE-BREAK":
+                return "This line continues the Oracle text above it.";
+            case "TYPE-EMPTY":
+                return "The type line is empty.";
             case "TYPE-DASH":
                 return "A script's type line has no dash. Did you mean `" + r + "`?";
             case "NO-MANACOST":
@@ -102,8 +116,10 @@ public final class LintText {
             case "LOYALTY":
                 return "A loyalty ability needs `Planeswalker$ True`.";
             case "API-UNKNOWN":
-                return t == null
-                    ? "This ability has no `AB$`, `SP$` or `DB$`."
+                if (t == null) {
+                    return "This ability has no `AB$`, `SP$` or `DB$`.";
+                }
+                return r != null ? "`" + t + "` isn't a known name here. Did you mean `" + r + "`?"
                     : "`" + t + "` isn't a known API, trigger mode or replacement event.";
             case "DESC-COST":
                 return "`SpellDescription$` repeats the activation cost.";

@@ -99,8 +99,15 @@ public enum VWorkshopCatalog implements IVDoc<CWorkshopCatalog> {
     }
 
     /** The database can't drop a card, so one whose Name line changed is hidden here until Forge restarts. */
+    public boolean isRenamedAway(final String name) {
+        return renamedAway.contains(name);
+    }
+
+    /** {@code oldName} is null for a new card, which may take a name renamed away earlier. */
     public void renamed(final String oldName, final String newName) {
-        renamedAway.add(oldName);
+        if (oldName != null) {
+            renamedAway.add(oldName);
+        }
         renamedAway.remove(newName);
     }
 

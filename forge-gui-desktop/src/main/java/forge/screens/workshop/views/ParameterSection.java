@@ -1,10 +1,15 @@
 package forge.screens.workshop.views;
 
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
@@ -17,6 +22,7 @@ import java.util.function.Consumer;
 import java.util.regex.Matcher;
 
 import javax.swing.BorderFactory;
+import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -75,8 +81,13 @@ public final class ParameterSection extends TrackingPanel {
     }
 
     public void showIdle() {
+        showIdle("lblWorkshopParamsIdle");
+    }
+
+    /** No parameters to show, and why, by its message key. */
+    public void showIdle(final String key) {
         content.removeAll();
-        content.add(muted(msg("lblWorkshopParamsIdle")), "span 2");
+        content.add(muted(msg(key)), "span 2");
         relayout();
     }
 
@@ -158,11 +169,14 @@ public final class ParameterSection extends TrackingPanel {
         return row;
     }
 
-    /** {@code state} colours the text: green with a tick when on the line, red with a "!" when required and missing. */
+    /** {@code state} colours the text: green with a drawn tick when on the line, red with a "!" when required and missing. */
     private JComponent chip(final String param, final Color state) {
-        final String tick = WorkshopStyle.code().canDisplay('\u2713') ? "\u2713 " : "+ ";
-        final String mark = state == MISSING ? "! " : state == SET ? tick : "";
+        final String mark = state == MISSING ? "! " : "";
         final JLabel chip = WorkshopStyle.label(mark + param, WorkshopStyle.code(), state != null ? state : WorkshopStyle.text());
+        if (state == SET) {
+            chip.setIcon(new TickIcon(chip.getFont().getSize(), state));
+            chip.setIconTextGap(4);
+        }
         final Color face = FSkin.getColor(FSkin.Colors.CLR_INACTIVE).getColor();
         final Color hover = FSkin.getColor(FSkin.Colors.CLR_ACTIVE).getColor();
         chip.setOpaque(true);
@@ -187,8 +201,40 @@ public final class ParameterSection extends TrackingPanel {
             }
         });
         // sized from the painted glyph widths, which run wider than the whole-pixel ones Swing measures with
-        chip.setPreferredSize(new Dimension(WorkshopStyle.paintedWidth(chip.getFont(), chip.getText()) + 12, chip.getPreferredSize().height));
+        final int icon = chip.getIcon() != null ? chip.getIcon().getIconWidth() + chip.getIconTextGap() : 0;
+        chip.setPreferredSize(new Dimension(WorkshopStyle.paintedWidth(chip.getFont(), chip.getText()) + 12 + icon, chip.getPreferredSize().height));
         return chip;
+    }
+
+    /** A tick drawn in the text colour: the code font has no tick glyph, and "+" reads as "add". */
+    private static final class TickIcon implements Icon {
+        private final int size;
+        private final Color color;
+
+        TickIcon(final int size, final Color color) {
+            this.size = size;
+            this.color = color;
+        }
+
+        @Override
+        public void paintIcon(final Component c, final Graphics g0, final int x, final int y) {
+            final Graphics2D g = (Graphics2D) g0.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(color);
+            g.setStroke(new BasicStroke(Math.max(1.5f, size / 7f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.drawPolyline(new int[] {x + 1, x + size * 2 / 5, x + size - 1}, new int[] {y + size / 2, y + size - 2, y + 2}, 3);
+            g.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return size;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return size;
+        }
     }
 
     /** The widest row label, so the chips of every row start at one edge. */

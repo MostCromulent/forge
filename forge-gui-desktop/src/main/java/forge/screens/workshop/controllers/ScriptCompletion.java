@@ -42,6 +42,7 @@ final class ScriptCompletion {
     private final JPopupMenu popup = new JPopupMenu();
     private final JList<String> list = new JList<>();
     private int partialStart = -1;
+    private boolean navigated;
 
     ScriptCompletion(final JTextComponent text, final Supplier<Optional<ApiType>> ability) {
         this.text = text;
@@ -70,7 +71,15 @@ final class ScriptCompletion {
         });
         bind("UP", "completionUp", () -> move(-1));
         bind("DOWN", "completionDown", () -> move(1));
-        bind("ENTER", "completionInsertEnter", this::insert);
+        bind("ENTER", "completionInsertEnter", () -> {
+            // the list opens unasked, so Enter is a new line until the user picks from it
+            if (navigated) {
+                insert();
+            } else {
+                popup.setVisible(false);
+                text.replaceSelection("\n");
+            }
+        });
         bind("TAB", "completionInsertTab", this::insert);
         bind("ESCAPE", "completionClose", () -> popup.setVisible(false));
     }
@@ -127,6 +136,9 @@ final class ScriptCompletion {
             popup.setVisible(false);
             return;
         }
+        if (partialStart != caret - m.group(1).length()) {
+            navigated = false;
+        }
         partialStart = caret - m.group(1).length();
         list.setListData(matches.toArray(new String[0]));
         list.setVisibleRowCount(Math.min(MAX_ROWS, matches.size()));
@@ -170,6 +182,7 @@ final class ScriptCompletion {
     }
 
     private void move(final int delta) {
+        navigated = true;
         final int n = list.getModel().getSize();
         list.setSelectedIndex((list.getSelectedIndex() + delta + n) % n);
         list.ensureIndexIsVisible(list.getSelectedIndex());

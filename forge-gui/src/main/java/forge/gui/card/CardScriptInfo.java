@@ -23,7 +23,9 @@ import forge.util.FileUtil;
 import forge.util.TextUtil;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.file.Files;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -65,6 +67,20 @@ public final class CardScriptInfo {
             ex.printStackTrace();
             return false;
         }
+    }
+
+    /** Moves the script to {@code target}, as a renamed card's file follows its name. False if it can't. */
+    public boolean moveTo(final File target) {
+        if (file == null || target.exists()) {
+            return false;
+        }
+        try {
+            Files.move(file.toPath(), target.toPath());
+        } catch (final IOException ex) {
+            return false;
+        }
+        file = target;
+        return true;
     }
 
     /** A script not saved yet; {@link #saveAs} gives it a file. */

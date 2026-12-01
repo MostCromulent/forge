@@ -46,7 +46,7 @@ public final class WorkshopTest {
     private WorkshopTest() { }
 
     public static void start(final PaperCard card) {
-        final Puzzle scenario = new Puzzle(scenarioWith(card.getName()));
+        final Puzzle scenario = new Puzzle(scenarioWith(card.getName(), card.getRules().getType().isPermanent()));
         endLast(() -> play(scenario));
     }
 
@@ -107,27 +107,42 @@ public final class WorkshopTest {
         });
     }
 
-    /** The scenario's sections, with the card added to the human's hand. */
-    static Map<String, List<String>> scenarioWith(final String cardName) {
+    /**
+     * The scenario's sections, with the card added to the human's hand; a permanent also on the battlefield, where a
+     * puzzle's cards start without summoning sickness, so its abilities can be tried at once.
+     */
+    static Map<String, List<String>> scenarioWith(final String cardName, final boolean permanent) {
         final File user = new File(ForgeConstants.WORKSHOP_TEST_FILE.userPrefLoc);
         final Map<String, List<String>> sections = FileSection.parseSections(
             FileUtil.readFile(user.isFile() ? user.getPath() : ForgeConstants.WORKSHOP_TEST_FILE.defaultLoc));
         final List<String> state = new ArrayList<>();
-        boolean added = false;
+        boolean inHand = false, onBattlefield = !permanent;
         for (final String line : sections.getOrDefault("state", List.of())) {
-            if (line.toLowerCase(Locale.ROOT).startsWith("humanhand=")) {
-                final String hand = line.substring("humanhand=".length()).trim();
-                state.add("humanhand=" + cardName + (hand.isEmpty() ? "" : "; " + hand));
-                added = true;
+            final String lower = line.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("humanhand=")) {
+                state.add(withCard(line, cardName));
+                inHand = true;
+            } else if (permanent && lower.startsWith("humanbattlefield=")) {
+                state.add(withCard(line, cardName));
+                onBattlefield = true;
             } else {
                 state.add(line);
             }
         }
-        if (!added) {
+        if (!inHand) {
             state.add("humanhand=" + cardName);
+        }
+        if (!onBattlefield) {
+            state.add("humanbattlefield=" + cardName);
         }
         sections.put("state", state);
         return sections;
+    }
+
+    private static String withCard(final String line, final String cardName) {
+        final int eq = line.indexOf('=');
+        final String cards = line.substring(eq + 1).trim();
+        return line.substring(0, eq + 1) + cardName + (cards.isEmpty() ? "" : "; " + cards);
     }
 
     private static void addNoDeckingLoss(final Game game) {

@@ -80,6 +80,12 @@ public class CardScriptLinterTest {
         Finding braces = linter.lint("Name:Test\nManaCost:{1}{R}\nTypes:Instant\n").stream()
             .filter(f -> f.code().equals("MANA")).findFirst().orElseThrow();
         assertEquals(braces.replacement(), "1 R");
+        Finding api = linter.lint(HEAD + "A:SP$ DealDamge | ValidTgts$ Any | NumDmg$ 1").get(0);
+        assertEquals(api.replacement(), "DealDamage");
+        Finding ref = linter.lint(HEAD + "A:SP$ Draw | SubAbility$ DBGan\nSVar:DBGain:DB$ GainLife | LifeAmount$ 1").stream()
+            .filter(f -> f.code().equals("REF-UNDEF")).findFirst().orElseThrow();
+        assertEquals(ref.replacement(), "DBGain");
+        assertTrue(codes("ManaCost:1 R\nTypes:Instant\nA:SP$ Draw").contains("NO-NAME"));
     }
 
     /** A card saved from the Workshop must land where getScriptFor will look for it. */
