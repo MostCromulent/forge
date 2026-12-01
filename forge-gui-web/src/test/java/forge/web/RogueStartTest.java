@@ -167,7 +167,7 @@ public class RogueStartTest {
         final List<RogueRunHistoryEntry> history = progress.getRunHistory();
         Assert.assertEquals(history.size(), 1);
         Assert.assertEquals(history.get(0).getOutcome(), "ABANDONED");
-        Assert.assertEquals(history.get(0).getCommanderName(), old.getCurrentCommanderName());
+        Assert.assertEquals(history.get(0).getCommanderName(), old.getStartingCommanderName());
     }
 
     @Test

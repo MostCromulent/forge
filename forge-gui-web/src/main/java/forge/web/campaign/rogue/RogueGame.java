@@ -510,7 +510,7 @@ public final class RogueGame implements Campaign, IHasForgeLog {
             }
             final Localizer text = Localizer.getInstance();
             final int level = run.getDescensionLevel();
-            return String.join(" · ", run.getCurrentCommanderName(), text.getMessage("lblRogueDescensionLevel", level == 0 ? text.getMessage("lblOff") : level),
+            return String.join(" · ", run.getStartingCommanderName(), text.getMessage("lblRogueDescensionLevel", level == 0 ? text.getMessage("lblOff") : level),
                     text.getMessage("lblRogueLifeTotal", run.getCurrentLife(), run.getMaxLife()));
         }
     }

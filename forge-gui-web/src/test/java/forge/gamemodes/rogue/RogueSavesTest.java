@@ -107,7 +107,7 @@ public class RogueSavesTest {
         final Path runFile = RogueFixture.install("/rogue/run-master.xml", RUN);
         final Path progressFile = RogueFixture.install("/rogue/meta-master.xml", PROGRESS);
         final RogueRun before = RogueIO.loadMostRecentContinuableRun().orElseThrow(AssertionError::new);
-        Assert.assertEquals(before.getCurrentCommanderName(), "Aragorn, the Uniter");
+        Assert.assertEquals(before.getStartingCommanderName(), "Aragorn, the Uniter");
         Assert.assertEquals(before.getCurrentNodeIndex(), 11);
         Assert.assertEquals(before.getCarryCards().stream().map(RogueRun.CarryCard::cardName).toList(),
                 List.of("Sol Ring", "Llanowar Elves", "Lightning Bolt"));

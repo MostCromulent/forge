@@ -269,7 +269,7 @@ public class RogueFlowTest {
         final int sleeve = human.getSleeveIndex();
         start(NodePlanebound.class);
         startedMatch();
-        Assert.assertEquals(human.getName(), run.getCurrentCommanderName());
+        Assert.assertEquals(human.getName(), run.getStartingCommanderName());
         flow.setRun(null);
         flow.load();
         Assert.assertEquals(human.getName(), name);

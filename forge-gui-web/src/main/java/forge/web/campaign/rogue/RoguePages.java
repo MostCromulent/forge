@@ -141,7 +141,7 @@ public final class RoguePages {
         pages.add(roster(progress));
         pages.add(aether(progress));
         pages.add(map(flow, run, progress, held));
-        pages.add(new RogueRunDeck(details("rogue:run", run.getCurrentCommanderName(), run.getCurrentDeck())));
+        pages.add(new RogueRunDeck(details("rogue:run", run.getStartingCommanderName(), run.getCurrentDeck())));
         pages.add(new RogueTraits(RogueEffectComposite.getAllEffects(run).stream().map(e -> trait(e, run))
                 .sorted(Comparator.comparing(t -> Source.valueOf(t.source()))).toList(), carry(run)));
         return new Snapshot(number, run, flow.timedRun(), run.getCurrentNodeIndex(), pages);
@@ -157,7 +157,7 @@ public final class RoguePages {
         }
         final CampaignBar bar = new CampaignBar(text.getMessage("lblRogueCommander"),
                 runs == 0 ? text.getMessage("lblWebRogueNoRuns") : record(runs, progress.getTotalRunsWon()), balances, Map.of());
-        final String commander = run == null ? null : run.getCurrentCommanderName();
+        final String commander = run == null ? null : run.getStartingCommanderName();
         final List<String> fan = roster(false).stream().filter(d -> d.isUnlocked() && !d.getCommanderCardName().equals(commander))
                 .limit(3).map(d -> d.getStartDeck().getCommanders().get(0).getImageKey(false)).collect(Collectors.toList());
         return new RogueHome(number, bar, run == null ? null : runCard(run), RogueStart.tabsUnlocked(progress), fan, progress.isDevUnlockAll(),
@@ -309,7 +309,7 @@ public final class RoguePages {
 
     private static RogueCodexPage commanderCodex(final RogueMetaProgress progress, final String id, final String art) {
         final Localizer text = Localizer.getInstance();
-        final List<RogueDeck> decks = CodexHelper.codexCommanders();
+        final List<RogueDeck> decks = CodexHelper.codexCommanders(progress);
         final List<CodexRow> rows = new ArrayList<>();
         for (final RogueDeck deck : decks) {
             if (!deck.isUnlocked()) {
@@ -657,7 +657,7 @@ public final class RoguePages {
         }
         final int traits = (int) RogueEffectComposite.getAllEffects(run).stream()
                 .filter(e -> !(e instanceof DescensionLevel || e instanceof EndlessMode)).count();
-        return new RogueRunBar(new CampaignBar(run.getCurrentCommanderName(), line(run), balances, Map.of()),
+        return new RogueRunBar(new CampaignBar(run.getCommanderDisplay().name(), line(run), balances, Map.of()),
                 tip.isEmpty() ? null : String.join("\n", tip), traits,
                 held == null ? null : held.gains(), held == null ? 0 : held.question());
     }
@@ -685,7 +685,7 @@ public final class RoguePages {
         final PaperCard commander = commanders.isEmpty() ? run.getSelectedRogueDeck().getStartDeck().getCommanders().get(0) : commanders.get(0);
         final List<RogueCard> carry = run.getCarryCards().stream().map(RogueRun.CarryCard::toPaperCard).filter(Objects::nonNull)
                 .map(c -> new RogueCard(c.getName(), c.getImageKey(false), 1, null)).toList();
-        return new RogueRunCard(run.getCurrentCommanderName(), commander.getImageKey(false), line(run), run.getCurrentLife(),
+        return new RogueRunCard(run.getCommanderDisplay().name(), commander.getImageKey(false), line(run), run.getCurrentLife(),
                 run.getMaxLife(), run.getCurrentGold(), run.getCurrentDeck().getMain().countAll(), run.getRemovalCredits(), carry);
     }
 
