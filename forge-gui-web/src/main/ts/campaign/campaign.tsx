@@ -39,8 +39,9 @@ export function Purse({ icon, n, label, text, glyph, term, drawGlyph, counted }:
   );
 }
 
-const TALLY_MS = 700;
-/** libgdx's pow3Out, which the mobile client counts with. */
+const COIN_FLIGHT_MS = 500;
+const COIN_GAP_MS = 50;
+/** libgdx's pow3Out, which the mobile client animates with. */
 const pow3Out = (p: number) => 1 - (1 - p) ** 3;
 // The amount each counted balance last went to, by icon. It outlives the bar, so a bar drawn again counts what changed while it was gone
 const tallies = new Map<string, number>();
@@ -59,8 +60,8 @@ export function coinsFrom(icon: string, el: Element | null): void {
 }
 
 /**
- * The amount a balance shows and whether it is counting. When counted, a change counts from the old amount to the new over 0.7 s
- * while coins fly into the balance for a gain or out of it for a loss, as the mobile client's run bar does. The first amount shows as it is.
+ * The amount a balance shows and whether it is counting. When counted, coins fly into the balance for a gain or out of it for a loss,
+ * as the mobile client's run bar does, and the amount steps a share of the change as each coin lands or leaves. The first amount shows as it is.
  */
 function useTally(icon: string, n: number, counted: boolean, coin: RefObject<HTMLElement>): [number, boolean] {
   const [shown, setShown] = useState(() => (counted ? tallies.get(icon) ?? n : n));
@@ -70,40 +71,42 @@ function useTally(icon: string, n: number, counted: boolean, coin: RefObject<HTM
     if (!counted) return;
     const from = tallies.get(icon);
     tallies.set(icon, n);
-    if (from === undefined || from === n || reducedMotion()) {
+    const steps = from === undefined || from === n || reducedMotion() ? [] : flyCoins(icon, coin.current!, n - from);
+    if (!steps.length) {
       now.current = n;
       setShown(n);
       setCounting(false);
       return;
     }
-    flyCoins(icon, coin.current!, n - from);
     const start = now.current;
-    const began = performance.now();
-    let frame = requestAnimationFrame(function step(at) {
-      const p = Math.min(1, (at - began) / TALLY_MS);
-      now.current = start + (n - start) * pow3Out(p);
-      setShown(Math.round(now.current));
-      setCounting(p < 1);
-      if (p < 1) frame = requestAnimationFrame(step);
-    });
+    const timers = steps.map((at, k) => window.setTimeout(() => {
+      now.current = Math.round(start + (n - start) * (k + 1) / steps.length);
+      setShown(now.current);
+      setCounting(k + 1 < steps.length);
+    }, at));
     setCounting(true);
-    return () => cancelAnimationFrame(frame);
+    return () => timers.forEach(clearTimeout);
   }, [n, counted]);
   return [counted ? shown : n, counted && counting];
 }
 
-/** Flies 3 to 8 copies of a balance's picture from its source into it for a gain, or out of it for a loss, each rising on an arc. */
-function flyCoins(icon: string, coin: HTMLElement, change: number): void {
+/**
+ * Flies 3 to 8 copies of a balance's picture from its source into it for a gain, or out of it for a loss, each rising on an arc.
+ * Returns when each coin reaches the balance or leaves it, in ms from now, or nothing when the bar has nowhere for them to go.
+ */
+function flyCoins(icon: string, coin: HTMLElement, change: number): number[] {
   const to = coin.firstElementChild!.getBoundingClientRect();
   // A bar that hides its balances, as some Rogue pages do, has nowhere for the coins to go
-  if (!to.width) return;
+  if (!to.width) return [];
   const source = coinSources.get(icon);
   const from = source?.isConnected ? source.getBoundingClientRect() : null;
   const midX = from ? from.left + from.width / 2 : innerWidth / 2;
   const midY = from ? from.top + from.height / 2 : innerHeight * .4;
   const barX = to.left + to.width / 2, barY = to.top + to.height / 2;
   const coins = Math.max(3, Math.min(8, Math.abs(change)));
+  const steps: number[] = [];
   for (let c = 0; c < coins; c++) {
+    steps.push(c * COIN_GAP_MS + (change > 0 ? COIN_FLIGHT_MS : 0));
     const spread = (c - coins / 2) * 12;
     const out = { x: midX + spread, y: midY, scale: 1.6 };
     const bar = { x: barX, y: barY, scale: 1 };
@@ -119,8 +122,9 @@ function flyCoins(icon: string, coin: HTMLElement, change: number): void {
       const x = a.x + (b.x - a.x) * e, y = a.y + (b.y - a.y) * e - 40 * Math.sin(Math.PI * p);
       return { transform: `translate(${x}px, ${y}px) scale(${a.scale + (b.scale - a.scale) * e})`, opacity: 1 };
     });
-    mote.animate(frames, { duration: 500, delay: c * 50 }).finished.then(() => mote.remove(), () => mote.remove());
+    mote.animate(frames, { duration: COIN_FLIGHT_MS, delay: c * COIN_GAP_MS }).finished.then(() => mote.remove(), () => mote.remove());
   }
+  return steps;
 }
 
 export const balance = (bar: Bar | null, icon: string): number => bar?.balances.find(b => b.icon === icon)?.amount ?? 0;
