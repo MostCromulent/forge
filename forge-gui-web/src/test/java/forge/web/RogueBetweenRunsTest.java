@@ -26,7 +26,7 @@ public class RogueBetweenRunsTest extends RogueSessionTest {
         setUp.accept(progress);
         progress.save();
         final TestBrowser host = seat("host");
-        send(host, message("campaignOpen", "mode", RogueGame.MODE, "resume", false));
+        send(host, message("campaignOpen", "mode", RogueGame.MODE));
         host.awaitMatching("hello", h -> RogueGame.MODE.equals(str(h, "campaign")), "Rogue did not open");
         settle(host);
         return host;

@@ -129,7 +129,6 @@ public final class QuestGame implements Campaign, IHasForgeLog {
     }
 
     /** The quest played last, if its file is still there. */
-    @Override
     public String current() {
         final String file = FModel.getQuestPreferences().getPref(QPref.CURRENT_QUEST);
         if (file == null || !file.endsWith(".dat")) {

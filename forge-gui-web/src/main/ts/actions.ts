@@ -60,7 +60,7 @@ export interface PageActions {
   /** Tries again to take a seat after a join found no free seat. */
   join(): void;
 
-  limitedOpen(kind: EventKind, resume: boolean): void;
+  limitedOpen(kind: EventKind): void;
   draftStart(d: Omit<DraftStart, 't'>): void;
   /** Picks the card at index from the pack shown in draft state step. */
   draftPick(step: number, index: number, sideboard: boolean): void;
@@ -212,7 +212,7 @@ export function createActions(send: Send): PageActions {
     eventDecksOnly: on => send({ t: 'eventDecksOnly', on }),
     sitOut: (index, sittingOut) => send({ t: 'sitOut', index, sittingOut }),
     ready: on => send({ t: 'ready', ready: on }),
-    limitedOpen: (kind, resume) => send({ t: 'limitedOpen', kind, resume }),
+    limitedOpen: kind => send({ t: 'limitedOpen', kind }),
     draftStart: d => send({ t: 'draftStart', ...d }),
     draftPick: (step, index, sideboard) => send({ t: 'draftPick', step, index, sideboard }),
     draftMove: (index, sideboard) => send({ t: 'draftMove', index, sideboard }),

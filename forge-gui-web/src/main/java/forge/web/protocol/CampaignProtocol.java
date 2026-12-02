@@ -20,9 +20,9 @@ public final class CampaignProtocol {
     public record CampaignBare(CampaignPlain t) {
     }
 
-    /** Opens a campaign mode's saved games. With resume, it opens the save played last directly. */
+    /** Opens a campaign mode's saved games. */
     @Command("campaignOpen")
-    public record CampaignOpen(String mode, boolean resume) {
+    public record CampaignOpen(String mode) {
     }
 
     @Command("campaignLoad")

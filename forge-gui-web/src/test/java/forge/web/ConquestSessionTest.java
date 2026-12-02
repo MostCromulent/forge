@@ -217,7 +217,7 @@ public class ConquestSessionTest extends WebHubTest {
     public void aGuestCannotOpenConquest() throws Exception {
         final TestBrowser guest = connect("guest");
         sessions.onMessage(guest, message("setName", "name", "Guest"));
-        send(guest, message("campaignOpen", "mode", "conquest", "resume", false));
+        send(guest, message("campaignOpen", "mode", "conquest"));
         Thread.sleep(500);
         Assert.assertFalse(guest.got.stream().anyMatch(m -> "conquestSaves".equals(m.get("t").getAsString())));
     }
@@ -688,7 +688,7 @@ public class ConquestSessionTest extends WebHubTest {
         sessions.onMessage(host, TestBrowser.action("claimHost"));
         host.awaitMatching("hello", h -> h.get("host").getAsBoolean(), "the host's seat was not given");
         sessions.onMessage(host, message("setName", "name", "Host"));
-        send(host, message("campaignOpen", "mode", "conquest", "resume", false));
+        send(host, message("campaignOpen", "mode", "conquest"));
         host.awaitMatching("hello", h -> "conquest".equals(str(h, "campaign")) && str(h, "campaignSave") == null, "the shelf did not open");
         host.awaitMatching("conquestSaves", s -> true, "the conquests were not listed");
         return host;
@@ -731,7 +731,7 @@ public class ConquestSessionTest extends WebHubTest {
         Assert.assertEquals(saved.getPlaneswalker().getName(), walker);
     }
 
-    // Fails if renaming the last played conquest leaves the old folder, or the start page's Resume or the shelf's current mark keeps the old name
+    // Fails if renaming the last played conquest leaves the old folder, or the shelf's current mark keeps the old name
     @Test(timeOut = 120_000)
     public void renamingTheCurrentConquestKeepsItCurrent() throws Exception {
         final ConquestData data = ConquestFixture.create("Zendikar");
@@ -741,7 +741,6 @@ public class ConquestSessionTest extends WebHubTest {
         final JsonObject saves = host.awaitMatching("conquestSaves", s -> to.equals(str(s, "current")), "the shelf does not mark the new name as current");
         Assert.assertTrue(names(saves, "saves").contains(to));
         Assert.assertFalse(names(saves, "saves").contains(data.getName()));
-        host.awaitMatching("hello", h -> h.has("campaignResume") && to.equals(str(h.getAsJsonObject("campaignResume"), "conquest")), "the start page was not told the new name");
         Assert.assertFalse(data.getDirectory().exists(), "the old folder is still there");
 
         // A name that another conquest uses is refused, and nothing is renamed

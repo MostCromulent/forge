@@ -87,9 +87,6 @@ export interface Model {
   nameTaken: string | null;
   /** On the Limited pages, the pool whose opponents screen is shown. */
   eventPool: string | null;
-  /** How many sealed pools are saved, for the menu. */
-  sealedPools: number;
-  draftPools: number;
   /** Which Limited pages are open: 'sealed' or 'draft'. */
   eventKind: EventKind | null;
   /** Whether a draft is running. draft holds its latest state. */
@@ -108,8 +105,6 @@ export interface Model {
   /** The campaign mode whose pages are shown, and the save open in it. Its matches also name this save. */
   campaign: string | null;
   campaignSave: string | null;
-  /** The save each campaign mode resumes, keyed by mode. The start page offers it. */
-  campaignResume: Record<string, string>;
 }
 
 export function createModel(): Model {
@@ -162,8 +157,6 @@ export function createModel(): Model {
     importResult: null,
     nameTaken: null,
     eventPool: null,
-    sealedPools: 0,
-    draftPools: 0,
     eventKind: null,
     drafting: false,
     draft: null,
@@ -175,7 +168,6 @@ export function createModel(): Model {
     limitedPools: null,
     campaign: null,
     campaignSave: null,
-    campaignResume: {},
     ...campaigns()?.fields(),
   } as Model;
 }

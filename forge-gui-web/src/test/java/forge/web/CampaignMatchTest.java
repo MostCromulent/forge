@@ -58,11 +58,6 @@ public class CampaignMatchTest extends WebHubTest {
         }
 
         @Override
-        public String current() {
-            return null;
-        }
-
-        @Override
         public String open(final String save) {
             return save;
         }
@@ -139,7 +134,7 @@ public class CampaignMatchTest extends WebHubTest {
 
     private TestBrowser hostIn(final String opened) throws InterruptedException {
         final TestBrowser host = connect("host");
-        sessions.onMessage(host, message("campaignOpen", "mode", opened, "resume", false));
+        sessions.onMessage(host, message("campaignOpen", "mode", opened));
         host.awaitMatching("hello", h -> opened.equals(str(h, "campaign")), "the mode did not open");
         send(host, message("campaignLoad", "name", SAVE));
         host.awaitMatching("hello", h -> SAVE.equals(str(h, "campaignSave")), "the save did not open");
@@ -202,8 +197,8 @@ public class CampaignMatchTest extends WebHubTest {
         final TestBrowser host = hostIn(MODE);
         final WebSession.Stage before = session.stage();
         mode.stays = true;
-        for (final JsonObject command : List.of(message("campaignOpen", "mode", MODE, "resume", false), message("campaignLoad", "name", "another"),
-                message("campaignOpen", "mode", "other", "resume", false), TestBrowser.action("campaignLeave"))) {
+        for (final JsonObject command : List.of(message("campaignOpen", "mode", MODE), message("campaignLoad", "name", "another"),
+                message("campaignOpen", "mode", "other"), TestBrowser.action("campaignLeave"))) {
             sessions.onMessage(host, command);
             awaitCampaignThread();
             Assert.assertSame(session.stage(), before, command.toString());

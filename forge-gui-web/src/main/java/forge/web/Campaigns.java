@@ -11,7 +11,6 @@ import forge.web.match.NetplaySeat;
 import forge.web.match.WebGuiGame;
 import forge.web.protocol.BrowserChannel;
 
-import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -69,11 +68,6 @@ public interface Campaigns {
 
     /** The browser reconnected at stage now, so what a campaign shows there is sent to it again. */
     default void reconnected(final BrowserChannel channel, final Stage now) {
-    }
-
-    /** The save that each mode would resume, keyed by mode. The start page offers these. */
-    default Map<String, String> resume() {
-        return Map.of();
     }
 
     /** The browser went away while at stage now. */

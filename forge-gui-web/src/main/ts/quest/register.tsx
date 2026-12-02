@@ -123,8 +123,7 @@ registerMode({
   }),
   Page: Quest,
   tile: {
-    icon: ICON, art: "c:Explorer's Scope|CMM|1", name: 'lblQuestMode', blurb: 'lblWebQuestBlurb',
-    resumeLabel: save => t('lblWebCampaignResume', save), order: 2,
+    icon: ICON, art: "c:Explorer's Scope|CMM|1", name: 'lblQuestMode', blurb: 'lblWebQuestBlurb', order: 2,
   },
   draft: () => ({ Done: TournamentDrafted, leaveText: 'lblLeaveDraftConfirm' }),
   ending: (_model, actions, _result, panel, redraw) => ({

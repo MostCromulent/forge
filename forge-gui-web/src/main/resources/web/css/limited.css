@@ -6,22 +6,15 @@
 .chooser-more::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .chooser-kinds + .chooser-more { margin-top: 24px; }
 .kind-main:disabled { opacity: .45; cursor: default; }
-/* A chooser card is a plaque, as on the start page, holding two buttons because a button cannot contain another. The main button fills the card.
+/* A chooser card is a plaque, as on the start page. Its button fills the card.
    It keeps the art at its own zoom, and its fade starts lower so more of the art shows. */
 .kind-card.plaque { --plaque-h: 236px; --plaque-pad: 0; --plaque-zoom: 1;
   --plaque-fade: linear-gradient(180deg, transparent 50%, #0b0e1499 74%, #0b0e14e0 100%);
   --ground: radial-gradient(80% 90% at 82% 18%, #3b3420 0%, transparent 62%), linear-gradient(160deg, #182030, #0c1119); }
 .kind-main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 18px 20px; background: none; border: 0; border-radius: 0;
   color: inherit; font: inherit; text-align: left; }
-.kind-card.has-resume .kind-main { padding-bottom: 10px; }
 .kind-card .mode-text { text-shadow: 0 1px 3px #000; }
-.kind-resume { align-self: flex-start; margin: 0 20px 18px; display: flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent-2) 55%, transparent); background: #0b0e14b3; color: var(--accent-2);
-  font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; text-align: left; }
-.kind-resume svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.kind-resume path:last-child { fill: currentColor; stroke: none; }
-.kind-resume:hover { background: color-mix(in srgb, var(--accent-2) 16%, #0b0e14); color: var(--text); }
-.kind-main:focus-visible, .kind-resume:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.kind-main:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 @media (max-width: 700px) { .chooser-kinds { grid-template-columns: 1fr; } }
 
 #limited { min-height: 100%; display: grid; }

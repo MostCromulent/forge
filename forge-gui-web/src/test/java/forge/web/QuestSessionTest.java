@@ -72,7 +72,7 @@ public class QuestSessionTest extends WebHubTest {
         sessions.onMessage(host, TestBrowser.action("claimHost"));
         host.awaitMatching("hello", h -> h.get("host").getAsBoolean(), "the host's seat was not given");
         sessions.onMessage(host, message("setName", "name", "Host"));
-        send(host, message("campaignOpen", "mode", "quest", "resume", false));
+        send(host, message("campaignOpen", "mode", "quest"));
         host.awaitMatching("hello", h -> "quest".equals(str(h, "campaign")) && str(h, "campaignSave") == null, "the shelf did not open");
         host.awaitMatching("questSaves", s -> true, "the quests were not listed");
         return host;

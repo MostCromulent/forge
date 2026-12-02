@@ -1,5 +1,4 @@
 import { ui } from '../ui';
-import { t } from '../text';
 import { registerMode } from '../campaign/modes';
 import { Conquest } from './conquest';
 import type { Model } from '../model';
@@ -108,7 +107,6 @@ registerMode({
   }),
   Page: Conquest,
   tile: {
-    icon: ICON, art: 'c:Portal of Sanctuary|M20|1', name: 'lblPlanarConquest', blurb: 'lblWebConquestBlurb',
-    resumeLabel: save => t('lblWebCampaignResume', save), order: 1,
+    icon: ICON, art: 'c:Portal of Sanctuary|M20|1', name: 'lblPlanarConquest', blurb: 'lblWebConquestBlurb', order: 1,
   },
 });

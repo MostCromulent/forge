@@ -343,9 +343,9 @@ public final class FromBrowser {
     public record AutoDecisionCommand(AutoDecisionAction action, @Nullable String key, boolean on) {
     }
 
-    /** Opens the Limited pages for a kind of event. With resume, it opens the pool saved last directly. */
+    /** Opens the Limited pages for a kind of event. */
     @Command("limitedOpen")
-    public record LimitedOpen(EventKind kind, boolean resume) {
+    public record LimitedOpen(EventKind kind) {
     }
 
     /** Opens a sealed pool. product is a LimitedPoolType name. The fields that product does not need are null. */

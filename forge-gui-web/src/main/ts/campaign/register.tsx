@@ -20,8 +20,8 @@ declare module '../model' {
 }
 
 interface CampaignActions {
-  /** Opens a mode's saved games. With resume, it opens the save played last. */
-  campaignOpen(mode: string, resume: boolean): void;
+  /** Opens a mode's saved games. */
+  campaignOpen(mode: string): void;
   campaignLoad(name: string): void;
   /** Goes back from an open save to the saved games, or from the saved games to the start page. */
   campaignLeave(): void;
@@ -71,7 +71,7 @@ registerCampaigns({
 
   actions: (send, model, schedule) => {
     const shared: CampaignActions = {
-      campaignOpen: (mode, resume) => send({ t: 'campaignOpen', mode, resume }),
+      campaignOpen: mode => send({ t: 'campaignOpen', mode }),
       campaignLoad: name => send({ t: 'campaignLoad', name }),
       campaignLeave: () => send({ t: 'campaignLeave' }),
       // The error from the last refused request no longer applies, so it is cleared
@@ -108,15 +108,10 @@ registerCampaigns({
     <>
       <h3 class="chooser-more">{t('lblWebCampaigns')}</h3>
       <div class="chooser-kinds">
-        {[...modes()].sort((a, b) => a.tile.order - b.tile.order).map(({ mode, tile }) => {
-          const save = model.campaignResume[mode];
-          return (
-            <Kind key={mode} id={mode} icon={tile.icon} artKey={tile.art} name={t(tile.name)} blurb={t(tile.blurb)}
-              onClick={() => actions.campaignOpen(mode, false)}
-              resume={save ? () => actions.campaignOpen(mode, true) : undefined}
-              resumeLabel={save ? tile.resumeLabel(save) : undefined} />
-          );
-        })}
+        {[...modes()].sort((a, b) => a.tile.order - b.tile.order).map(({ mode, tile }) => (
+          <Kind key={mode} id={mode} icon={tile.icon} artKey={tile.art} name={t(tile.name)} blurb={t(tile.blurb)}
+            onClick={() => actions.campaignOpen(mode)} />
+        ))}
       </div>
     </>
   ),

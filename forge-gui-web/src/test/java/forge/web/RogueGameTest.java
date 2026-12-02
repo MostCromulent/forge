@@ -26,8 +26,6 @@ import org.testng.Assert;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
@@ -106,7 +104,11 @@ public class RogueGameTest extends WebHubTest {
         sessions.onMessage(host, message("setName", "name", "Host"));
         session = sessions.host;
         campaigns = session.addCampaign(RogueGame.MODE, game);
-        send(host, message("campaignOpen", "mode", RogueGame.MODE, "resume", run));
+        send(host, message("campaignOpen", "mode", RogueGame.MODE));
+        if (run) {
+            settle();
+            send(host, message("campaignLoad", "name", RogueGame.RUN));
+        }
         settle();
         final JsonObject hello = host.last("hello");
         Assert.assertEquals(str(hello, "campaign"), RogueGame.MODE, "Rogue did not open");
@@ -284,25 +286,6 @@ public class RogueGameTest extends WebHubTest {
         game.opening(RogueGame.RUN, () -> echoesWhileIdle.add(RogueMetaProgress.getInstance().getTotalEchoes()));
         runJobs();
         Assert.assertEquals(echoesWhileIdle, List.of(echoes + 77), "opening when idle did not read the progress again");
-    }
-
-    // Fails if the start page's hello reads the saves, which is slow and may fail
-    @Test
-    public void helloReadsNoFiles() throws Exception {
-        final TestBrowser host = openRun(NodeChest.class);
-        final Path dir = Path.of(RogueIO.ROGUE_SAVE_DIR);
-        final Path away = dir.resolveSibling(dir.getFileName() + "-away");
-        Files.move(dir, away);
-        try {
-            Files.writeString(dir, "not a folder");
-            Assert.assertEquals(game.current(), RogueGame.RUN);
-            final TestBrowser again = connect("host");
-            Assert.assertEquals(str(again.hello.getAsJsonObject("campaignResume"), RogueGame.MODE), game.resumeText());
-            Assert.assertTrue(game.resumeText().startsWith(str(host.last("rogueHome").getAsJsonObject("run"), "commander")));
-        } finally {
-            Files.delete(dir);
-            Files.move(away, dir);
-        }
     }
 
     // Fails if the run's time keeps counting with nobody there, or a step that ends after the browser left starts it again

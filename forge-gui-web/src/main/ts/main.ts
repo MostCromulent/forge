@@ -282,14 +282,11 @@ function apply(msg: ServerMessage): void {
       applyAudioSettings();
       model.screen = msg.screen;
       model.eventPool = msg.eventPool ?? null;
-      model.sealedPools = msg.sealedPools;
-      model.draftPools = msg.draftPools;
       // A gauntlet result belongs to the game before it. Every new match starts with a hello, so the result is cleared here
       model.limitedResult = null;
       model.eventKind = msg.eventKind ?? null;
       model.campaign = msg.campaign ?? null;
       model.campaignSave = msg.campaignSave ?? null;
-      model.campaignResume = msg.campaignResume;
       campaigns()?.hello(model, msg);
       model.drafting = msg.drafting;
       if (!msg.drafting) {
@@ -333,7 +330,7 @@ function apply(msg: ServerMessage): void {
       break;
     case 'editor':
       // When the editor closes on a pool's deck, the pools are requested again, because the new deck changes them
-      if (!msg.state && model.editor && model.screen === 'event') wire.limitedOpen(model.eventKind ?? 'sealed', false);
+      if (!msg.state && model.editor && model.screen === 'event') wire.limitedOpen(model.eventKind ?? 'sealed');
       model.editor = msg.state ?? null;
       break;
     // Scrolling requests the next page of the same query. That page is appended to the rows already shown

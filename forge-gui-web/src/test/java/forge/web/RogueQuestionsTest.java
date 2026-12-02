@@ -54,7 +54,8 @@ public class RogueQuestionsTest extends RogueSessionTest {
     }
 
     private JsonObject reopen(final TestBrowser browser, final int question) throws InterruptedException {
-        send(browser, message("campaignOpen", "mode", RogueGame.MODE, "resume", true));
+        send(browser, message("campaignOpen", "mode", RogueGame.MODE));
+        send(browser, message("campaignLoad", "name", RogueGame.RUN));
         browser.awaitMatching("hello", h -> RogueGame.RUN.equals(str(h, "campaignSave")), "Rogue did not go straight to the run");
         return browser.awaitMatching("rogueQuestion", q -> q.get("id").getAsInt() == question, "the question did not come back");
     }
@@ -152,7 +153,7 @@ public class RogueQuestionsTest extends RogueSessionTest {
         final int asked = enter(host, EVENT).get("id").getAsInt();
         send(host, TestBrowser.action("campaignLeave"));
         host.awaitMatching("hello", h -> str(h, "campaign") == null, "Back during a question did not go to the menu");
-        send(host, message("campaignOpen", "mode", "conquest", "resume", false));
+        send(host, message("campaignOpen", "mode", "conquest"));
         host.awaitMatching("hello", h -> "conquest".equals(str(h, "campaign")), "Conquest did not open");
         host.awaitMatching("conquestSaves", s -> true, "Conquest's saves were not listed");
         send(host, TestBrowser.action("campaignLeave"));
@@ -165,7 +166,7 @@ public class RogueQuestionsTest extends RogueSessionTest {
     @Test(timeOut = 120_000)
     public void beginStartsTheRunOnThePage() throws Exception {
         final TestBrowser host = seat("host");
-        send(host, message("campaignOpen", "mode", RogueGame.MODE, "resume", false));
+        send(host, message("campaignOpen", "mode", RogueGame.MODE));
         host.awaitMatching("hello", h -> RogueGame.MODE.equals(str(h, "campaign")), "Rogue did not open");
         settle(host);
         // Tyvar's third level offers a boon at the start of a run
@@ -187,7 +188,7 @@ public class RogueQuestionsTest extends RogueSessionTest {
     @Test(timeOut = 120_000)
     public void aCustomRunIsTickedAndCheckedOnTheServer() throws Exception {
         final TestBrowser host = seat("host");
-        send(host, message("campaignOpen", "mode", RogueGame.MODE, "resume", false));
+        send(host, message("campaignOpen", "mode", RogueGame.MODE));
         host.awaitMatching("hello", h -> RogueGame.MODE.equals(str(h, "campaign")), "Rogue did not open");
         settle(host);
         final RogueDeck deck = RogueStart.roster(false).get(0);

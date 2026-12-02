@@ -1,4 +1,3 @@
-import { t } from '../text';
 import { ui } from '../ui';
 import { registerMode } from '../campaign/modes';
 import { RogueHub } from './rogue';
@@ -156,7 +155,6 @@ registerMode({
   Page: RogueHub,
   tile: {
     // The icon mobile's game menus give the mode, drawn at half its 80px
-    icon: ICON, art: 'c:Path of Ancestry|C17|1', name: 'lblRogueCommander', blurb: 'lblWebRogueBlurb',
-    resumeLabel: summary => `${t('lblRogueContinueRun')} · ${summary}`, order: 0,
+    icon: ICON, art: 'c:Path of Ancestry|C17|1', name: 'lblRogueCommander', blurb: 'lblWebRogueBlurb', order: 0,
   },
 });

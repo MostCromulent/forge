@@ -91,7 +91,6 @@ public final class ConquestGame implements Campaign, IHasForgeLog {
     }
 
     /** The conquest played last, if its folder is still there. */
-    @Override
     public String current() {
         final String name = FModel.getConquestPreferences().getPref(CQPref.CURRENT_CONQUEST);
         return name != null && saveDir(name).isDirectory() ? name : null;

@@ -76,12 +76,10 @@ function Chooser({ who, model, actions, back }: { who: 'play' | 'friends'; model
       <div class="chooser-kinds">
         <Kind id="constructed" name={t('lblConstructed')} onClick={() => actions.openLobby(!computer)}
           blurb={t('lblWebMenuConstructedBlurb')} />
-        <Kind id="draft" name={t('lblDraft')} onClick={() => (computer ? actions.limitedOpen('draft', false) : actions.openLimitedTable('draft'))}
-          blurb={t('lblWebMenuDraftBlurb')}
-          resume={computer && model.draftPools > 0 ? () => actions.limitedOpen('draft', true) : undefined} />
-        <Kind id="sealed" name={t('lblSealed')} onClick={() => (computer ? actions.limitedOpen('sealed', false) : actions.openLimitedTable('sealed'))}
-          blurb={t('lblWebMenuSealedBlurb')}
-          resume={computer && model.sealedPools > 0 ? () => actions.limitedOpen('sealed', true) : undefined} />
+        <Kind id="draft" name={t('lblDraft')} onClick={() => (computer ? actions.limitedOpen('draft') : actions.openLimitedTable('draft'))}
+          blurb={t('lblWebMenuDraftBlurb')} />
+        <Kind id="sealed" name={t('lblSealed')} onClick={() => (computer ? actions.limitedOpen('sealed') : actions.openLimitedTable('sealed'))}
+          blurb={t('lblWebMenuSealedBlurb')} />
       </div>
       {computer && <CampaignMenu model={model} actions={actions} />}
     </div>
@@ -121,14 +119,14 @@ function useArt(key: string | undefined): string | null {
   return loaded;
 }
 
-/** A kind of game, drawn as a plaque like the start page's. It holds two buttons because a button cannot contain another. It is greyed when onClick is missing. icon and artKey replace the kind's own icon and art. */
-export function Kind({ id, icon, artKey, name, blurb, resume, resumeLabel, onClick }: {
-  id: string; icon?: ComponentChildren; artKey?: string; name: string; blurb: string; resume?: () => void; resumeLabel?: string; onClick?: () => void;
+/** A kind of game, drawn as a plaque like the start page's. It is greyed when onClick is missing. icon and artKey replace the kind's own icon and art. */
+export function Kind({ id, icon, artKey, name, blurb, onClick }: {
+  id: string; icon?: ComponentChildren; artKey?: string; name: string; blurb: string; onClick?: () => void;
 }) {
   const art = useArt(artKey ?? MENU_ART[id]);
   const drawn = <svg viewBox="0 0 48 48">{icon ?? KIND_ICONS[id]}</svg>;
   return (
-    <div class={`kind-card plaque${art ? ' has-art' : ''}${resume ? ' has-resume' : ''}`} style={art ? { '--art': art } : undefined}>
+    <div class={`kind-card plaque${art ? ' has-art' : ''}`} style={art ? { '--art': art } : undefined}>
       <span class="plaque-rim" aria-hidden="true" />
       <span class="plaque-mark" aria-hidden="true">{drawn}</span>
       <button class="kind-main" data-kind={id} disabled={!onClick} onClick={onClick}>
@@ -138,12 +136,6 @@ export function Kind({ id, icon, artKey, name, blurb, resume, resumeLabel, onCli
           <span class="mode-blurb">{blurb}</span>
         </span>
       </button>
-      {resume && (
-        <button class="kind-resume" onClick={resume}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /><path d="M10 9l5 3-5 3z" /></svg>
-          {resumeLabel ?? t('lblWebMenuResumeLastEvent')}
-        </button>
-      )}
     </div>
   );
 }

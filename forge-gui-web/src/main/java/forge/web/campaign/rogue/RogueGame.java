@@ -293,15 +293,9 @@ public final class RogueGame implements Campaign, IHasForgeLog {
             netLog.error(e, "Could not read Rogue Commander's progress");
             return;
         }
-        final String before = resumeText();
         synchronized (pages) {
             latest = RoguePages.build(flow, progress, latest.number() + 1, held());
             send();
-        }
-        // The start page offers the run it was told of, and the run loads after the page may have been sent, so a changed run is told again
-        final Host h = host;
-        if (h != null && h.session().stage() instanceof Menu && !Objects.equals(before, resumeText())) {
-            h.session().tell(h.session().hello());
         }
     }
 
@@ -493,25 +487,9 @@ public final class RogueGame implements Campaign, IHasForgeLog {
         }
     }
 
-    @Override
     public String current() {
         synchronized (pages) {
             return latest.run() != null ? RUN : null;
-        }
-    }
-
-    /** The unfinished run's commander, Descension level and life, as mobile's Load Game page writes them. */
-    @Override
-    public String resumeText() {
-        synchronized (pages) {
-            final RogueRun run = latest.run();
-            if (run == null) {
-                return null;
-            }
-            final Localizer text = Localizer.getInstance();
-            final int level = run.getDescensionLevel();
-            return String.join(" · ", run.getStartingCommanderName(), text.getMessage("lblRogueDescensionLevel", level == 0 ? text.getMessage("lblOff") : level),
-                    text.getMessage("lblRogueLifeTotal", run.getCurrentLife(), run.getMaxLife()));
         }
     }
 

@@ -20,7 +20,6 @@ import forge.web.protocol.FromBrowser.CatalogueQuery;
 import forge.web.protocol.FromBrowser.Plain;
 import forge.web.protocol.ToBrowser.Notice;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
@@ -146,9 +145,8 @@ public final class CampaignSession implements Campaigns {
     public static final Commands<CampaignSession> COMMANDS = new Commands<CampaignSession>()
             // A campaign is Forge's own, with one per process, so only the host may open it
             .on(CampaignOpen.class, (s, ch, o) -> {
-                final Campaign campaign = s.modes.get(o.mode());
-                if (s.session.hosting() && campaign != null) {
-                    s.run(() -> s.open(o.mode(), o.resume() ? campaign.current() : null));
+                if (s.session.hosting() && s.modes.containsKey(o.mode())) {
+                    s.run(() -> s.open(o.mode(), null));
                 }
             })
             .on(CampaignLoad.class, (s, ch, l) -> s.run(() -> {
@@ -269,18 +267,6 @@ public final class CampaignSession implements Campaigns {
     }
 
     @Override
-    public Map<String, String> resume() {
-        final Map<String, String> saves = new LinkedHashMap<>();
-        modes.forEach((mode, campaign) -> {
-            final String save = campaign.resumeText();
-            if (save != null) {
-                saves.put(mode, save);
-            }
-        });
-        return saves;
-    }
-
-    @Override
     public void becameHost() {
         modes.values().forEach(m -> m.becameHost(host));
     }
@@ -353,9 +339,8 @@ public final class CampaignSession implements Campaigns {
         final Campaign campaign = modes.get(c.mode());
         final String problem = change.apply(campaign);
         campaign.home().forEach(m -> channel.send(m));
-        // The start page's Resume button names the save played last
+        // The hello clears an error left by an earlier change, so the problem is sent after it
         channel.send(session.hello());
-        // Sent last, because the browser clears any error on each hello
         if (problem != null) {
             channel.send(WebSession.error(problem));
         }

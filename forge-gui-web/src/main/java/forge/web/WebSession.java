@@ -505,9 +505,8 @@ public final class WebSession implements IHasForgeLog {
     private void openLimited(final BrowserChannel channel, final LimitedOpen open) {
         final EventKind kind = open.kind() == EventKind.draft ? EventKind.draft : EventKind.sealed;
         final Stage now = stage;
-        if (isHost && ((now instanceof Event e && e.kind() == kind && !open.resume())
-                || ((now instanceof Menu || now instanceof Event)
-                    && move(now, new Event(kind, open.resume() ? OfflinePools.latest(kind) : null))))) {
+        if (isHost && ((now instanceof Event e && e.kind() == kind)
+                || ((now instanceof Menu || now instanceof Event) && move(now, new Event(kind, null))))) {
             limited.sendLimited(channel);
         }
     }
@@ -752,13 +751,11 @@ public final class WebSession implements IHasForgeLog {
                 // Seat 0 is the player and seat 1 the opponent, as in the desktop lobby's saved choices
                 seatIndices(FPref.UI_AVATARS), seatIndices(FPref.UI_SLEEVES),
                 SkinSprites.avatarCount(), SkinSprites.sleeveCount(), DeckCatalog.savedSleeveArt(),
-                now instanceof Event e ? e.pool() : null, isHost ? OfflinePools.sealed().size() : 0,
+                now instanceof Event e ? e.pool() : null,
                 now instanceof Event e ? e.kind() : null, limited.draft() != null || (now instanceof Setup && eventSeat.drafting()),
-                isHost ? OfflinePools.storage(EventKind.draft).size() : 0,
                 now instanceof InCampaign m ? m.mode() : null,
                 // The open save is named during its matches too, so the result screen knows which save's ending it shows
                 now instanceof InCampaign c ? c.save() : now instanceof Playing p && p.back() instanceof InCampaign c ? c.save() : null,
-                isHost ? campaigns.resume() : Map.of(),
                 // The jar's manifest holds the version, so a server run from classes has none
                 WebSession.class.getPackage().getImplementationVersion(),
                 // The menu's volume slider and music need the settings before any match sends them with its controls
