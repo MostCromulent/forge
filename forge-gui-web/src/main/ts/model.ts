@@ -1,6 +1,6 @@
 // The browser's copy of the game. Server messages update it here, and everything on the page is drawn from it
 
-import type { EventKind, Screen, Format, DeckGenOptions, LimitedEdition, DeckMatches, DevState, MatchScore, Address, CataloguePage, EditorState, ImportResult, CardStateView, AutoDecisions, ChoicesRequest, CardView, Controls, DeckDetails, DrawOffer, DeckSummary, Detail, GameEvent, GameView, HostChoice, LobbyTable, Notice, Person, PlayerDetail, Playable, PlayerView, PlayerZone, Printing, Prompt, Ref, Refs, Request, SavedSleeveArt, ShownZone, StackMenu, StateMessage, TrackedObject, ZoneType, ExtraChoices, LimitedOptions, LimitedPools, DraftState, LimitedResult, ExcludedSets } from './protocol';
+import type { EventFormat, Screen, Format, DeckGenOptions, LimitedEdition, DeckMatches, DevState, MatchScore, Address, CataloguePage, EditorState, ImportResult, CardStateView, AutoDecisions, ChoicesRequest, CardView, Controls, DeckDetails, DrawOffer, DeckSummary, Detail, GameEvent, GameView, HostChoice, LobbyTable, Notice, Person, PlayerDetail, Playable, PlayerView, PlayerZone, Printing, Prompt, Ref, Refs, Request, SavedSleeveArt, ShownZone, StackMenu, StateMessage, TrackedObject, ZoneType, ExtraChoices, LimitedOptions, LimitedPools, DraftState, LimitedResult, ExcludedSets } from './protocol';
 import { campaigns } from './campaigns';
 
 /** How many avatars and sleeves the skin's sprite sheets hold. */
@@ -87,8 +87,8 @@ export interface Model {
   nameTaken: string | null;
   /** On the Limited pages, the pool whose opponents screen is shown. */
   eventPool: string | null;
-  /** Which Limited pages are open: 'sealed' or 'draft'. */
-  eventKind: EventKind | null;
+  /** Which Limited pages are open: 'SEALED' or 'BOOSTER_DRAFT'. */
+  eventKind: EventFormat | null;
   /** Whether a draft is running. draft holds its latest state. */
   drafting: boolean;
   draft: DraftState | null;

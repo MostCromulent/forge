@@ -76,9 +76,9 @@ function Chooser({ who, model, actions, back }: { who: 'play' | 'friends'; model
       <div class="chooser-kinds">
         <Kind id="constructed" name={t('lblConstructed')} onClick={() => actions.openLobby(!computer)}
           blurb={t('lblWebMenuConstructedBlurb')} />
-        <Kind id="draft" name={t('lblDraft')} onClick={() => (computer ? actions.limitedOpen('draft') : actions.openLimitedTable('draft'))}
+        <Kind id="draft" name={t('lblDraft')} onClick={() => (computer ? actions.limitedOpen('BOOSTER_DRAFT') : actions.openLimitedTable('BOOSTER_DRAFT'))}
           blurb={t('lblWebMenuDraftBlurb')} />
-        <Kind id="sealed" name={t('lblSealed')} onClick={() => (computer ? actions.limitedOpen('sealed') : actions.openLimitedTable('sealed'))}
+        <Kind id="sealed" name={t('lblSealed')} onClick={() => (computer ? actions.limitedOpen('SEALED') : actions.openLimitedTable('SEALED'))}
           blurb={t('lblWebMenuSealedBlurb')} />
       </div>
       {computer && <CampaignMenu model={model} actions={actions} />}

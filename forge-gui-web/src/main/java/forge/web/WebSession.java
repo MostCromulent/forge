@@ -8,6 +8,7 @@ import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.match.GameLobby.GameLobbyData;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.match.NextGameDecision;
+import forge.gamemodes.net.EventFormat;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
@@ -182,13 +183,13 @@ public final class WebSession implements IHasForgeLog {
     public record Setup(WebGuiGame gui, boolean invited) implements Stage { }
 
     /** The Limited pages for a kind of event: the saved pools and the setup form. When pool is not null, that pool's opponents screen is shown. */
-    public record Event(EventKind kind, String pool) implements Stage {
+    public record Event(EventFormat kind, String pool) implements Stage {
         public IStorage<DeckGroup> storage() {
             return OfflinePools.storage(kind);
         }
 
         public GameType type() {
-            return kind == EventKind.draft ? GameType.Draft : GameType.Sealed;
+            return kind == EventFormat.BOOSTER_DRAFT ? GameType.Draft : GameType.Sealed;
         }
     }
 
@@ -503,7 +504,7 @@ public final class WebSession implements IHasForgeLog {
     }
 
     private void openLimited(final BrowserChannel channel, final LimitedOpen open) {
-        final EventKind kind = open.kind() == EventKind.draft ? EventKind.draft : EventKind.sealed;
+        final EventFormat kind = open.kind() == EventFormat.BOOSTER_DRAFT ? EventFormat.BOOSTER_DRAFT : EventFormat.SEALED;
         final Stage now = stage;
         if (isHost && ((now instanceof Event e && e.kind() == kind)
                 || ((now instanceof Menu || now instanceof Event) && move(now, new Event(kind, null))))) {
@@ -520,7 +521,7 @@ public final class WebSession implements IHasForgeLog {
     }
 
     /** Opens match setup: a game of this machine's own, set up for an event when limited is not null, or a seat in the host's game. Tells the browser the result. */
-    private void openLobby(final BrowserChannel channel, final boolean invite, final EventKind limited) {
+    private void openLobby(final BrowserChannel channel, final boolean invite, final EventFormat limited) {
         if (!isHost) {
             joinHostGame();
             return;
