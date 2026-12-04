@@ -974,9 +974,7 @@ public class WebGuiGame extends NetworkGuiGame {
 
     @Override
     public boolean confirm(final CardView c, final String question, final boolean defaultIsYes, final List<String> options) {
-        final Localizer loc = Localizer.getInstance();
-        final List<String> labels = options == null || options.size() < 2 ? List.of(loc.getMessage("lblYes"), loc.getMessage("lblNo")) : options;
-        return askOption("", question, c, labels, defaultIsYes ? 0 : 1) == 0;
+        return askOption("", question, c, options, defaultIsYes ? 0 : 1) == 0;
     }
 
     /** Only a libgdx client is asked this way (InputConfirm). The web is not one, so this asks about the host card as confirm does. */
