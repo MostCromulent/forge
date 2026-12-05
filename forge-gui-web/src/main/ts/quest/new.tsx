@@ -45,14 +45,15 @@ const nameOf = (list: [string, TextKey][], id?: string) => { const found = list.
 const DEFAULT_DISTRIBUTION: Distribution = { poolType: 'BALANCED', colors: '', artifacts: true, completeSet: false, duplicates: false, boosters: 10 };
 
 /** Random as the first tile: the shared "?" mark, rolling through the tiles' names before it picks one. */
-function RandomTile({ from, pick, line }: { from: [string, TextKey][]; pick: (id: string) => void; line?: string }) {
-  const { face, roll } = useRoll(from, ([id]) => pick(id));
+function RandomTile<T>({ from, name, pick, label = t('lblRandom'), line }: { from: T[]; name: (face: T) => string; pick: (face: T) => void; label?: string; line?: string }) {
+  const { face, roll } = useRoll(from, pick);
   return (
-    <button class="tile-choice random" onClick={roll}>
-      <b class="qu-random"><i class="roll-mark">?</i>{face ? t(face[1]) : t('lblRandom')}</b>{line && <span>{line}</span>}
+    <button class="tile-choice qu-random-tile" onClick={roll}>
+      <b class="qu-random"><i class="roll-mark">?</i>{face ? name(face) : label}</b>{line && <span>{line}</span>}
     </button>
   );
 }
+const tileName = ([, key]: [string, TextKey]) => t(key);
 
 /** The names a pool type chooses from, or null for a pool type with no further choice. */
 function choicesFor(options: QuestOptions, pool?: string): string[] | null {
@@ -71,11 +72,16 @@ function choicesFor(options: QuestOptions, pool?: string): string[] | null {
 const fromDeck = (pool?: string) => pool === 'Precon' || pool === 'SealedDeck' || pool === 'DraftDeck' || pool === 'Cube';
 
 /** A list of names that typing filters, for the long lists of formats and decks. An empty list says that nothing is saved. */
-function Names({ names, pick, after, randoms = [{ label: t('lblRandom') }] }: {
-  names: string[]; pick: (name: string) => void; after?: (name: string) => ComponentChildren; randoms?: { label: string; from?: (name: string) => boolean }[];
+function Names({ names, pick, after, randoms = [{ label: t('lblRandom'), from: names }] }: {
+  names: string[]; pick: (name: string) => void; after?: (name: string) => ComponentChildren; randoms?: { label: string; from: string[] }[];
 }) {
   if (!names.length) return <p class="hint">{t('lblWebQuestNoneSaved')}</p>;
-  return <Pick items={names.map(n => [n, n, after?.(n)])} placeholder={t('lblSearch')} pick={pick} randoms={randoms} />;
+  return (
+    <div class="qu-dist">
+      <div class="tiles qu-randoms">{randoms.map(r => <RandomTile key={r.label} from={r.from} name={n => n} pick={pick} label={r.label} />)}</div>
+      <Pick items={names.map(n => [n, n, after?.(n)])} placeholder={t('lblSearch')} pick={pick} />
+    </div>
+  );
 }
 
 function DistributionStep({ set }: { set: (d: Distribution) => void }) {
@@ -106,8 +112,8 @@ function DistributionStep({ set }: { set: (d: Distribution) => void }) {
         )}
         <label class="qu-check"><input type="checkbox" checked={d.completeSet} onChange={e => setD({ ...d, completeSet: e.currentTarget.checked })} /> {t('lblStartWithAllCards')}</label>
         <label class="qu-check"><input type="checkbox" checked={d.duplicates} onChange={e => setD({ ...d, duplicates: e.currentTarget.checked })} /> {t('lblAllowDuplicatesStartingPool')}</label>
-        <button class="primary" onClick={() => set(d)}>{t('lblContinue')}</button>
       </div>
+      <button class="primary" onClick={() => set(d)}>{t('lblContinue')}</button>
     </div>
   );
 }
@@ -202,7 +208,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       answer: v => v.world ?? null,
       render: (_, set) => (
         <Names names={options.worlds} after={n => generated(n) && <GeneratedBadge />} pick={world => set({ world })}
-          randoms={[{ label: t('lblWebQuestRandomAnyWorld') }, { label: t('lblWebQuestRandomHandMadeWorld'), from: n => !generated(n) }]} />
+          randoms={[{ label: t('lblWebQuestRandomAnyWorld'), from: options.worlds }, { label: t('lblWebQuestRandomHandMadeWorld'), from: options.worlds.filter(n => !generated(n)) }]} />
       ),
     },
     {
@@ -210,7 +216,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       answer: v => nameOf(POOLS, v.pool),
       render: (_, set) => (
         <div class="tiles">
-          <RandomTile from={pools} pick={pool => set({ pool })} line={t('lblWebQuestPoolRandomLine')} />
+          <RandomTile from={pools} name={tileName} pick={([pool]) => set({ pool })} line={t('lblWebQuestPoolRandomLine')} />
           {POOLS.map(([id, name]) => (
             <button key={id} class="tile-choice" onClick={() => set({ pool: id })}><b>{t(name)}</b><span>{t(POOL_LINES[id])}</span></button>
           ))}
@@ -233,7 +239,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       render: (v, set) => (
         <div class="qu-dist">
           <div class="tiles">
-            <RandomTile from={prizes} pick={id => set({ prizes: id, allowUnlocks: v.allowUnlocks ?? true })} />
+            <RandomTile from={prizes} name={tileName} pick={([id]) => set({ prizes: id, allowUnlocks: v.allowUnlocks ?? true })} />
             {PRIZES.map(([id, name]) => <button key={id} class="tile-choice" onClick={() => set({ prizes: id, allowUnlocks: v.allowUnlocks ?? true })}><b>{t(name)}</b></button>)}
           </div>
           <label class="qu-check"><input type="checkbox" checked={v.allowUnlocks ?? true} onChange={e => setValue({ ...v, allowUnlocks: e.currentTarget.checked })} /> {t('lblAllowUnlockAdEd')}</label>

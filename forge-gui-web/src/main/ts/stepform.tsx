@@ -245,28 +245,18 @@ function unfold(panel: HTMLElement): void {
 
 /** A list to choose from, filtered by the typed text. */
 /** A list that typing filters. An item's third part is drawn after its label and is not searched. */
-export function Pick({ items, placeholder, pick, randoms = [] }: {
-  items: [string, string, ComponentChildren?][]; placeholder: string; pick: (id: string) => void; randoms?: { label: string; from?: (id: string) => boolean }[];
-}) {
+export function Pick({ items, placeholder, pick }: { items: [string, string, ComponentChildren?][]; placeholder: string; pick: (id: string) => void }) {
   const [filter, setFilter] = useState('');
   const shown = items.filter(([, label]) => normalize(label).includes(normalize(filter.trim())));
   return (
     <div class="pick">
       <input type="search" placeholder={placeholder} value={filter} onInput={e => setFilter(e.currentTarget.value)} />
       <div class="pick-list">
-        {randoms.map(r => <RandomRow key={r.label} label={r.label} rows={r.from ? shown.filter(([id]) => r.from!(id)) : shown} pick={pick} />)}
         {shown.map(([id, label, after]) => <button key={id} onClick={() => pick(id)}>{label}{after}</button>)}
         {shown.length === 0 && <p class="hint">{t('lblWebSetupNothingMatches')}</p>}
       </div>
     </div>
   );
-}
-
-/** Random as a list row: a "?" mark, then the labels of the rows it rolls through. It rolls only through the rows the search shows. */
-function RandomRow({ label, rows, pick }: { label: string; rows: [string, string, ComponentChildren?][]; pick: (id: string) => void }) {
-  const { face, roll } = useRoll(rows, ([id]) => pick(id));
-  if (!rows.length) return null;
-  return <button class="pick-random random" onClick={roll}><i class="roll-mark">?</i>{face?.[1] ?? label}</button>;
 }
 
 export const anyOf = <T,>(shown: T[]) => shown[Math.floor(Math.random() * shown.length)];

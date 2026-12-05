@@ -61,7 +61,11 @@
 .qu-dist { display: grid; gap: 12px; }
 .qu-dist .tile-choice[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); }
 .qu-dist input[type="number"] { width: 70px; margin-left: 8px; }
+.qu-dist > .primary { justify-self: start; }
 .qu-random { display: flex; align-items: center; gap: 10px; }
+.qu-random-tile { border-style: dashed; border-color: var(--accent); }
+/* Random choices share one line, however many there are */
+.wiz-steps .tiles.qu-randoms { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
 .qu-gen { display: inline-block; margin-left: 8px; padding: 0 8px; border: 1px solid var(--line-bright); border-radius: 999px; color: var(--muted);
   font-size: 11px; font-weight: 700; letter-spacing: .06em; line-height: 18px; text-transform: uppercase; vertical-align: 2px; cursor: help; }
 .qu-list-head .qu-gen { align-self: center; margin-left: 0; }

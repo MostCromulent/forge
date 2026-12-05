@@ -110,13 +110,11 @@ html[data-motion="reduced"] .ticket-foot .big { transition: none; }
 .pick-list { display: grid; gap: 1px; max-height: 320px; overflow-y: auto; padding-right: 12px; }
 .pick-list button { text-align: left; background: none; border: 0; border-radius: 7px; padding: 7px 10px; }
 .pick-list button:hover, .pick-list button:focus-visible { background: var(--surface-2); }
-.pick-random { display: flex; align-items: center; gap: 10px; }
-.pick-list button.random { border: 1px solid var(--accent-2); background: var(--accent-soft); }
 /* Random is a question mark on a faint crosshatch until it rolls. A rolled face's art covers the hatch (stepform.tsx useRoll) */
 .roll-mark { position: relative; overflow: hidden; display: grid; place-items: center; font: normal 700 26px/1 Georgia, "Times New Roman", serif; color: var(--text);
   text-shadow: 0 1px 6px #000; background-color: var(--surface-3); background-image: var(--hatch);
   --hatch: repeating-linear-gradient(45deg, #ffffff10 0 1px, transparent 1px 7px), repeating-linear-gradient(-45deg, #ffffff10 0 1px, transparent 1px 7px); }
-.pick-random .roll-mark, .tile-choice .roll-mark { flex: none; width: 22px; height: 22px; border-radius: 4px; font-size: 15px; }
+.tile-choice .roll-mark { flex: none; width: 22px; height: 22px; border-radius: 4px; font-size: 15px; }
 /* Each face fades in over the one before */
 .roll-face { position: absolute; inset: 0; background-position: inherit; background-size: cover; animation: roll-face .12s ease-out both; }
 @keyframes roll-face { from { opacity: 0; } }
