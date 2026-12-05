@@ -67,6 +67,18 @@ export function mountPack(host: HTMLElement, spec: PackSpec, hooks: PackHooks): 
     img.alt = c.name;
     hideOnError(img);
     img.src = imageUrl(c.image);
+    // The reveal is drawn once, so a picture the server downloads after the first request is loaded again here, when its address changes
+    img.addEventListener('error', () => {
+      const started = Date.now();
+      const check = setInterval(() => {
+        const src = imageUrl(c.image);
+        if (!img.isConnected || Date.now() - started > 60_000) clearInterval(check);
+        else if (src !== img.getAttribute('src')) {
+          clearInterval(check);
+          img.src = src;
+        }
+      }, 1000);
+    });
     face.append(img);
     const plus = c.shards ? el('span.camp-rv-plus', {}, '+') : null;
     if (plus) {

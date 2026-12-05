@@ -135,9 +135,14 @@ html[data-motion="reduced"] .camp-gift.tally :is(.camp-gift-what img, .camp-gift
 .camp-rv-card.mythic { --rise: #ff8a3d; }
 .camp-rv-card .rise { display: none; }
 .camp-rv-card.rare .rise { display: block; position: absolute; z-index: -1; pointer-events: none; mix-blend-mode: plus-lighter; opacity: 0; transition: opacity .4s; }
+.camp-rv-card.rare.up .rise { opacity: 1; }
 .camp-rv-slot:nth-child(3n+2) .camp-rv-card.rare .rise { filter: url(#rise-b); }
 .camp-rv-slot:nth-child(3n) .camp-rv-card.rare .rise { filter: url(#rise-c); }
-.camp-rv-card.rare.up .rise { opacity: 1; }
+/* Past the moving light, a rare has a wide aura that reaches well beyond its edge and breathes */
+.camp-rv-card.rare.up .camp-rv-face:not(.camp-rv-back) { animation: camp-rv-breathe 2.4s ease-in-out .4s infinite;
+  box-shadow: 0 5px 14px #000b, 0 0 0 1.5px color-mix(in srgb, var(--rise) 80%, #fff), 0 0 22px 6px color-mix(in srgb, var(--rise) 55%, transparent), 0 0 60px 22px color-mix(in srgb, var(--rise) 28%, transparent); }
+@keyframes camp-rv-breathe { 50% { box-shadow: 0 5px 14px #000b, 0 0 0 1.5px color-mix(in srgb, var(--rise) 80%, #fff), 0 0 30px 10px color-mix(in srgb, var(--rise) 65%, transparent), 0 0 80px 32px color-mix(in srgb, var(--rise) 36%, transparent); } }
+html[data-motion="reduced"] .camp-rv-card.rare.up .camp-rv-face { animation: none; }
 .camp-rv-card.dup.up img { filter: grayscale(.6) brightness(.4); }
 .camp-rv-plus { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: none; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px;
   background: #0b0e14f2; border: 1px solid var(--gold); color: var(--gold); font: 700 13px/1 system-ui, sans-serif; white-space: nowrap; z-index: 2; }
