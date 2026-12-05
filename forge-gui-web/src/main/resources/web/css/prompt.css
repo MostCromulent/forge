@@ -115,7 +115,12 @@ html:not([data-form="portrait"]) #prompt.strike .cancel::before {
 #options { view-transition-name: options; }
 #options .stops-dialog { width: min(440px, 92vw); }
 #options .decisions-dialog { width: min(620px, 92vw); }
-#options .decision { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+#options .decisions { margin: 2px 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; }
+#options .decisions-head { display: flex; gap: 10px; padding: 6px 10px; background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+#options .decisions-head .decision-kind { font: inherit; letter-spacing: inherit; }
+#options .decisions-empty { display: grid; place-items: center; min-height: 112px; margin: 0; padding: 14px 22px; text-align: center; }
+#options .decision { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+#options .decision:last-child { border-bottom: 0; }
 #options .decision-kind { flex: none; width: 104px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 #options .decision-kind.accept { color: var(--select); }
 #options .decision-kind.yield { color: var(--accent-2); }

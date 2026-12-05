@@ -204,8 +204,13 @@ export function AutoDecisionsDialog({ model, actions, close }: { model: Model; a
     </>}>
       {/* Each mode keeps its own list, so the list is read again after a change */}
       <Row def={YIELD_MODE} onChange={() => actions.autoDecisions('list')} />
-      {!all ? <p class="hint">{t('lblWebGameMenuReading')}</p>
-        : !entries.length ? <p class="hint">{t('lblWebGameMenuNoneSet')}</p>
+      {/* The table shows even when empty, so the dialog keeps one shape as entries come and go */}
+      <div class="decisions">
+        <div class="decisions-head">
+          <span class="decision-kind">{t('lblWebGameMenuAnswerColumn')}</span>
+          <span>{t('lblWebGameMenuAbilityColumn')}</span>
+        </div>
+        {!all || !entries.length ? <p class="decisions-empty hint">{t(!all ? 'lblWebGameMenuReading' : 'lblWebGameMenuNoneSet')}</p>
           : entries.map(e => (
             <div key={`${e.kind} ${e.key}`} class="decision">
               <span class={`decision-kind ${e.kind.toLowerCase()}`}>{t(KIND_LABEL[e.kind])}</span>
@@ -216,6 +221,7 @@ export function AutoDecisionsDialog({ model, actions, close }: { model: Model; a
               </button>
             </div>
           ))}
+      </div>
       {all && (
         <>
           <div class="setting">
