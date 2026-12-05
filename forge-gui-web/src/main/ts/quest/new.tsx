@@ -70,11 +70,11 @@ function choicesFor(options: QuestOptions, pool?: string): string[] | null {
 const fromDeck = (pool?: string) => pool === 'Precon' || pool === 'SealedDeck' || pool === 'DraftDeck' || pool === 'Cube';
 
 /** A list of names that typing filters, for the long lists of formats and decks. An empty list says that nothing is saved. */
-function Names({ names, pick, after }: { names: string[]; pick: (name: string) => void; after?: (name: string) => ComponentChildren }) {
+function Names({ names, pick, after, randoms }: { names: string[]; pick: (name: string) => void; after?: (name: string) => ComponentChildren; randoms?: ComponentChildren }) {
   if (!names.length) return <p class="hint">{t('lblWebQuestNoneSaved')}</p>;
   return (
     <div class="qu-dist">
-      <RandomTile pick={() => pick(anyOf(names))} />
+      {randoms ?? <RandomTile pick={() => pick(anyOf(names))} />}
       <Pick items={names.map(n => [n, n, after?.(n)])} placeholder={t('lblSearch')} pick={pick} />
     </div>
   );
@@ -202,7 +202,12 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       // A Commander quest starts in the commander decks world, as on mobile
       id: 'world', label: t('lblStartingWorld'), hint: t('lblWebQuestWorldHint'), fields: ['world'], applies: v => !v.commander,
       answer: v => v.world ?? null,
-      render: (_, set) => <Names names={options.worlds} after={n => generated(n) && <GeneratedBadge />} pick={world => set({ world })} />,
+      render: (_, set) => (
+        <Names names={options.worlds} after={n => generated(n) && <GeneratedBadge />} pick={world => set({ world })} randoms={<>
+          <RandomTile pick={() => set({ world: anyOf(options.worlds) })} line={t('lblWebQuestWorldRandomLine')} />
+          <RandomTile pick={() => set({ world: anyOf(options.worlds.filter(n => !generated(n))) })} line={t('lblWebQuestWorldRandomHandMadeLine')} />
+        </>} />
+      ),
     },
     {
       id: 'pool', label: t('lblStartingPool'), hint: t('lblWebQuestPoolHint'), fields: ['pool'], applies: v => !ownSets(v),
