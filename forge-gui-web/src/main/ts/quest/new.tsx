@@ -240,6 +240,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       answer: v => nameOf(PRIZES, v.prizes),
       render: (v, set) => (
         <div class="qu-dist">
+          <p class="hint">{t('lblWebQuestPrizesExplain')}</p>
           <div class="tiles">
             <RandomTile from={prizes} name={tileName} pick={([id]) => set({ prizes: id, allowUnlocks: v.allowUnlocks ?? true })} />
             {PRIZES.map(([id, name]) => <button key={id} class="tile-choice" onClick={() => set({ prizes: id, allowUnlocks: v.allowUnlocks ?? true })}><b>{t(name)}</b></button>)}
