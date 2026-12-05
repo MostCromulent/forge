@@ -42,6 +42,7 @@ import forge.item.InventoryItem;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
+import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
 import forge.util.IHasForgeLog;
@@ -598,7 +599,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         quest().getDuelsManager().randomizeOpponents();
         quest().setCurrentEvent(duel);
         quest().save();
-        view = new RecordedWinLoseView();
+        view = new RecordedWinLoseView(() -> quest().getAssets().getCredits(), FSkinProp.ICO_QUEST_COINSTACK.name());
         controller = null;
         final String face = face(duel.getEventDeck());
         host.startMatch("quest", quest().getName(), () -> {
@@ -674,6 +675,9 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         result = null;
         if (last != null) {
             last.actionOnQuit();
+            if (shown != null) {
+                shown.settle();
+            }
         } else if (shown != null) {
             quest().setCurrentEvent(null);
         }

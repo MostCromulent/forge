@@ -95,6 +95,14 @@ html:not([data-form="portrait"]) .camp-foot { padding-bottom: 14px; }
 .camp-gift-lines li { display: flex; justify-content: space-between; gap: 18px; padding: 5px 10px; border-radius: 6px; background: var(--surface-2); }
 .camp-gift-lines li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .camp-gift-lines li:last-child { background: var(--accent-soft); font-weight: 700; }
+/* A breakdown's lines arrive one by one, 300 ms then 250 ms apart as reward.tsx counts them, and the total lights up as it lands */
+.camp-gift.tally .camp-gift-what img { animation: camp-gift-pop .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+.camp-gift.tally .camp-gift-lines li { animation: camp-line-in .25s ease-out both; animation-delay: calc(300ms + var(--i) * 250ms); }
+.camp-gift.tally .camp-gift-lines li:last-child { animation: camp-line-in .25s ease-out both, camp-total-glow 1.2s ease-out both; animation-delay: calc(300ms + var(--i) * 250ms); }
+@keyframes camp-gift-pop { from { transform: scale(.4); opacity: 0; } }
+@keyframes camp-line-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes camp-total-glow { 30% { box-shadow: 0 0 0 1px var(--accent-2), 0 0 22px var(--accent-glow); } }
+html[data-motion="reduced"] .camp-gift.tally :is(.camp-gift-what img, .camp-gift-lines li) { animation: none; }
 .camp-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 12px; max-width: min(1080px, 94vw); }
 /* The smaller of the width that fits the rows in the height left under the title and button, and the width that fits the columns across */
 .camp-cards-card { width: clamp(120px, min((100vh - 240px - 14px * (var(--rows) - 1)) / var(--rows) * 63 / 88, (min(1080px, 94vw) - 12px * (var(--cols) - 1)) / var(--cols)), 300px); aspect-ratio: 63 / 88; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--surface-2); box-shadow: 0 8px 20px #000b; }

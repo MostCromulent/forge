@@ -12,6 +12,7 @@ import forge.web.protocol.CampaignProtocol.*;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.LongSupplier;
 
 /** A result view that is never shown. It records what a mode's controller shows as reward steps, and the button text it sets as the result's buttons. */
 public final class RecordedWinLoseView implements IWinLoseView<RecordedWinLoseView.Button> {
@@ -57,6 +58,20 @@ public final class RecordedWinLoseView implements IWinLoseView<RecordedWinLoseVi
     /** Every step the match's games showed, in order. A match's rewards are shown together once the match is left. */
     public final List<RewardStep> steps = new ArrayList<>();
     private Runnable script;
+    /** The balance a message's payment goes to, read as each message is shown, and its icon. Null when the mode's messages pay nothing. */
+    private final LongSupplier balance;
+    private final String balanceIcon;
+    private long paidUpTo;
+
+    public RecordedWinLoseView() {
+        this(null, null);
+    }
+
+    public RecordedWinLoseView(final LongSupplier balance, final String balanceIcon) {
+        this.balance = balance;
+        this.balanceIcon = balanceIcon;
+        paidUpTo = balance == null ? 0 : balance.getAsLong();
+    }
 
     /** Resets the buttons for each game's result, as desktop creates a new window for each game. */
     public void newGame() {
@@ -100,20 +115,44 @@ public final class RecordedWinLoseView implements IWinLoseView<RecordedWinLoseVi
     /** Cards shown face up under a title, as a reveal draws them. */
     public static RewardStep cardsStep(final String title, final List<PaperCard> cards, final boolean lost) {
         final List<PackCard> shown = cards.stream().map(c -> new PackCard(c.getName(), Foil.key(c), c.getRarity().name(), 0)).toList();
-        return new RewardStep("CARDS", 0, lost ? "lost" : null, shown, 0, 0, false, null, null, null, title, null, null, null);
+        return new RewardStep("CARDS", 0, lost ? "lost" : null, shown, 0, 0, false, null, null, null, title, null, null, null, null);
     }
 
     /** A booster opened from its wrapper. packImage is its booster picture, or null for Forge's own wrapper. */
     public static RewardStep packStep(final String name, final List<PaperCard> cards, final String packImage) {
         final List<PackCard> shown = cards.stream().map(c -> new PackCard(c.getName(), Foil.key(c), c.getRarity().name(), 0)).toList();
-        return new RewardStep("BOOSTER", 0, null, shown, 0, 0, false, name, null, null, null, null, null, packImage);
+        return new RewardStep("BOOSTER", 0, null, shown, 0, 0, false, name, null, null, null, null, null, packImage, null);
+    }
+
+    /** Adds a payment made after the last message to that message. Quest takes a loss's credits when the match is left, after it says so. */
+    public void settle() {
+        if (balance == null) {
+            return;
+        }
+        final long now = balance.getAsLong();
+        for (int i = steps.size() - 1; i >= 0 && now != paidUpTo; i--) {
+            final RewardStep s = steps.get(i);
+            if ("MESSAGE".equals(s.kind())) {
+                final long paid = s.amount() + now - paidUpTo;
+                steps.set(i, new RewardStep(s.kind(), (int) paid, null, null, 0, 0, false, null, null, s.icon(), s.title(), s.text(), s.lines(), null,
+                        paid == 0 ? null : balanceIcon));
+                paidUpTo = now;
+            }
+        }
     }
 
     @Override
     public void showMessage(final String message, final String title, final FSkinProp icon) {
         // The controller writes for desktop's label. It uses line breaks, and underline tags around an alternate win's name
         final List<String> lines = Arrays.stream(message.replaceAll("</?u>", "").split("\n")).map(String::trim).filter(s -> !s.isEmpty()).toList();
-        steps.add(new RewardStep("MESSAGE", 0, null, null, 0, 0, false, null, null, icon == null ? null : icon.name(), title,
-                lines.size() == 1 ? lines.get(0) : null, lines.size() == 1 ? null : lines, null));
+        // The controller pays the credits just before it says so, so the change since the last message is what this one paid
+        long paid = 0;
+        if (balance != null) {
+            final long now = balance.getAsLong();
+            paid = now - paidUpTo;
+            paidUpTo = now;
+        }
+        steps.add(new RewardStep("MESSAGE", (int) paid, null, null, 0, 0, false, null, null, icon == null ? null : icon.name(), title,
+                lines.size() == 1 ? lines.get(0) : null, lines.size() == 1 ? null : lines, null, paid == 0 ? null : balanceIcon));
     }
 }

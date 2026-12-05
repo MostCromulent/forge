@@ -7,7 +7,7 @@ import { mountWheel, spotFor, type Wheel, type WheelOutcome } from './rewardwhee
 import { pendingAmounts } from './rewardpending';
 import type { RewardStep } from '../protocol';
 import { t, formatNumber } from '../text';
-import { byId } from '../dom';
+import { byId, reducedMotion } from '../dom';
 import { Backdrop } from '../dialog';
 import { boundKeys } from '../settings';
 import { keyName } from '../keys';
@@ -61,6 +61,8 @@ export function Reveal({ reward, onOwed, done }: RevealProps) {
   const packShards = step?.kind === 'BOOSTER' ? (step.cards ?? []).reduce((sum, c) => sum + c.shards, 0) : 0;
   const owed = pendingAmounts(steps, at + 1);
   if (step?.kind === 'BOOSTER' && step.icon) owed[step.icon] = (owed[step.icon] ?? 0) + packShards - released;
+  // A message's credits wait until its lines have counted up, then reach the bar coin by coin
+  if (step?.kind === 'MESSAGE' && step.balance) owed[step.balance] = (owed[step.balance] ?? 0) + step.amount - released;
   // Runs before the first paint. Otherwise the bar would show, for one frame, everything the reveal is about to give
   useLayoutEffect(() => onOwed(owed), [JSON.stringify(owed)]);
 
@@ -74,7 +76,8 @@ export function Reveal({ reward, onOwed, done }: RevealProps) {
       {step.kind === 'EMBLEMS' && <Gift icon="IMG_PW_BADGE_COMMON" amount={step.amount} title={t('lblReceivedBonusPlaneswalkEmblems')} button={t('lblGreat')} next={next} />}
       {step.kind === 'ALL_PLANES_UNLOCKED' && <Gift icon="IMG_PW_BADGE_COMMON" title={t('lblAllPlanesUnlocked')} text={t('lblAllPlanesUnlockedNotify')} button={t('lblOK')} next={next} />}
       {step.kind === 'CHAOS_BATTLE' && <Gift icon="IMG_MULTIVERSE" title={t('lblChaosApproaching')} text={t('lblWebCampaignNoRefusal')} button={t('lblOK')} next={next} />}
-      {step.kind === 'MESSAGE' && <Gift icon={step.icon} title={step.title ?? ''} text={step.text} lines={step.lines} button={t('lblOK')} next={next} />}
+      {step.kind === 'MESSAGE' && <Gift key={at} icon={step.icon} title={step.title ?? ''} text={step.text} lines={step.lines} button={t('lblOK')} next={next}
+        pay={step.balance ? { icon: step.balance, amount: step.amount, release: n => setReleased(r => r + n) } : undefined} />}
       {(step.kind === 'CARDS' || step.kind === 'REGION_COMMANDER') && <CardsStop key={at} step={step} zoom={setZoom} next={next} />}
       {zoom && <div class="backdrop camp-zoom-layer" onClick={e => { e.stopPropagation(); setZoom(null); }}><img class="camp-zoom" alt="" src={imageUrl(zoom)} /></div>}
     </Backdrop>
@@ -102,12 +105,66 @@ function useOkKey(run: (() => void) | null): string {
 /** A message line that ends in an amount of credits, as Quest's results write them. It captures the words and the amount separately. */
 const CREDIT_LINE = /^(.*?):?\s+(-?\d+) credits?\.?$/;
 
-/** One of the wheel's simple outcomes, or a notice, shown as a small dialog with one layout. lines are a breakdown, each ending in its amount. */
-function Gift({ icon, amount, title, text, lines, button, next }: {
+/** When a breakdown's first line appears, and the time between lines. The stylesheet staggers the lines by the same times. */
+const LINE_START_MS = 300;
+const LINE_GAP_MS = 250;
+const COUNT_MS = 380;
+
+/** An amount that counts up from zero after a delay. */
+function CountUp({ n, delay }: { n: number; delay: number }) {
+  const [shown, setShown] = useState(reducedMotion() ? n : 0);
+  useEffect(() => {
+    if (reducedMotion()) return;
+    let frame = 0;
+    const timer = setTimeout(() => {
+      const start = performance.now();
+      const step = (now: number) => {
+        const k = Math.min(1, (now - start) / COUNT_MS);
+        setShown(Math.round(n * (1 - (1 - k) ** 3)));
+        if (k < 1) frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
+    }, delay);
+    return () => { clearTimeout(timer); cancelAnimationFrame(frame); };
+  }, []);
+  return <>{shown}</>;
+}
+
+/**
+ * One of the wheel's simple outcomes, or a notice, shown as a small dialog with one layout. lines are a breakdown, each ending in its amount.
+ * pay is what the notice paid into a balance. Once the lines have counted up, coins carry it from the last line to the bar.
+ */
+function Gift({ icon, amount, title, text, lines, button, next, pay }: {
   icon?: string; amount?: number; title: string; text?: string; lines?: string[]; button: string; next: () => void;
+  pay?: { icon: string; amount: number; release: (n: number) => void };
 }) {
+  const from = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pay) return;
+    let here = true;
+    // Each share pulses the balance as it lands. A loss also dims it, so the pulse does not read as a gain
+    const pulse = pay.amount > 0 ? { transform: 'scale(1.14)' } : { transform: 'scale(1.12)', filter: 'brightness(.55)' };
+    const release = (n: number) => {
+      if (!here) return;
+      pay.release(n);
+      document.querySelector(`.camp-purse .camp-coin[data-icon="${pay.icon}"]`)?.animate([{}, pulse, {}], { duration: 300, easing: 'ease-out' });
+    };
+    const shares = Math.max(3, Math.min(8, Math.round(Math.abs(pay.amount) / 10)));
+    const share = (c: number) => Math.round(pay.amount * (c + 1) / shares) - Math.round(pay.amount * c / shares);
+    const timers: number[] = [];
+    // A gain flies from the total once the lines have counted up. A loss leaves the balance in steps, with no coins
+    timers.push(window.setTimeout(() => {
+      const source = from.current?.querySelector('li:last-child') ?? from.current;
+      const rect = source?.getBoundingClientRect();
+      for (let c = 0; c < shares; c++) {
+        if (pay.amount > 0 && rect) timers.push(window.setTimeout(() => flyShards(rect, () => release(share(c)), pay.icon), c * 70));
+        else timers.push(window.setTimeout(() => release(share(c)), c * 140));
+      }
+    }, pay.amount > 0 ? LINE_START_MS + (lines?.length ?? 0) * LINE_GAP_MS + COUNT_MS : LINE_START_MS * 2));
+    return () => { here = false; timers.forEach(clearTimeout); };
+  }, []);
   return (
-    <div class="dialog camp-gift">
+    <div class={lines ? 'dialog camp-gift tally' : 'dialog camp-gift'} ref={from}>
       <h3>{title}</h3>
       {icon && <div class="camp-gift-what"><img alt="" src={skinIconUrl(icon)} />{amount !== undefined && <b>{formatNumber(amount)}</b>}</div>}
       {text && <p>{text}</p>}
@@ -115,7 +172,8 @@ function Gift({ icon, amount, title, text, lines, button, next }: {
         <ul class="camp-gift-lines">
           {lines.map((line, i) => {
             const credit = CREDIT_LINE.exec(line);
-            return <li key={i}>{credit ? <><span>{credit[1]}</span><b>{credit[2]}</b></> : <span>{line}</span>}</li>;
+            const delay = LINE_START_MS + i * LINE_GAP_MS;
+            return <li key={i} style={{ '--i': i }}>{credit ? <><span>{credit[1]}</span><b><CountUp n={Number(credit[2])} delay={delay} /></b></> : <span>{line}</span>}</li>;
           })}
         </ul>
       )}

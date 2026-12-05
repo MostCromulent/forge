@@ -125,7 +125,7 @@ public final class CampaignProtocol {
      *  packImage is a BOOSTER step's booster picture, for a pack from one set. */
     public record RewardStep(String kind, int amount, @Nullable String outcome, @Nullable List<PackCard> cards,
             int number, int total, boolean chaos, @Nullable String pack, @Nullable String art, @Nullable String icon,
-            @Nullable String title, @Nullable String text, @Nullable List<String> lines, @Nullable String packImage) {
+            @Nullable String title, @Nullable String text, @Nullable List<String> lines, @Nullable String packImage, @Nullable String balance) {
     }
 
     /** What a match gave. It is already saved, and the browser shows it step by step. */
