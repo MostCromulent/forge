@@ -100,9 +100,14 @@
 .qu-item-t { display: grid; gap: 8px; align-content: start; }
 .qu-item-t b { font-size: 15px; }
 .qu-item-t p { margin: 0; font-size: 12.5px; color: var(--muted); white-space: pre-line; }
-.qu-item-t .qu-item-stats { color: var(--text); font-weight: 700; }
+.qu-item-t .qu-item-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text); font-weight: 700; }
+.qu-item-stats .k { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.qu-item-stats .arrow { color: var(--muted); font-weight: 400; }
+.qu-item-t .qu-item-next { color: var(--text); }
+.qu-item-t .qu-item-why { font-style: italic; }
 .qu-item-foot { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .qu-item-foot .sp { flex: 1; }
+.qu-item-foot > * { white-space: nowrap; }
 
 /* The tournaments on offer. Each tile shows its packs, its sets and terms, and an Enter button with the price. */
 .qu-tourneys > * { width: min(1100px, 100%); justify-self: center; }

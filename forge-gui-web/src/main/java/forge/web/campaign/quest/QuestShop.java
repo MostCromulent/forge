@@ -9,6 +9,8 @@ import forge.gamemodes.quest.QuestUtil;
 import forge.gamemodes.quest.bazaar.IQuestBazaarItem;
 import forge.gamemodes.quest.bazaar.QuestBazaarManager;
 import forge.gamemodes.quest.bazaar.QuestItemBasic;
+import forge.gamemodes.quest.bazaar.QuestItemPoundFlesh;
+import forge.gamemodes.quest.bazaar.QuestItemZeppelin;
 import forge.gamemodes.quest.bazaar.QuestPetController;
 import forge.gamemodes.quest.bazaar.QuestStallDefinition;
 import forge.gamemodes.quest.data.QuestAssets;
@@ -54,14 +56,15 @@ final class QuestShop {
         final List<QuestItemRow> items = new ArrayList<>();
         if (open != null) {
             final QuestAssets assets = quest.getAssets();
-            for (final IQuestBazaarItem item : bazaar.getItems(quest, open)) {
-                items.add(itemRow(item, assets));
+            // Owned and locked items are listed too, so a player sees what they have and why the rest waits
+            for (final IQuestBazaarItem item : bazaar.getAllItems(quest, open)) {
+                items.add(itemRow(item, assets, quest));
             }
         }
         return new QuestBazaar(stalls, open, items);
     }
 
-    private static QuestItemRow itemRow(final IQuestBazaarItem item, final QuestAssets assets) {
+    private static QuestItemRow itemRow(final IQuestBazaarItem item, final QuestAssets assets, final QuestController quest) {
         String icon = null;
         String card = null;
         if (item.getIcon(assets) instanceof WebGuiBase.WebSkinImage image) {
@@ -75,14 +78,25 @@ final class QuestShop {
         }
         // The description is written for desktop's label, with line breaks as markup
         final String description = item.getPurchaseDescription(assets).replaceAll("(?i)<br\\s*/?>", "\n").replaceAll("<[^>]+>", "").trim();
+        final Localizer text = Localizer.getInstance();
         if (item instanceof QuestPetController pet) {
+            final int level = assets.getPetLevel(pet.getSaveFileKey());
+            final boolean trains = level > 0 && level < pet.getMaxLevel();
+            // A pet waits for the quest level to reach its own level (QuestPetController.isAvailableForPurchase)
+            final String why = trains && !item.isAvailableForPurchase(assets, quest) ? text.getMessage("lblWebQuestTrainAtLevel", level) : null;
             // A pet's purchase description repeats its stats. The row sends them as now and next instead
-            return new QuestItemRow(item.getPurchaseName(), pet.getDescription(), icon, card, item.getBuyingPrice(assets), assets.getPetLevel(pet.getSaveFileKey()),
-                    pet.getMaxLevel(), pet.getStats(assets), pet.getUpgradedStats(assets));
+            return new QuestItemRow(item.getPurchaseName(), pet.getDescription(), icon, card, item.getBuyingPrice(assets), level,
+                    pet.getMaxLevel(), pet.getStats(assets), pet.getUpgradedStats(assets), trains ? pet.getUpgradeDescription(assets) : null, why, -1);
         }
         final QuestItemBasic basic = (QuestItemBasic) item;
-        return new QuestItemRow(item.getPurchaseName(), description, icon, card, item.getBuyingPrice(assets), assets.getItemLevel(basic.getItemType()),
-                basic.getMaxLevel(), null, null);
+        final int level = assets.getItemLevel(basic.getItemType());
+        final String why = level < basic.getMaxLevel() && !item.isAvailableForPurchase(assets, quest) && item instanceof QuestItemZeppelin
+                ? text.getMessage("lblWebQuestNeedsMap") : null;
+        final boolean sold = item instanceof QuestItemPoundFlesh;
+        // An item bought again describes what the next purchase gives. Estates, for one, states its next level's bonus
+        final String told = !sold && level > 0 && level < basic.getMaxLevel() ? description.replace("Effect:", text.getMessage("lblWebQuestNextLevel")) : description;
+        return new QuestItemRow(item.getPurchaseName(), told, icon, card, item.getBuyingPrice(assets), level, basic.getMaxLevel(), null, null, null, why,
+                sold ? item.getSellingPrice(assets) : -1);
     }
 
     /** Buys an item from a stall. It refuses first when the credits are short, because Quest's own purchase then does nothing. */

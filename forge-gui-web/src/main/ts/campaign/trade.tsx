@@ -40,11 +40,12 @@ export const pickOf = (row: CatalogueRow, count = 1): Pick => ({ key: keyOf(row)
 /** The key for a row in a trade. It is the server's key when the image key is not enough, as for a foil. Otherwise it is the image key. */
 const keyOf = (row: CatalogueRow): string => row.key ?? row.image;
 
-export function PricedButton({ label, icon, iconLabel, size, cost, have, disabled, cls, onClick }: {
-  label: string; icon: string; iconLabel: string; size: number; cost: number; have: number; disabled?: boolean; cls?: string; onClick: () => void;
+/** A button with a price on it. plain drops the gold, for a button that is not a purchase. */
+export function PricedButton({ label, icon, iconLabel, size, cost, have, disabled, cls, plain, onClick }: {
+  label: string; icon: string; iconLabel: string; size: number; cost: number; have: number; disabled?: boolean; cls?: string; plain?: boolean; onClick: () => void;
 }) {
   return (
-    <button class={cls ? `primary ${cls}` : 'primary'} disabled={disabled || cost > have} onClick={onClick}>
+    <button class={[!plain && 'primary', cls].filter(Boolean).join(' ') || undefined} disabled={disabled || cost > have} onClick={onClick}>
       {label}<span class="camp-sep">·</span><img class="camp-shard" alt={iconLabel} style={{ width: `${size}px`, height: `${size}px` }} src={skinIconUrl(icon)} />{formatNumber(cost)}
     </button>
   );

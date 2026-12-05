@@ -157,9 +157,12 @@ public final class QuestProtocol {
     public record QuestStallRow(String name, String displayName, String fluff, String icon) {
     }
 
-    /** Something for sale at a stall: a skin icon or a card to show it, its price, its level and highest level, and for a pet, what it does now and what the next level gives. */
+    /**
+     * Something at a stall: a skin icon or a card to show it, its price, its level and highest level, and for a pet, what it does now, what the next level gives and how it changes.
+     * why says why it cannot be bought yet, and is null when it can or when it is owned at its highest level. pays is what the stall pays for it, or -1 for an item that is bought.
+     */
     public record QuestItemRow(String name, String description, @Nullable String icon, @Nullable String card, int price, int level, int maxLevel,
-            @Nullable String now, @Nullable String next) {
+            @Nullable String now, @Nullable String next, @Nullable String upgrade, @Nullable String why, int pays) {
     }
 
     /** The bazaar: its stalls, the one open, and what that stall sells. */

@@ -1,17 +1,25 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { balance } from '../campaign/campaign';
 import { PricedButton } from '../campaign/trade';
+import { Backdrop } from '../dialog';
 import { imageUrl, skinIconUrl, hideBroken } from '../images';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
 import type { QuestItemRow } from '../protocol';
-import { t } from '../text';
-import { CREDITS } from './credits';
+import { SymbolText } from '../symbols';
+import { formatNumber, t } from '../text';
+import { CREDITS, Price } from './credits';
 
 /** The most levels drawn as squares. An item with more levels shows its level in words only. */
 const MOST_SQUARES = 6;
 
-function Item({ item, stall, credits, actions }: { item: QuestItemRow; stall: string; credits: number; actions: Actions }) {
+function Item({ item, stall, credits, life, actions }: { item: QuestItemRow; stall: string; credits: number; life: number; actions: Actions }) {
+  const [asking, setAsking] = useState(false);
+  const owned = item.level > 0;
+  const maxed = item.level >= item.maxLevel;
+  const next = item.next && item.next !== 'N/A' ? item.next : null;
+  const short = item.pays < 0 && !maxed && !item.why && item.price > credits ? t('lblWebQuestCreditsShort', formatNumber(item.price - credits)) : null;
+  const buy = () => actions.questBuy(stall, item.name);
   return (
     <article class="qu-item">
       <span class="qu-item-pic">
@@ -20,20 +28,40 @@ function Item({ item, stall, credits, actions }: { item: QuestItemRow; stall: st
       </span>
       <div class="qu-item-t">
         <b>{item.name}</b>
-        <p>{item.description}</p>
-        {item.now && <p class="qu-item-stats">{item.next && item.next !== 'N/A' ? `${item.now} → ${item.next}` : item.now}</p>}
+        <p>{item.now && owned ? t('lblWebQuestOwnedPet') : item.description}</p>
+        {item.now && (!owned ? next && <p class="qu-item-stats"><span class="k">{t('lblWebQuestYouGet')}</span><SymbolText text={next} /> {item.name}</p>
+          : <p class="qu-item-stats">
+            {next && <span class="k">{t('lblWebQuestNow')}</span>}<SymbolText text={item.now} />
+            {next && <><span class="arrow">→</span><span class="k">{t('lblNext')}</span><SymbolText text={next} /></>}
+          </p>)}
+        {item.upgrade && <p class="qu-item-next">{item.upgrade}</p>}
+        {(item.why ?? short) && <p class="qu-item-why">{item.why ?? short}</p>}
         <div class="qu-item-foot">
           {item.maxLevel > 1 && <>
             {item.maxLevel <= MOST_SQUARES && <span class="camp-owned">{Array.from({ length: item.maxLevel }, (_, i) => <i key={i} class={i < item.level ? 'on' : undefined} />)}</span>}
             <span class="muted">{t('lblWebQuestLevelOf', item.level, item.maxLevel)}</span>
           </>}
           <span class="sp" />
-          {item.price >= 0 && (
-            <PricedButton label={t('lblBuy')} icon={CREDITS} iconLabel={t('lblCredits')} size={16} cost={item.price} have={credits}
-              onClick={() => actions.questBuy(stall, item.name)} />
-          )}
+          {maxed ? item.maxLevel === 1 && <span class="muted">{t('lblOwned')}</span>
+            : item.pays >= 0 ? <PricedButton plain label={t('lblSell')} icon={CREDITS} iconLabel={t('lblCredits')} size={16} cost={item.pays} have={item.pays}
+              disabled={item.pays === 0} onClick={() => setAsking(true)} />
+            : <PricedButton label={t(owned && item.maxLevel > 1 ? 'lblWebQuestUpgrade' : 'lblBuy')} icon={CREDITS} iconLabel={t('lblCredits')} size={16}
+              cost={item.price} have={credits} disabled={!!item.why} onClick={buy} />}
         </div>
       </div>
+      {asking && (
+        <Backdrop dismiss={() => setAsking(false)}>
+          <div class="dialog camp-exile">
+            <h3>{t('lblWebQuestSellTitle', item.name)}</h3>
+            <p class="camp-exile-total">{t('lblWebQuestYouGet')} <Price n={item.pays} /></p>
+            <p>{t('lblWebQuestFleshLife', life, life - 1)}</p>
+            <div class="actions">
+              <button onClick={() => setAsking(false)}>{t('lblCancel')}</button>
+              <button class="primary" onClick={() => { setAsking(false); buy(); }}>{t('lblSell')}</button>
+            </div>
+          </div>
+        </Backdrop>
+      )}
     </article>
   );
 }
@@ -44,6 +72,7 @@ export function Bazaar({ model, actions }: { model: Model; actions: Actions }) {
   if (!bazaar) return <p class="muted pools-wait">{t('lblWebQuestReading')}</p>;
   const stall = bazaar.stalls.find(s => s.name === bazaar.stall);
   const credits = balance(model.campaignBar, CREDITS);
+  const life = balance(model.campaignBar, 'ICO_QUEST_LIFE');
   return (
     <div class="qu-bazaar">
       <nav class="qu-stalls">
@@ -62,7 +91,7 @@ export function Bazaar({ model, actions }: { model: Model; actions: Actions }) {
             <div><span class="camp-kicker">{stall.name}</span><h2>{stall.displayName}</h2><p>{stall.fluff}</p></div>
           </header>
           <div class="qu-items">
-            {bazaar.items.map(item => <Item key={item.name} item={item} stall={stall.name} credits={credits} actions={actions} />)}
+            {bazaar.items.map(item => <Item key={item.name} item={item} stall={stall.name} credits={credits} life={life} actions={actions} />)}
           </div>
         </section>
       )}
