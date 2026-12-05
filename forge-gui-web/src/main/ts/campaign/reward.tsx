@@ -11,7 +11,7 @@ import { byId, reducedMotion } from '../dom';
 import { Backdrop } from '../dialog';
 import { boundKeys } from '../settings';
 import { keyName } from '../keys';
-import { flyShards, type RevealProps } from './campaign';
+import { flyShards, pulseBalance, type RevealProps } from './campaign';
 
 export const wheelLabels = (): Record<WheelOutcome, string> => ({
   CHAOS: t('lblChaos'), BOOSTER: t('lblWebCampaignWheelBooster'), DOUBLE_BOOSTER: t('lblWebCampaignWheelBoosters'),
@@ -142,12 +142,11 @@ function Gift({ icon, amount, title, text, lines, button, next, pay }: {
   useEffect(() => {
     if (!pay) return;
     let here = true;
-    // Each share pulses the balance as it lands. A loss also dims it, so the pulse does not read as a gain
-    const pulse = pay.amount > 0 ? { transform: 'scale(1.14)' } : { transform: 'scale(1.12)', filter: 'brightness(.55)' };
+    // Each share pulses the balance as it lands
     const release = (n: number) => {
       if (!here) return;
       pay.release(n);
-      document.querySelector(`.camp-purse .camp-coin[data-icon="${pay.icon}"]`)?.animate([{}, pulse, {}], { duration: 300, easing: 'ease-out' });
+      pulseBalance(pay.icon, pay.amount > 0);
     };
     const shares = Math.max(3, Math.min(8, Math.round(Math.abs(pay.amount) / 10)));
     const share = (c: number) => Math.round(pay.amount * (c + 1) / shares) - Math.round(pay.amount * c / shares);

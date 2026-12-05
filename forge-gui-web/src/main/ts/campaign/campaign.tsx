@@ -140,6 +140,13 @@ export function capBalance(icon: string, most: number | null): void {
   redrawBar();
 }
 
+/** Pulses the bar's balance with that icon. A loss also dims it, so the pulse does not read as a gain. */
+export function pulseBalance(icon: string, gain: boolean): void {
+  if (reducedMotion()) return;
+  const frame = gain ? { transform: 'scale(1.14)' } : { transform: 'scale(1.12)', filter: 'brightness(.55)' };
+  document.querySelector(`.camp-purse .camp-coin[data-icon="${icon}"]`)?.animate([{}, frame, {}], { duration: 300, easing: 'ease-out' });
+}
+
 /** Animates an amount from a card to the bar's balance with that icon. The bar counts the amount when it arrives. */
 export function flyShards(from: DOMRect, arrived: () => void, icon: string): void {
   const coin = document.querySelector(`.camp-purse .camp-coin[data-icon="${icon}"]`);

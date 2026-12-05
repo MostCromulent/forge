@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
-import { balance } from '../campaign/campaign';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { balance, capBalance, flyShards, pulseBalance } from '../campaign/campaign';
 import { PricedButton } from '../campaign/trade';
 import { Backdrop } from '../dialog';
 import { imageUrl, skinIconUrl, hideBroken } from '../images';
@@ -20,8 +20,29 @@ function Item({ item, stall, credits, life, actions }: { item: QuestItemRow; sta
   const next = item.next && item.next !== 'N/A' ? item.next : null;
   const short = item.pays < 0 && !maxed && !item.why && item.price > credits ? t('lblWebQuestCreditsShort', formatNumber(item.price - credits)) : null;
   const buy = () => actions.questBuy(stall, item.name);
+  const card = useRef<HTMLElement>(null);
+  // A sale's credits fly from the Sell button to the bar, which counts them as they land, and the life it cost leaves with a dimmed pulse
+  const sell = () => {
+    const rect = card.current?.querySelector('.qu-item-foot button')?.getBoundingClientRect();
+    if (rect && item.pays > 0) {
+      const shares = 5;
+      let shown = credits;
+      let flying = shares;
+      capBalance(CREDITS, shown);
+      for (let c = 0; c < shares; c++) {
+        const share = Math.round(item.pays * (c + 1) / shares) - Math.round(item.pays * c / shares);
+        setTimeout(() => flyShards(rect, () => {
+          shown += share;
+          capBalance(CREDITS, --flying ? shown : null);
+          pulseBalance(CREDITS, true);
+        }, CREDITS), c * 70);
+      }
+    }
+    pulseBalance('ICO_QUEST_LIFE', false);
+    buy();
+  };
   return (
-    <article class="qu-item">
+    <article class="qu-item" ref={card}>
       <span class="qu-item-pic">
         {item.card ? <img alt="" src={imageUrl(item.card)} onError={hideBroken} />
           : item.icon ? <img alt="" src={skinIconUrl(item.icon)} /> : null}
@@ -57,7 +78,7 @@ function Item({ item, stall, credits, life, actions }: { item: QuestItemRow; sta
             <p>{t('lblWebQuestFleshLife', life, life - 1)}</p>
             <div class="actions">
               <button onClick={() => setAsking(false)}>{t('lblCancel')}</button>
-              <button class="primary" onClick={() => { setAsking(false); buy(); }}>{t('lblSell')}</button>
+              <button class="primary" onClick={() => { setAsking(false); sell(); }}>{t('lblSell')}</button>
             </div>
           </div>
         </Backdrop>
