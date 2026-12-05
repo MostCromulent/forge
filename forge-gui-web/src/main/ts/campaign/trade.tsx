@@ -29,6 +29,8 @@ export interface TradeWords {
   count?: (n: number) => string;
   /** Whether a trade from this list pays the player. Its cards then fade out and their price flies to the balance. */
   pays?: boolean;
+  /** Why a purchase short of the balance by n cannot be made. */
+  short?: (n: number) => string;
 }
 
 /** A picked card printing or product, with the key a trade uses for it and the number picked. */
@@ -121,6 +123,8 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
   const total = chosen.reduce((sum, c) => sum + c.value * c.count, 0);
   const said = words[source];
   const title = said.verb(n);
+  const have = balance(model.campaignBar, icon);
+  const short = said.pays ? 0 : total - have;
   // The bar keeps the old balance and counts each card's price as it arrives
   const payOut = () => {
     let shown = balance(model.campaignBar, icon);
@@ -165,10 +169,12 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
         {page && page.total === 0 && <p class="none-found">{t('lblWebCatalogueNoMatchHint')}</p>}
         {rows.map(row => {
           const pick = picked.get(keyOf(row));
+          // A card dearer than the whole balance cannot be bought, so it is greyed out and cannot be picked
+          const dear = !said.pays && !pick && (row.value ?? 0) > have;
           const card = (
-              <button key={keyOf(row)} class={`camp-cc${pick ? ' sel' : ''}${row.problem ? ' used' : ''}`} data-pick={keyOf(row)} title={row.problem} data-image={row.image} data-act={t('lblChoose')}
-                aria-pressed={!!pick} aria-disabled={!!row.problem}
-                onClick={() => (row.problem ? showNotice({ t: 'notice', title: row.problem, error: false }) : toggle(pickOf(row)))}>
+              <button key={keyOf(row)} class={`camp-cc${pick ? ' sel' : ''}${row.problem ? ' used' : ''}${dear ? ' dear' : ''}`} data-pick={keyOf(row)} title={row.problem} data-image={row.image} data-act={t('lblChoose')}
+                aria-pressed={!!pick} aria-disabled={!!row.problem || dear}
+                onClick={() => (row.problem ? showNotice({ t: 'notice', title: row.problem, error: false }) : dear ? undefined : toggle(pickOf(row)))}>
                 <span class="camp-pic"><span class="nm">{row.name}</span><img loading="lazy" alt="" src={imageUrl(row.image)} onError={hideBroken} /></span>
                 {row.isNew && <span class="new-card">{t('lblNew')}</span>}
                 {row.problem && <span class="inuse">{blocked}</span>}
@@ -195,7 +201,7 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
       {chosen.length > 0 && (
         <div class="camp-sel-bar">
           <button onClick={() => setPicked(new Map())}>{t('lblCancel')}</button>
-          <button class="primary" onClick={() => setAsking(true)}>
+          <button class="primary" disabled={short > 0} title={short > 0 ? said.short?.(short) : undefined} onClick={() => setAsking(true)}>
             {title}<img class="camp-shard" alt={iconLabel} src={skinIconUrl(icon)} />{formatNumber(total)}
           </button>
         </div>

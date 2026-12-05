@@ -230,6 +230,9 @@ html:not([data-form="portrait"]) .camp-foot { padding-bottom: 14px; }
 .camp-cc.sel .camp-pic { box-shadow: 0 0 0 3px var(--accent-2), 0 0 18px var(--accent-glow); }
 .camp-cc.sel::after { content: '\2713'; position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-2); color: #1a1405; font-weight: 800; font-size: 13px; box-shadow: 0 2px 6px #000c; }
 .camp-cc.used .camp-pic img { filter: brightness(.6); }
+.camp-cc.dear, .qu-product.dear { cursor: not-allowed; }
+.camp-cc.dear .camp-pic img, .qu-product.dear .qu-product-pic img { filter: grayscale(1) brightness(.5); }
+.camp-cc.dear .val, .qu-product.dear { opacity: .6; }
 /* A list that counts copies shows the card. When the card is picked, the number of copies is shown under it. */
 .camp-cc-slot { position: relative; display: grid; gap: 6px; align-content: start; }
 .camp-stock { position: absolute; right: 6px; top: 6px; padding: 2px 7px; border-radius: 999px; background: #0b0e14e6; border: 1px solid var(--line-bright); font-size: 11px; font-weight: 700; }
