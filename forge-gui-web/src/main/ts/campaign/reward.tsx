@@ -133,7 +133,7 @@ function CardsStop({ step, zoom, next }: { step: RewardStep; zoom: (image: strin
       <h3>{step.title}</h3>
       <div class={lost ? 'camp-cards lost' : 'camp-cards'}>
         {cards.map((c, i) => (
-          <button key={i} class="camp-cards-card" aria-label={c.name} onClick={() => zoom(c.image)}><img alt={c.name} src={imageUrl(c.image)} /></button>
+          <button key={i} class="camp-cards-card" aria-label={c.name} data-image={c.image} onClick={() => zoom(c.image)}><img alt={c.name} src={imageUrl(c.image)} /></button>
         ))}
       </div>
       <div class="camp-reveal-foot">
