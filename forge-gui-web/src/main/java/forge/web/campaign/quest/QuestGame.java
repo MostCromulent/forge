@@ -360,7 +360,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         }
         return new QuestDuels(rows, record.getWin(), record.getLost(), record.getWinStreakCurrent(), record.getWinStreakBest(), next,
                 pets, lengths, quest.getMatchLength(), deck == null ? "" : deck.getName(), problem, canUnlock(),
-                quest.getWorld() == null ? "" : quest.getWorld().getName().replace(" (*)", ""));
+                quest.getWorld() == null ? "" : quest.getWorld().getName());
     }
 
     /** Many generated world duels name their source deck file as the description. A player has no use for a path, so it is not shown. */

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { SidePanel } from '../campaign/campaign';
-import { Brings, Difficulty, WorldButtons } from './duels';
+import { Brings, Difficulty, GeneratedBadge, WorldButtons, generated } from './duels';
 import { artUrl } from '../sleeves';
 import type { Actions } from '../actions';
 import type { QuestChallengeRow, QuestChallenges, QuestDuels } from '../protocol';
@@ -43,7 +43,7 @@ export function Challenges({ page, duels, actions }: { page: QuestChallenges; du
     <div class="camp-map">
       <div class="qu-list">
         <div class="qu-list-head">
-          <h2>{duels.world}</h2><p>{t('lblWhichChallenge')}</p>
+          <h2>{duels.world}</h2>{generated(duels.world) && <GeneratedBadge />}<p>{t('lblWhichChallenge')}</p>
           <span class="sp" />
           {page.zeppelin && <button disabled={page.zeppelinUsed} onClick={() => actions.questZeppelin()}>{t('cbLaunchZeppelin')}</button>}
           <WorldButtons page={duels} actions={actions} />

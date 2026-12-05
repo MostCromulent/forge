@@ -5,6 +5,8 @@ import type { Actions } from '../actions';
 import type { Model } from '../model';
 import type { QuestOptions } from '../protocol';
 import { ICONS, Icon } from '../icons';
+import { GeneratedBadge, generated } from './duels';
+import type { ComponentChildren } from 'preact';
 import { artUrl } from '../images';
 import { t, formatNumber, type TextKey } from '../text';
 
@@ -37,8 +39,6 @@ const POOL_LINES: Record<string, TextKey> = { Complete: 'lblWebQuestPoolComplete
   Casual: 'lblWebQuestPoolCasualLine', Precon: 'lblWebQuestPoolPreconLine', SealedDeck: 'lblWebQuestPoolSealedLine', DraftDeck: 'lblWebQuestPoolDraftLine',
   Cube: 'lblWebQuestPoolCubeLine' };
 const COMMANDER_WORLD = 'Random Commander';
-// worlds.txt marks some worlds with " (*)". The mark means nothing to a player, so it is shown without it but sent as named
-const worldLabel = (world?: string) => world?.replace(' (*)', '') ?? null;
 /** The quest tile's art, also shown on the new quest's ticket. */
 export const QUEST_ART = "c:Explorer's Scope|CMM|1";
 const nameOf = (list: [string, TextKey][], id?: string) => { const found = list.find(([key]) => key === id); return found ? t(found[1]) : null; };
@@ -70,12 +70,12 @@ function choicesFor(options: QuestOptions, pool?: string): string[] | null {
 const fromDeck = (pool?: string) => pool === 'Precon' || pool === 'SealedDeck' || pool === 'DraftDeck' || pool === 'Cube';
 
 /** A list of names that typing filters, for the long lists of formats and decks. An empty list says that nothing is saved. */
-function Names({ names, pick, label = n => n }: { names: string[]; pick: (name: string) => void; label?: (name: string) => string }) {
+function Names({ names, pick, after }: { names: string[]; pick: (name: string) => void; after?: (name: string) => ComponentChildren }) {
   if (!names.length) return <p class="hint">{t('lblWebQuestNoneSaved')}</p>;
   return (
     <div class="qu-dist">
       <RandomTile pick={() => pick(anyOf(names))} />
-      <Pick items={names.map(n => [n, label(n)])} placeholder={t('lblSearch')} pick={pick} />
+      <Pick items={names.map(n => [n, n, after?.(n)])} placeholder={t('lblSearch')} pick={pick} />
     </div>
   );
 }
@@ -201,8 +201,8 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
     {
       // A Commander quest starts in the commander decks world, as on mobile
       id: 'world', label: t('lblStartingWorld'), hint: t('lblWebQuestWorldHint'), fields: ['world'], applies: v => !v.commander,
-      answer: v => worldLabel(v.world),
-      render: (_, set) => <Names names={options.worlds} label={n => worldLabel(n)!} pick={world => set({ world })} />,
+      answer: v => v.world ?? null,
+      render: (_, set) => <Names names={options.worlds} after={n => generated(n) && <GeneratedBadge />} pick={world => set({ world })} />,
     },
     {
       id: 'pool', label: t('lblStartingPool'), hint: t('lblWebQuestPoolHint'), fields: ['pool'], applies: v => !ownSets(v),
@@ -256,13 +256,13 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
   ];
   const ticket: Ticket<NewValue> = {
     kicker: t('lblWebQuestNew'),
-    title: v => name.trim() || worldLabel(worldOf(v)) || t('lblQuestMode'),
+    title: v => name.trim() || worldOf(v) || t('lblQuestMode'),
     picture: () => <div class="qu-ticket-art" style={{ backgroundImage: `url("${artUrl(QUEST_ART)}")` }} />,
     rows: v => [
       [t('lblDifficulty'), difficulty?.name ?? null],
       [t('lblWebMatchBarMode'), v.fantasy === undefined ? null : (v.fantasy ? t('rbFantasyMode') : t('lblClassicMode')) + (v.commander ? ` · ${t('rbCommanderSubformat')}` : '')],
-      [t('lblStartingWorld'), worldLabel(worldOf(v))],
-      [t('lblStartingPool'), ownSets(v) ? worldLabel(worldOf(v)) : v.choice ?? nameOf(POOLS, v.pool)],
+      [t('lblStartingWorld'), worldOf(v) ?? null, generated(worldOf(v)) && <GeneratedBadge />],
+      [t('lblStartingPool'), ownSets(v) ? worldOf(v) ?? null : v.choice ?? nameOf(POOLS, v.pool)],
       [t('lblPrizedCards'), v.prizeFormat ?? nameOf(PRIZES, v.prizes)],
       [t('lblStartingCredits'), difficulty ? formatNumber(difficulty.credits) : null],
       [t('lblWebQuestStartingCards'), difficulty ? t('lblWebQuestStartingCardsLine', difficulty.commons, difficulty.uncommons, difficulty.rares) : null],

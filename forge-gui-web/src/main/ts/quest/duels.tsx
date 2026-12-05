@@ -22,6 +22,13 @@ export function Difficulty({ n }: { n: number }) {
   );
 }
 
+/** worlds.txt marks the worlds generated from MTGDecks.net decks, rather than made by hand, with "(*)". */
+export const generated = (world?: string | null) => !!world?.endsWith('(*)');
+
+export function GeneratedBadge() {
+  return <span class="qu-gen" title={t('lblWebQuestGeneratedTip')}>{t('lblWebQuestGenerated')}</span>;
+}
+
 function Tile({ duel, chosen, choose }: { duel: QuestDuelRow; chosen: boolean; choose: () => void }) {
   return (
     <button class="qu-ev" aria-pressed={chosen} onClick={choose}>
@@ -98,7 +105,7 @@ export function Duels({ page, actions }: { page: QuestDuels; actions: Actions })
   return (
     <div class="camp-map">
       <div class="qu-list">
-        <div class="qu-list-head"><h2>{page.world}</h2><p>{t('lblSelectNextDuel')}</p><span class="sp" /><WorldButtons page={page} actions={actions} /></div>
+        <div class="qu-list-head"><h2>{page.world}</h2>{generated(page.world) && <GeneratedBadge />}<p>{t('lblSelectNextDuel')}</p><span class="sp" /><WorldButtons page={page} actions={actions} /></div>
         <div class="qu-status">
           <span class="camp-chip"><b>{page.wins}</b> {t('lblWins')}</span>
           <span class="camp-chip"><b>{page.losses}</b> {t('lblLosses')}</span>
