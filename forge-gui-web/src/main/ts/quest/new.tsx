@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Pick, StepForm, type Step, type Ticket } from '../stepform';
+import { Pick, StepForm, anyOf, useRoll, type Step, type Ticket } from '../stepform';
 import { ColourToggles, toggled } from '../symbols';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
@@ -43,12 +43,13 @@ const COMMANDER_WORLD = 'Random Commander';
 export const QUEST_ART = "c:Explorer's Scope|CMM|1";
 const nameOf = (list: [string, TextKey][], id?: string) => { const found = list.find(([key]) => key === id); return found ? t(found[1]) : null; };
 const DEFAULT_DISTRIBUTION: Distribution = { poolType: 'BALANCED', colors: '', artifacts: true, completeSet: false, duplicates: false, boosters: 10 };
-const anyOf = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
-function RandomTile({ pick, line }: { pick: () => void; line?: string }) {
+/** Random as the first tile: the shared "?" mark, rolling through the tiles' names before it picks one. */
+function RandomTile({ from, pick, line }: { from: [string, TextKey][]; pick: (id: string) => void; line?: string }) {
+  const { face, roll } = useRoll(from, ([id]) => pick(id));
   return (
-    <button class="tile-choice qu-random-tile" onClick={pick}>
-      <b class="qu-random"><Icon d={ICONS.dice} />{t('lblRandom')}</b>{line && <span>{line}</span>}
+    <button class="tile-choice random" onClick={roll}>
+      <b class="qu-random"><i class="roll-mark">?</i>{face ? t(face[1]) : t('lblRandom')}</b>{line && <span>{line}</span>}
     </button>
   );
 }
@@ -70,14 +71,11 @@ function choicesFor(options: QuestOptions, pool?: string): string[] | null {
 const fromDeck = (pool?: string) => pool === 'Precon' || pool === 'SealedDeck' || pool === 'DraftDeck' || pool === 'Cube';
 
 /** A list of names that typing filters, for the long lists of formats and decks. An empty list says that nothing is saved. */
-function Names({ names, pick, after, randoms }: { names: string[]; pick: (name: string) => void; after?: (name: string) => ComponentChildren; randoms?: ComponentChildren }) {
+function Names({ names, pick, after, randoms = [{ label: t('lblRandom') }] }: {
+  names: string[]; pick: (name: string) => void; after?: (name: string) => ComponentChildren; randoms?: { label: string; from?: (name: string) => boolean }[];
+}) {
   if (!names.length) return <p class="hint">{t('lblWebQuestNoneSaved')}</p>;
-  return (
-    <div class="qu-dist">
-      {randoms ?? <RandomTile pick={() => pick(anyOf(names))} />}
-      <Pick items={names.map(n => [n, n, after?.(n)])} placeholder={t('lblSearch')} pick={pick} />
-    </div>
-  );
+  return <Pick items={names.map(n => [n, n, after?.(n)])} placeholder={t('lblSearch')} pick={pick} randoms={randoms} />;
 }
 
 function DistributionStep({ set }: { set: (d: Distribution) => void }) {
@@ -203,10 +201,8 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       id: 'world', label: t('lblStartingWorld'), hint: t('lblWebQuestWorldHint'), fields: ['world'], applies: v => !v.commander,
       answer: v => v.world ?? null,
       render: (_, set) => (
-        <Names names={options.worlds} after={n => generated(n) && <GeneratedBadge />} pick={world => set({ world })} randoms={<>
-          <RandomTile pick={() => set({ world: anyOf(options.worlds) })} line={t('lblWebQuestWorldRandomLine')} />
-          <RandomTile pick={() => set({ world: anyOf(options.worlds.filter(n => !generated(n))) })} line={t('lblWebQuestWorldRandomHandMadeLine')} />
-        </>} />
+        <Names names={options.worlds} after={n => generated(n) && <GeneratedBadge />} pick={world => set({ world })}
+          randoms={[{ label: t('lblWebQuestRandomAnyWorld') }, { label: t('lblWebQuestRandomHandMadeWorld'), from: n => !generated(n) }]} />
       ),
     },
     {
@@ -214,7 +210,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       answer: v => nameOf(POOLS, v.pool),
       render: (_, set) => (
         <div class="tiles">
-          <RandomTile pick={() => set({ pool: anyOf(pools)[0] })} line={t('lblWebQuestPoolRandomLine')} />
+          <RandomTile from={pools} pick={pool => set({ pool })} line={t('lblWebQuestPoolRandomLine')} />
           {POOLS.map(([id, name]) => (
             <button key={id} class="tile-choice" onClick={() => set({ pool: id })}><b>{t(name)}</b><span>{t(POOL_LINES[id])}</span></button>
           ))}
@@ -237,7 +233,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       render: (v, set) => (
         <div class="qu-dist">
           <div class="tiles">
-            <RandomTile pick={() => set({ prizes: anyOf(prizes)[0], allowUnlocks: v.allowUnlocks ?? true })} />
+            <RandomTile from={prizes} pick={id => set({ prizes: id, allowUnlocks: v.allowUnlocks ?? true })} />
             {PRIZES.map(([id, name]) => <button key={id} class="tile-choice" onClick={() => set({ prizes: id, allowUnlocks: v.allowUnlocks ?? true })}><b>{t(name)}</b></button>)}
           </div>
           <label class="qu-check"><input type="checkbox" checked={v.allowUnlocks ?? true} onChange={e => setValue({ ...v, allowUnlocks: e.currentTarget.checked })} /> {t('lblAllowUnlockAdEd')}</label>

@@ -1,13 +1,12 @@
 // Starting a conquest. The form requests the planes, then a plane's commanders, then a commander's planeswalkers, as each choice is made
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { artUrl } from '../sleeves';
 import { imageUrl, hideBroken } from '../images';
 import { Pip, Pips } from '../symbols';
-import { StepForm, type Step, type Ticket } from '../stepform';
+import { StepForm, anyOf, useRoll, type Step, type Ticket } from '../stepform';
 import { Prefs } from '../campaign/campaign';
 import { ICONS, Icon } from '../icons';
-import { reducedMotion } from '../dom';
 import { endPlaneswalk, planeswalk } from './planeswalk';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
@@ -127,78 +126,21 @@ function TicketCard({ card }: { card: ConquestCardOption }) {
   );
 }
 
-const anyOf = <T,>(shown: T[]) => shown[Math.floor(Math.random() * shown.length)];
-
-/** Resolves once the picture has loaded or failed. A slow download stops holding the roll after ART_WAIT_MS. */
-const loaded = (src: string) => new Promise<void>(done => {
-  const img = new Image();
-  img.onload = img.onerror = () => done();
-  img.src = src;
-  setTimeout(done, ART_WAIT_MS);
-});
-const ART_WAIT_MS = 1500;
-
-/**
- * Random rolls through the shown choices in its own box, slowing down, then picks one. A second click stops on the pick at once.
- * face is the choice the box shows, and under is the one before it, which the new face fades in over.
- * Each face waits for its art, so a name never shows before its picture.
- */
-function useRoll<T extends { name: string }>(shown: T[], pick: (name: string) => void, art: (face: T) => string) {
-  const [faces, setFaces] = useState<{ face: T | null; under: T | null }>({ face: null, under: null });
-  // A roll stops when this number moves on: on a second click, at its end, or when the box closes
-  const run = useRef(0);
-  const stop = useRef<(() => void) | null>(null);
-  useEffect(() => () => { run.current++; }, []);
-  const show = (face: T) => setFaces(f => ({ face, under: f.face }));
-  const roll = () => {
-    if (stop.current) {
-      stop.current();
-      return;
-    }
-    const choice = anyOf(shown);
-    if (reducedMotion() || shown.length < 2) {
-      pick(choice.name);
-      return;
-    }
-    const id = ++run.current;
-    stop.current = () => {
-      run.current++;
-      stop.current = null;
-      show(choice);
-      pick(choice.name);
-    };
-    const from = shown.indexOf(choice) + 1;
-    const sequence = Array.from({ length: ROLLS }, (_, i) => (i === ROLLS - 1 ? choice : shown[(from + i) % shown.length]));
-    const ready = sequence.map(face => loaded(art(face)));
-    void (async () => {
-      for (let i = 0; i < ROLLS; i++) {
-        await ready[i];
-        if (run.current !== id) return;
-        show(sequence[i]);
-        await new Promise(next => setTimeout(next, 40 * 1.15 ** i));
-        if (run.current !== id) return;
-      }
-      stop.current?.();
-    })();
-  };
-  return { ...faces, roll };
-}
-const ROLLS = 12;
 
 function PlaneTiles({ planes, pick }: { planes: ConquestPlaneOption[]; pick: (plane: string) => void }) {
   const [looking, setLooking] = useState<ConquestPlaneOption | null>(null);
   const [typed, setTyped] = useState('');
   const words = typed.trim().toLowerCase();
   const shown = planes.filter(p => p.name.toLowerCase().includes(words));
-  const { face, under, roll } = useRoll(shown, pick, p => artUrl(p.art));
+  const { face, under, roll } = useRoll(shown, p => pick(p.name), p => artUrl(p.art));
   return (
     <div class="cq-pick">
       <input type="search" placeholder={t('lblSearch')} autocomplete="off" value={typed} onInput={e => setTyped(e.currentTarget.value)} />
       <div class="cq-plane-grid">
         {shown.length > 0 && (
           <button class="cq-plane random" onPointerEnter={() => setLooking(null)} onFocus={() => setLooking(null)} onClick={roll}>
-            <div class="a" style={under ? { backgroundImage: `url("${artUrl(under.art)}")` } : undefined}>
-              {face ? <span key={face.name} class="cq-roll" style={{ backgroundImage: `url("${artUrl(face.art)}")` }} /> : '?'}
+            <div class="a roll-mark" style={under ? { backgroundImage: `url("${artUrl(under.art)}")` } : undefined}>
+              {face ? <span key={face.name} class="roll-face" style={{ backgroundImage: `url("${artUrl(face.art)}")` }} /> : '?'}
             </div>
             <b>{face?.name ?? t('lblRandom')}</b>
             <span>{face ? t('lblWebConquestEvents', face.events) : t('lblWebConquestRandomPlane')}</span>
@@ -223,7 +165,7 @@ function CardPick({ rows, pick }: { rows: ConquestCardOption[] | null; pick: (na
   const [typed, setTyped] = useState('');
   const words = typed.trim().toLowerCase();
   const shown = (rows ?? []).filter(r => r.name.toLowerCase().includes(words));
-  const { face, under, roll } = useRoll(shown, pick, r => artUrl(r.image));
+  const { face, under, roll } = useRoll(shown, r => pick(r.name), r => artUrl(r.image));
   if (!rows) return <p class="hint">{t('lblWebConquestReading')}</p>;
   return (
     <div class="cq-pick">
@@ -231,8 +173,8 @@ function CardPick({ rows, pick }: { rows: ConquestCardOption[] | null; pick: (na
       <div class="cq-pick-list" data-list>
         {shown.length > 0 && (
           <button class="cq-pick-row random" onClick={roll}>
-            <i style={under ? { backgroundImage: `url("${artUrl(under.image)}")` } : undefined}>
-              {face ? <span key={face.name} class="cq-roll" style={{ backgroundImage: `url("${artUrl(face.image)}")` }} /> : '?'}
+            <i class="roll-mark" style={under ? { backgroundImage: `url("${artUrl(under.image)}")` } : undefined}>
+              {face ? <span key={face.name} class="roll-face" style={{ backgroundImage: `url("${artUrl(face.image)}")` }} /> : '?'}
             </i>
             <b>{face?.name ?? t('lblRandom')}</b>
           </button>

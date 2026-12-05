@@ -61,15 +61,13 @@
 .qu-dist { display: grid; gap: 12px; }
 .qu-dist .tile-choice[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); }
 .qu-dist input[type="number"] { width: 70px; margin-left: 8px; }
-.qu-random { display: flex; align-items: center; gap: 7px; }
+.qu-random { display: flex; align-items: center; gap: 10px; }
 .qu-gen { display: inline-block; margin-left: 8px; padding: 0 8px; border: 1px solid var(--line-bright); border-radius: 999px; color: var(--muted);
   font-size: 11px; font-weight: 700; letter-spacing: .06em; line-height: 18px; text-transform: uppercase; vertical-align: 2px; cursor: help; }
 .qu-list-head .qu-gen { align-self: center; margin-left: 0; }
 /* Smaller to suit the ticket's 13px rows. The answer column is narrow, so the badge wraps under the world name */
 .ticket .qu-gen { margin-left: 5px; padding: 0 6px; font-size: 10px; line-height: 16px; vertical-align: 1px; }
-.qu-random-tile { border-style: dashed; border-color: var(--accent); }
 .qu-ticket-art { margin: 0 18px 10px; height: 120px; border-radius: 9px; border: 1px solid var(--line); background: #111 center 35% / cover; }
-.qu-random svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The terms of a challenge, shown in its panel */
 .qu-facts { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 14px; font-size: 12.5px; }
