@@ -113,7 +113,7 @@ public final class CampaignProtocol {
             @Nullable List<CatalogueRow> extras) {
     }
 
-    /** Something for sale that is not a card, such as a booster, a box or a deck. Its key is "p:" plus its name. A trade's pick uses that key. */
+    /** Something for sale that is not a card, such as a booster, a box or a deck. Its key is "p:" plus its name and picture. A trade's pick uses that key. */
     public record Product(String key, String kind, String name, String image, int price) {
     }
 

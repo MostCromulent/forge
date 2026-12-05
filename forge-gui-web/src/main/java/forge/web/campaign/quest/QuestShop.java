@@ -196,7 +196,7 @@ final class QuestShop {
         final List<Product> products = new ArrayList<>();
         stock.forEach(e -> {
             if (!(e.getKey() instanceof PaperCard)) {
-                products.add(new Product("p:" + e.getKey().getName(), e.getKey().getItemType(), e.getKey().getName(), e.getKey().getImageKey(false),
+                products.add(new Product(productKey(e.getKey()), e.getKey().getItemType(), e.getKey().getName(), e.getKey().getImageKey(false),
                         QuestSpellShop.getCardValue(e.getKey())));
             }
         });
@@ -243,14 +243,19 @@ final class QuestShop {
         return null;
     }
 
-    /** Finds a card in a list by its key, or a product by "p:" plus its name. */
+    /** A product's name and picture, since packs of one name differ by art and are separate items. */
+    private static String productKey(final InventoryItem item) {
+        return "p:" + item.getName() + "|" + item.getImageKey(false);
+    }
+
+    /** Finds a card in a list by its key, or a product by its product key. */
     private static InventoryItem find(final ItemPool<? extends InventoryItem> pool, final String key) {
         if (key == null) {
             return null;
         }
         for (final Map.Entry<? extends InventoryItem, Integer> e : pool) {
             final InventoryItem item = e.getKey();
-            if (item instanceof PaperCard card ? key(card).equals(key) : ("p:" + item.getName()).equals(key)) {
+            if (item instanceof PaperCard card ? key(card).equals(key) : productKey(item).equals(key)) {
                 return item;
             }
         }
