@@ -19,7 +19,7 @@ import { renderScreens, pageUnder, screenOf, slideWay } from './screens';
 import { confirmShown } from './match/questionparts';
 import { renderMatch, renderSky, resetTable } from './match/board';
 import { resetZoom } from './match/boardzoom';
-import { arriveAtMatch, dimIntoMatch } from './match/matchentry';
+import { arriveAtMatch, dimIntoMatch, dimOnEntry } from './match/matchentry';
 import { renderPrompt, flash, pressPromptButton } from './match/prompt';
 import { appendLog, initLog, logTints } from './match/log';
 import { initSide, renderSide, showLog } from './match/side';
@@ -509,6 +509,8 @@ function draw(): void {
   // The page keeps its scroll position from before the match. Without this, a new table would open scrolled halfway down
   if (shownUnder === 'match' && under !== 'match') window.scrollTo(0, 0);
   const enteringMatch = under === 'match' && shownUnder !== 'match';
+  const from = shownUnder === 'name' ? 'menu' : shownUnder;
+  if (enteringMatch && ['menu', 'lobby', 'limited', 'drafting', 'campaign'].includes(from)) dimOnEntry(byId(from));
   shownUnder = under;
   byId('editor').hidden = page !== 'editor';
   // A Rogue Commander run's deck is drawn in the run's Deck tab, so the run's page stays in use around it (rogue.css places it)
