@@ -100,13 +100,12 @@ test('a booster is bought in the Spell Shop and its cards revealed', async ({ pa
   expect(price).toBeLessThanOrEqual(before);
   await booster.click();
   await page.locator('.camp-sel-bar .primary').click();
-  await page.locator('.camp-exile').getByRole('button', { name: 'OK', exact: true }).click();
 
   const reveal = page.locator('.camp-reveal');
   await reveal.locator('.camp-pk').click({ force: true });
   await reveal.getByRole('button', { name: 'Skip' }).click();
   await expect(reveal.locator('.camp-rv-card.up').first()).toBeVisible({ timeout: 30_000 });
-  await reveal.getByRole('button', { name: 'Great Space', exact: true }).click();
+  await reveal.getByRole('button', { name: 'OK Space', exact: true }).click();
   await expect(reveal).toHaveCount(0);
   await expect(credits).toHaveText((before - price).toLocaleString('en-GB'));
 });

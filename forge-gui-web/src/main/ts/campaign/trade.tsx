@@ -179,6 +179,11 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
       setTimeout(() => flyShards(rect, () => land(amount), icon), 150 + i * 70);
     });
   };
+  const complete = () => {
+    if (said.pays) payOut();
+    else sendOff();
+    actions.trade(source, chosen.map(c => ({ key: c.key, count: c.count })));
+  };
   return (
     <div class="camp-coll">
       <div class="camp-coll-bar">
@@ -240,7 +245,8 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
       {chosen.length > 0 && (
         <div class="camp-sel-bar">
           <button onClick={() => setPicked(new Map())}>{t('lblCancel')}</button>
-          <button class="primary" disabled={short > 0} onClick={() => setAsking(true)}>
+          {/* A purchase shows its total on the button and goes through at once. A sale asks first, because it can take cards out of decks */}
+          <button class="primary" disabled={short > 0} onClick={() => (said.pays ? setAsking(true) : complete())}>
             {title}<img class="camp-shard" alt={iconLabel} src={skinIconUrl(icon)} />{formatNumber(total)}
           </button>
           {!said.pays && (short > 0
@@ -265,7 +271,7 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
             </ul>
             <div class="actions">
               <button onClick={() => setAsking(false)}>{t('lblCancel')}</button>
-              <button class="primary" onClick={() => { setAsking(false); if (said.pays) payOut(); else sendOff(); actions.trade(source, chosen.map(c => ({ key: c.key, count: c.count }))); }}>{t('lblOK')}</button>
+              <button class="primary" onClick={() => { setAsking(false); complete(); }}>{t('lblOK')}</button>
             </div>
           </div>
         </Backdrop>

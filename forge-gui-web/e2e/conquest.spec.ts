@@ -95,7 +95,7 @@ test('a conquest battle is fought and comes back to the map', async ({ page }) =
   // The reward is a booster. The pack is opened and skipped, every card turns face up, and the reveal closes to the map
   await reveal.locator('.camp-pk').click({ force: true });
   await reveal.getByRole('button', { name: 'Skip' }).click();
-  await expect(reveal.getByRole('button', { name: 'Great Space', exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(reveal.getByRole('button', { name: 'OK Space', exact: true })).toBeVisible({ timeout: 30_000 });
   const cards = await reveal.locator('.camp-rv-card').count();
   expect(cards).toBeGreaterThan(0);
   await expect(reveal.locator('.camp-rv-card.up')).toHaveCount(cards);
@@ -103,7 +103,7 @@ test('a conquest battle is fought and comes back to the map', async ({ page }) =
   await expect(page.locator('#zoom')).toBeHidden();
   await reveal.locator('.camp-rv-card.up').first().hover();
   await expect(page.locator('#zoom')).toBeVisible();
-  await reveal.getByRole('button', { name: 'Great Space', exact: true }).click();
+  await reveal.getByRole('button', { name: 'OK Space', exact: true }).click();
   await expect(reveal).toHaveCount(0);
   await expect(page.locator('.cq-tile.won')).toHaveCount(2);
 

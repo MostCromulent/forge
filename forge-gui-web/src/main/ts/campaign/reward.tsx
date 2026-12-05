@@ -263,7 +263,7 @@ function PackStop({ step, release, next }: { step: RewardStep; release: (shards:
           <span class="camp-dup-line">{t('lblReceivedAetherShardsForDuplicateCards')}<img alt="" src={skinIconUrl('IMG_AETHER_SHARD')} /><b>{formatNumber(duplicates)}</b></span>
         )}
         {phase === 'shown'
-          ? <button class="primary camp-big" onClick={e => { e.stopPropagation(); next(); }}>{t('lblGreat')} <kbd>{key}</kbd></button>
+          ? <button class="primary camp-big" onClick={e => { e.stopPropagation(); next(); }}>{t('lblOK')} <kbd>{key}</kbd></button>
           : <button onClick={e => { e.stopPropagation(); pack.current?.finish(); }}>{t('lblSkip')}</button>}
       </div>
     </div>
