@@ -128,10 +128,12 @@ function CardsStop({ step, zoom, next }: { step: RewardStep; zoom: (image: strin
   const lost = step.outcome === 'lost';
   const cards = step.cards ?? [];
   const duplicates = cards.reduce((sum, c) => sum + c.shards, 0);
+  // Few cards are drawn large. The rows and columns let the stylesheet size the cards to fit the screen
+  const rows = cards.length <= 5 ? 1 : cards.length <= 12 ? 2 : 3;
   return (
     <div class="camp-pack-stop">
       <h3>{step.title}</h3>
-      <div class={lost ? 'camp-cards lost' : 'camp-cards'}>
+      <div class={lost ? 'camp-cards lost' : 'camp-cards'} style={{ '--rows': rows, '--cols': Math.ceil(cards.length / rows) }}>
         {cards.map((c, i) => (
           <button key={i} class="camp-cards-card" aria-label={c.name} data-image={c.image} onClick={() => zoom(c.image)}><img alt={c.name} src={imageUrl(c.image)} /></button>
         ))}
