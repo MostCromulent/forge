@@ -35,6 +35,8 @@ const PRIZES: [string, TextKey][] = [['same', 'lblSameAsStartingPool'], ['Comple
   ['Casual', 'lblCasualOrArchivedFormat']];
 const DISTRIBUTIONS: [string, TextKey][] = [['BALANCED', 'lblBalanced'], ['RANDOM', 'lblTrueRandom'], ['RANDOM_BALANCED', 'lblSurpriseMe'],
   ['BOOSTERS', 'lblBoosters']];
+const DISTRIBUTION_LINES: Record<string, TextKey> = { BALANCED: 'lblradBalanced', RANDOM: 'lblradRandom', RANDOM_BALANCED: 'lblradSurpriseMe',
+  BOOSTERS: 'lblradBoosters' };
 const POOL_LINES: Record<string, TextKey> = { Complete: 'lblWebQuestPoolCompleteLine', Sanctioned: 'lblWebQuestPoolSanctionedLine',
   Casual: 'lblWebQuestPoolCasualLine', Precon: 'lblWebQuestPoolPreconLine', SealedDeck: 'lblWebQuestPoolSealedLine', DraftDeck: 'lblWebQuestPoolDraftLine',
   Cube: 'lblWebQuestPoolCubeLine' };
@@ -91,7 +93,7 @@ function DistributionStep({ set }: { set: (d: Distribution) => void }) {
     <div class="qu-dist">
       <div class="tiles">
         {DISTRIBUTIONS.map(([id, name]) => (
-          <button key={id} class="tile-choice" aria-pressed={d.poolType === id} onClick={() => setD({ ...d, poolType: id })}><b>{t(name)}</b></button>
+          <button key={id} class="tile-choice" aria-pressed={d.poolType === id} onClick={() => setD({ ...d, poolType: id })}><b>{t(name)}</b><span>{t(DISTRIBUTION_LINES[id])}</span></button>
         ))}
       </div>
       {d.poolType === 'BALANCED' && (
