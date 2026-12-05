@@ -61,6 +61,10 @@
 .qu-dist { display: grid; gap: 12px; }
 .qu-dist .tile-choice[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); }
 .qu-dist input[type="number"] { width: 70px; margin-left: 8px; }
+.qu-random { display: flex; align-items: center; gap: 7px; }
+.qu-random-tile { border-style: dashed; border-color: var(--accent); }
+.qu-ticket-art { margin: 0 18px 10px; height: 120px; border-radius: 9px; border: 1px solid var(--line); background: #111 center 35% / cover; }
+.qu-random svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The terms of a challenge, shown in its panel */
 .qu-facts { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 14px; font-size: 12.5px; }

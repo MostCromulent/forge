@@ -6,6 +6,7 @@ import type { Actions } from '../actions';
 import type { QuestDuelRow, QuestDuels } from '../protocol';
 import { t, type TextKey } from '../text';
 import { Select } from '../select';
+import { changeUi } from '../ui';
 
 /** A duel's difficulty by its number, 1 to 5. The random opponent has none. */
 const DIFFICULTY: TextKey[] = ['lblEasy', 'lblMedium', 'lblHard', 'lblExpert', 'lblWebQuestWild'];
@@ -30,7 +31,7 @@ function Tile({ duel, chosen, choose }: { duel: QuestDuelRow; chosen: boolean; c
       <span class="t">
         <b>{duel.title}</b>
         {duel.difficulty > 0 && <span class="l"><Difficulty n={duel.difficulty} /></span>}
-        <p>{duel.description}</p>
+        {duel.description && <p>{duel.description}</p>}
         {duel.colors && <span class="f"><span class="pips"><Pips colors={duel.colors} /></span></span>}
       </span>
     </button>
@@ -48,7 +49,8 @@ export function Brings({ page, actions, zoom, start, label, fixedDeck }: {
   return <>
     {fixedDeck
       ? <DeckRow name={t('lblWebQuestChallengeDeck')} line={t('lblWebQuestChallengeDeckLine')} problem={false} zoom={zoom} />
-      : <DeckRow name={page.deck || t('lblNone')} line={t('lblCurrentDeck2')} problem={!!page.deckProblem} zoom={zoom} />}
+      : <DeckRow name={page.deck || t('lblWebQuestNoDeck')} line={page.deck ? t('lblCurrentDeck2') : ''} problem={!!page.deck && !!page.deckProblem} zoom={zoom}
+          change={() => changeUi(u => { u.questTab = 'decks'; })} />}
     {pet && (
       <div class="qu-row">
         <span>{t('lblWebQuestPet')}</span>
@@ -96,7 +98,7 @@ export function Duels({ page, actions }: { page: QuestDuels; actions: Actions })
   return (
     <div class="camp-map">
       <div class="qu-list">
-        <div class="qu-list-head"><h2>{t('lblDuels')}</h2><p>{t('lblSelectNextDuel')}</p><span class="sp" /><WorldButtons page={page} actions={actions} /></div>
+        <div class="qu-list-head"><h2>{page.world}</h2><p>{t('lblSelectNextDuel')}</p><span class="sp" /><WorldButtons page={page} actions={actions} /></div>
         <div class="qu-status">
           <span class="camp-chip"><b>{page.wins}</b> {t('lblWins')}</span>
           <span class="camp-chip"><b>{page.losses}</b> {t('lblLosses')}</span>
@@ -108,10 +110,11 @@ export function Duels({ page, actions }: { page: QuestDuels; actions: Actions })
         </div>
       </div>
       {duel && (
-        <SidePanel kicker={t('lblWebQuestDuel')} title={duel.title} art={duel.face} zoom={zoom} setZoom={setZoom}
+        <SidePanel kicker={t('lblWebQuestDuel')} where={duel.colors ? <span class="pips"><Pips colors={duel.colors} /></span> : undefined}
+          title={duel.title} art={duel.face} zoom={zoom} setZoom={setZoom}
           foot={<Brings page={page} actions={actions} zoom={setZoom} start={() => actions.questDuel(duel.index)} label={t('lblWebQuestStartDuel')} />}>
           {duel.difficulty > 0 && <div class="camp-chips"><Difficulty n={duel.difficulty} /></div>}
-          <p class="camp-desc">{duel.description}</p>
+          {duel.description && <p class="camp-desc">{duel.description}</p>}
         </SidePanel>
       )}
     </div>

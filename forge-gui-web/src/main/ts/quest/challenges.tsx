@@ -17,7 +17,7 @@ function Tile({ challenge, chosen, choose }: { challenge: QuestChallengeRow; cho
           {challenge.difficulty > 0 && <Difficulty n={challenge.difficulty} />}
           {challenge.repeatable && <span class="camp-chip">{t('lblWebQuestRepeatable')}</span>}
         </span>
-        <p>{challenge.description}</p>
+        {challenge.description && <p>{challenge.description}</p>}
         <span class="f"><Price n={challenge.credits} />{challenge.cardReward.length > 0 && <span>{t('lblWebNCards', challenge.cardReward.length)}</span>}</span>
       </span>
     </button>
@@ -43,7 +43,7 @@ export function Challenges({ page, duels, actions }: { page: QuestChallenges; du
     <div class="camp-map">
       <div class="qu-list">
         <div class="qu-list-head">
-          <h2>{t('lblChallenges')}</h2><p>{t('lblWhichChallenge')}</p>
+          <h2>{duels.world}</h2><p>{t('lblWhichChallenge')}</p>
           <span class="sp" />
           {page.zeppelin && <button disabled={page.zeppelinUsed} onClick={() => actions.questZeppelin()}>{t('cbLaunchZeppelin')}</button>}
           <WorldButtons page={duels} actions={actions} />
@@ -61,7 +61,7 @@ export function Challenges({ page, duels, actions }: { page: QuestChallenges; du
           foot={<Brings page={duels} actions={actions} zoom={setZoom} start={() => actions.questChallenge(challenge.id)} label={t('lblWebQuestStartChallenge')}
             fixedDeck={challenge.fixedDeck} />}>
           {challenge.difficulty > 0 && <div class="camp-chips"><Difficulty n={challenge.difficulty} /></div>}
-          <p class="camp-desc">{challenge.description}</p>
+          {challenge.description && <p class="camp-desc">{challenge.description}</p>}
           <dl class="qu-facts">
             <dt>{t('lblWebQuestOpponentLife')}</dt><dd>{challenge.aiLife}</dd>
             {challenge.humanLife != null && <><dt>{t('lblWebQuestYourLife')}</dt><dd>{challenge.humanLife}</dd></>}

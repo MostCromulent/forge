@@ -128,10 +128,11 @@ public final class QuestProtocol {
     public record QuestPetChoice(int slot, List<String> pets, @Nullable String chosen) {
     }
 
-    /** The Duels page: the duels, the player's record, the line about the next challenge, the pets and the match lengths the charms allow. */
+    /** The Duels page: the duels, the player's record, the line about the next challenge, the pets, the match lengths the charms allow and the world's name. */
     @Message("questDuels")
     public record QuestDuels(List<QuestDuelRow> duels, int wins, int losses, int streak, int bestStreak, @Nullable String nextChallenge,
-            List<QuestPetChoice> pets, List<Integer> matchLengths, int matchLength, String deck, @Nullable String deckProblem, boolean canUnlock) {
+            List<QuestPetChoice> pets, List<Integer> matchLengths, int matchLength, String deck, @Nullable String deckProblem, boolean canUnlock,
+            String world) {
     }
 
     /** A quest deck: its picture, colours and size, why it cannot be played if it cannot, and whether duels use it. */

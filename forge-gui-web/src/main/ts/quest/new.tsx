@@ -4,6 +4,8 @@ import { ColourToggles, toggled } from '../symbols';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
 import type { QuestOptions } from '../protocol';
+import { ICONS, Icon } from '../icons';
+import { artUrl } from '../images';
 import { t, formatNumber, type TextKey } from '../text';
 
 /** How the starting pool's cards are chosen, matching mobile's four buttons. */
@@ -31,8 +33,25 @@ const PRIZES: [string, TextKey][] = [['same', 'lblSameAsStartingPool'], ['Comple
   ['Casual', 'lblCasualOrArchivedFormat']];
 const DISTRIBUTIONS: [string, TextKey][] = [['BALANCED', 'lblBalanced'], ['RANDOM', 'lblTrueRandom'], ['RANDOM_BALANCED', 'lblSurpriseMe'],
   ['BOOSTERS', 'lblBoosters']];
+const POOL_LINES: Record<string, TextKey> = { Complete: 'lblWebQuestPoolCompleteLine', Sanctioned: 'lblWebQuestPoolSanctionedLine',
+  Casual: 'lblWebQuestPoolCasualLine', Precon: 'lblWebQuestPoolPreconLine', SealedDeck: 'lblWebQuestPoolSealedLine', DraftDeck: 'lblWebQuestPoolDraftLine',
+  Cube: 'lblWebQuestPoolCubeLine' };
 const COMMANDER_WORLD = 'Random Commander';
+// worlds.txt marks some worlds with " (*)". The mark means nothing to a player, so it is shown without it but sent as named
+const worldLabel = (world?: string) => world?.replace(' (*)', '') ?? null;
+/** The quest tile's art, also shown on the new quest's ticket. */
+export const QUEST_ART = "c:Explorer's Scope|CMM|1";
 const nameOf = (list: [string, TextKey][], id?: string) => { const found = list.find(([key]) => key === id); return found ? t(found[1]) : null; };
+const DEFAULT_DISTRIBUTION: Distribution = { poolType: 'BALANCED', colors: '', artifacts: true, completeSet: false, duplicates: false, boosters: 10 };
+const anyOf = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+
+function RandomTile({ pick, line }: { pick: () => void; line?: string }) {
+  return (
+    <button class="tile-choice qu-random-tile" onClick={pick}>
+      <b class="qu-random"><Icon d={ICONS.dice} />{t('lblRandom')}</b>{line && <span>{line}</span>}
+    </button>
+  );
+}
 
 /** The names a pool type chooses from, or null for a pool type with no further choice. */
 function choicesFor(options: QuestOptions, pool?: string): string[] | null {
@@ -51,13 +70,18 @@ function choicesFor(options: QuestOptions, pool?: string): string[] | null {
 const fromDeck = (pool?: string) => pool === 'Precon' || pool === 'SealedDeck' || pool === 'DraftDeck' || pool === 'Cube';
 
 /** A list of names that typing filters, for the long lists of formats and decks. An empty list says that nothing is saved. */
-function Names({ names, pick }: { names: string[]; pick: (name: string) => void }) {
+function Names({ names, pick, label = n => n }: { names: string[]; pick: (name: string) => void; label?: (name: string) => string }) {
   if (!names.length) return <p class="hint">{t('lblWebQuestNoneSaved')}</p>;
-  return <Pick items={names.map(n => [n, n])} placeholder={t('lblSearch')} pick={pick} />;
+  return (
+    <div class="qu-dist">
+      <RandomTile pick={() => pick(anyOf(names))} />
+      <Pick items={names.map(n => [n, label(n)])} placeholder={t('lblSearch')} pick={pick} />
+    </div>
+  );
 }
 
 function DistributionStep({ set }: { set: (d: Distribution) => void }) {
-  const [d, setD] = useState<Distribution>({ poolType: 'BALANCED', colors: '', artifacts: true, completeSet: false, duplicates: false, boosters: 10 });
+  const [d, setD] = useState<Distribution>(DEFAULT_DISTRIBUTION);
   const colours = new Set(d.colors.split('').filter(Boolean));
   return (
     <div class="qu-dist">
@@ -106,6 +130,25 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
   // A world with its own sets builds the pool from them. Mobile's screen greys out the pool choices in this case
   const ownSets = (v: NewValue) => options.formatWorlds.includes(worldOf(v) ?? '');
   const prizesFrom = (v: NewValue) => (v.prizes === 'Sanctioned' ? options.sanctioned : v.prizes === 'Casual' ? options.casual : null);
+  // A random pick never lands on a pool or prize type whose list of formats or decks is empty
+  const pools = POOLS.filter(([id]) => choicesFor(options, id)?.length !== 0);
+  const prizes = PRIZES.filter(([id]) => prizesFrom({ prizes: id })?.length !== 0);
+  // Every step but the name. A difficulty already chosen is kept, since it sets the starting credits and cards
+  const randomAll = () => setValue(v => {
+    const r: NewValue = { difficulty: v.difficulty ?? Math.floor(Math.random() * options.difficulties.length), fantasy: Math.random() < 0.5,
+      commander: v.commander, allowUnlocks: v.allowUnlocks ?? true };
+    if (!r.commander) r.world = anyOf(options.worlds);
+    if (!ownSets(r)) {
+      r.pool = anyOf(pools)[0];
+      const choices = choicesFor(options, r.pool);
+      if (choices) r.choice = anyOf(choices);
+    }
+    if (ownSets(r) || !fromDeck(r.pool)) r.distribution = { ...DEFAULT_DISTRIBUTION, poolType: anyOf(DISTRIBUTIONS)[0] };
+    r.prizes = anyOf(prizes)[0];
+    const formats = prizesFrom(r);
+    if (formats) r.prizeFormat = anyOf(formats);
+    return r;
+  });
   const complete = value.prizes !== undefined && (prizesFrom(value) === null || value.prizeFormat !== undefined);
   const ready = complete && name.trim().length > 0;
   const start = () => {
@@ -143,25 +186,34 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       answer: v => (v.fantasy === undefined ? null : (v.fantasy ? t('rbFantasyMode') : t('lblClassicMode')) + (v.commander ? ` · ${t('rbCommanderSubformat')}` : '')),
       render: (v, set) => (
         <div class="qu-dist">
-          <label class="qu-check"><input type="checkbox" checked={!!v.commander} onChange={e => setValue({ ...v, commander: e.currentTarget.checked })} /> {t('rbCommanderSubformat')}</label>
           <div class="tiles">
-            <button class="tile-choice" onClick={() => set({ fantasy: true, commander: !!v.commander })}><b>{t('rbFantasyMode')}</b></button>
-            <button class="tile-choice" onClick={() => set({ fantasy: false, commander: !!v.commander })}><b>{t('lblClassicMode')}</b></button>
+            <button class="tile-choice" onClick={() => set({ fantasy: true, commander: !!v.commander })}>
+              <b>{t('rbFantasyMode')}</b><span>{t('lblWebQuestFantasyLine')}</span>
+            </button>
+            <button class="tile-choice" onClick={() => set({ fantasy: false, commander: !!v.commander })}>
+              <b>{t('lblClassicMode')}</b><span>{t('lblWebQuestClassicLine')}</span>
+            </button>
           </div>
+          <label class="qu-check"><input type="checkbox" checked={!!v.commander} onChange={e => setValue({ ...v, commander: e.currentTarget.checked })} /> {t('rbCommanderSubformat')}</label>
         </div>
       ),
     },
     {
       // A Commander quest starts in the commander decks world, as on mobile
-      id: 'world', label: t('lblStartingWorld'), hint: '', fields: ['world'], applies: v => !v.commander,
-      answer: v => v.world ?? null,
-      render: (_, set) => <Names names={options.worlds} pick={world => set({ world })} />,
+      id: 'world', label: t('lblStartingWorld'), hint: t('lblWebQuestWorldHint'), fields: ['world'], applies: v => !v.commander,
+      answer: v => worldLabel(v.world),
+      render: (_, set) => <Names names={options.worlds} label={n => worldLabel(n)!} pick={world => set({ world })} />,
     },
     {
-      id: 'pool', label: t('lblStartingPool'), hint: '', fields: ['pool'], applies: v => !ownSets(v),
+      id: 'pool', label: t('lblStartingPool'), hint: t('lblWebQuestPoolHint'), fields: ['pool'], applies: v => !ownSets(v),
       answer: v => nameOf(POOLS, v.pool),
       render: (_, set) => (
-        <div class="tiles">{POOLS.map(([id, name]) => <button key={id} class="tile-choice" onClick={() => set({ pool: id })}><b>{t(name)}</b></button>)}</div>
+        <div class="tiles">
+          <RandomTile pick={() => set({ pool: anyOf(pools)[0] })} line={t('lblWebQuestPoolRandomLine')} />
+          {POOLS.map(([id, name]) => (
+            <button key={id} class="tile-choice" onClick={() => set({ pool: id })}><b>{t(name)}</b><span>{t(POOL_LINES[id])}</span></button>
+          ))}
+        </div>
       ),
     },
     {
@@ -170,16 +222,17 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       render: (v, set) => <Names names={choicesFor(options, v.pool) ?? []} pick={choice => set({ choice })} />,
     },
     {
-      id: 'distribution', label: t('lblStartingPoolDistribution'), hint: '', fields: ['distribution'], applies: v => ownSets(v) || !fromDeck(v.pool),
+      id: 'distribution', label: t('lblStartingPoolDistribution'), short: t('lblDistribution'), hint: t('lblWebQuestDistributionHint'), fields: ['distribution'], applies: v => ownSets(v) || !fromDeck(v.pool),
       answer: v => (v.distribution ? nameOf(DISTRIBUTIONS, v.distribution.poolType) + (v.distribution.colors ? ` · ${v.distribution.colors.split('').join(' ')}` : '') : null),
       render: (_, set) => <DistributionStep set={distribution => set({ distribution })} />,
     },
     {
-      id: 'prizes', label: t('lblPrizedCards'), hint: t('lblSameAsStartingPool'), fields: ['prizes', 'allowUnlocks'],
+      id: 'prizes', label: t('lblPrizedCards'), hint: t('lblWebQuestPrizesHint'), fields: ['prizes', 'allowUnlocks'],
       answer: v => nameOf(PRIZES, v.prizes),
       render: (v, set) => (
         <div class="qu-dist">
           <div class="tiles">
+            <RandomTile pick={() => set({ prizes: anyOf(prizes)[0], allowUnlocks: v.allowUnlocks ?? true })} />
             {PRIZES.map(([id, name]) => <button key={id} class="tile-choice" onClick={() => set({ prizes: id, allowUnlocks: v.allowUnlocks ?? true })}><b>{t(name)}</b></button>)}
           </div>
           <label class="qu-check"><input type="checkbox" checked={v.allowUnlocks ?? true} onChange={e => setValue({ ...v, allowUnlocks: e.currentTarget.checked })} /> {t('lblAllowUnlockAdEd')}</label>
@@ -192,7 +245,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       render: (v, set) => <Names names={prizesFrom(v) ?? []} pick={prizeFormat => set({ prizeFormat })} />,
     },
     {
-      id: 'name', label: t('MsgQuestNewName'), short: t('lblWebQuestName'), hint: '', fields: [],
+      id: 'name', label: t('MsgQuestNewName'), short: t('lblWebQuestName'), hint: t('lblWebQuestNameHint'), fields: [],
       answer: () => null,
       render: () => (
         <form class="rows" onSubmit={e => { e.preventDefault(); start(); }}>
@@ -203,16 +256,19 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
   ];
   const ticket: Ticket<NewValue> = {
     kicker: t('lblWebQuestNew'),
-    title: () => name.trim() || t('lblQuestMode'),
+    title: v => name.trim() || worldLabel(worldOf(v)) || t('lblQuestMode'),
+    picture: () => <div class="qu-ticket-art" style={{ backgroundImage: `url("${artUrl(QUEST_ART)}")` }} />,
     rows: v => [
       [t('lblDifficulty'), difficulty?.name ?? null],
-      [t('lblWebMatchBarMode'), v.fantasy === undefined ? null : v.fantasy ? t('rbFantasyMode') : t('lblClassicMode')],
-      [t('lblStartingWorld'), worldOf(v) ?? null],
-      [t('lblStartingPool'), ownSets(v) ? worldOf(v) ?? null : v.choice ?? nameOf(POOLS, v.pool)],
+      [t('lblWebMatchBarMode'), v.fantasy === undefined ? null : (v.fantasy ? t('rbFantasyMode') : t('lblClassicMode')) + (v.commander ? ` · ${t('rbCommanderSubformat')}` : '')],
+      [t('lblStartingWorld'), worldLabel(worldOf(v))],
+      [t('lblStartingPool'), ownSets(v) ? worldLabel(worldOf(v)) : v.choice ?? nameOf(POOLS, v.pool)],
       [t('lblPrizedCards'), v.prizeFormat ?? nameOf(PRIZES, v.prizes)],
       [t('lblStartingCredits'), difficulty ? formatNumber(difficulty.credits) : null],
+      [t('lblWebQuestStartingCards'), difficulty ? t('lblWebQuestStartingCardsLine', difficulty.commons, difficulty.uncommons, difficulty.rares) : null],
     ],
-    note: t('lblWebQuestTicketNote'),
+    note: '',
+    extra: <button class="ticket-prefs" onClick={randomAll}><Icon d={ICONS.dice} />{t('lblWebQuestRandomAll')}</button>,
   };
   return (
     <div class="setup qu-new-quest">

@@ -332,7 +332,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
             final QuestEventDuel duel = offered.get(i);
             // The random opponent is a surprise, so none of its deck is shown
             final boolean random = !duel.showDifficulty();
-            rows.add(new QuestDuelRow(i, duel.getTitle(), random ? 0 : duel.getDifficulty().ordinal() + 1, duel.getDescription(),
+            rows.add(new QuestDuelRow(i, duel.getTitle(), random ? 0 : duel.getDifficulty().ordinal() + 1, description(duel.getDescription()),
                     random ? "" : DeckFacts.colors(duel.getEventDeck()), random ? null : face(duel.getEventDeck()), random));
         }
         final QuestAchievements record = quest.getAchievements();
@@ -354,12 +354,18 @@ public final class QuestGame implements Campaign, IHasForgeLog {
                     : text.getMessage("lblnextChallengeInWins2").replace("%n", String.valueOf(wins));
         }
         final Deck deck = QuestUtil.getCurrentDeck();
-        String problem = deck == null ? text.getMessage("lblBuildAndSelectaDeck") : null;
+        String problem = deck == null ? text.getMessage("lblWebQuestNoDeckLine") : null;
         if (deck != null && FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)) {
             problem = QuestUtil.getDeckConformanceProblemsBeforeGame(deck);
         }
         return new QuestDuels(rows, record.getWin(), record.getLost(), record.getWinStreakCurrent(), record.getWinStreakBest(), next,
-                pets, lengths, quest.getMatchLength(), deck == null ? "" : deck.getName(), problem, canUnlock());
+                pets, lengths, quest.getMatchLength(), deck == null ? "" : deck.getName(), problem, canUnlock(),
+                quest.getWorld() == null ? "" : quest.getWorld().getName().replace(" (*)", ""));
+    }
+
+    /** Many generated world duels name their source deck file as the description. A player has no use for a path, so it is not shown. */
+    private static String description(final String text) {
+        return text == null || text.endsWith(".dck") ? "" : text;
     }
 
     /** Whether Unlock Sets is offered, by the same rule desktop uses to show its button. */
@@ -407,7 +413,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         if (quest.getMode() == QuestMode.Fantasy) {
             balances.add(new Balance("ICO_QUEST_LIFE", quest.getAssets().getLife(quest.getMode()), text.getMessage("lblLife"), null, null, null));
         }
-        return new CampaignBar(quest.getName(), quest.getRank() + " · " + world(quest.getWorld() == null ? null : quest.getWorld().getName()), balances, Map.of());
+        return new CampaignBar(quest.getName(), quest.getRank(), balances, Map.of());
     }
 
     @Override
@@ -440,7 +446,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
                 continue;
             }
             rows.add(new QuestChallengeRow(c.getId(), c.getTitle(), c.getDifficulty() == null ? 0 : c.getDifficulty().ordinal() + 1,
-                    c.getDescription(), face(c.getEventDeck()), c.getAILife(), c.getHumanLife(), c.getCreditsReward(),
+                    description(c.getDescription()), face(c.getEventDeck()), c.getAILife(), c.getHumanLife(), c.getCreditsReward(),
                     c.getCardRewardList() == null ? List.of() : c.getCardRewardList().stream().map(InventoryItem::getName).toList(),
                     c.isRepeatable(), c.getHumanExtraCards(), c.getAiExtraCards(), c.getHumanDeck() != null));
         }

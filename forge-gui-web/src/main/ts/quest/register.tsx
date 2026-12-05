@@ -3,6 +3,7 @@ import { t } from '../text';
 import { registerMode } from '../campaign/modes';
 import { Quest } from './quest';
 import { TournamentDrafted } from './tournamentdrafted';
+import { QUEST_ART } from './new';
 import type { Model } from '../model';
 import type { QuestBazaar, QuestChallenges, QuestCreate, QuestDecks, QuestDuels, QuestOptions, QuestSaves, QuestTournaments } from '../protocol';
 
@@ -123,7 +124,7 @@ registerMode({
   }),
   Page: Quest,
   tile: {
-    icon: ICON, art: "c:Explorer's Scope|CMM|1", name: 'lblQuestMode', blurb: 'lblWebQuestBlurb', order: 2,
+    icon: ICON, art: QUEST_ART, name: 'lblQuestMode', blurb: 'lblWebQuestBlurb', order: 2,
   },
   draft: () => ({ Done: TournamentDrafted, leaveText: 'lblLeaveDraftConfirm' }),
   ending: (_model, actions, _result, panel, redraw) => ({
