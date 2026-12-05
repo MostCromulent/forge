@@ -1,5 +1,7 @@
 package forge.web.campaign.quest;
 
+import forge.StaticData;
+import forge.card.CardEdition;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.gamemodes.quest.QuestController;
@@ -16,7 +18,6 @@ import forge.gamemodes.quest.bazaar.QuestStallDefinition;
 import forge.gamemodes.quest.data.QuestAssets;
 import forge.item.InventoryItem;
 import forge.item.PaperCard;
-import forge.itemmanager.SItemManagerUtil;
 import forge.util.ItemPool;
 import forge.util.Localizer;
 import forge.web.WebGuiBase;
@@ -34,6 +35,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /** Quest's two shops, as QuestGame offers them: the spell shop, which buys and sells cards, and the bazaar's stalls. */
 final class QuestShop {
@@ -146,6 +148,11 @@ final class QuestShop {
         return card.getImageKey(false) + (card.isFoil() ? "|foil" : "");
     }
 
+    private static String setName(final PaperCard card) {
+        final CardEdition edition = StaticData.instance().getEditions().get(card.getEdition());
+        return edition == null ? card.getEdition() : edition.getName();
+    }
+
     private static int copies(final ItemPool<? extends InventoryItem> pool) {
         int n = 0;
         for (final Map.Entry<? extends InventoryItem, Integer> e : pool) {
@@ -174,9 +181,11 @@ final class QuestShop {
         // Without this the shop's statics are unset, and every card would sell for 1 credit
         final double multiplier = QuestSpellShop.updateMultiplier();
         final Map<PaperCard, Integer> using = shop ? Map.of() : decksUsing();
-        final CataloguePage page = CardCatalog.of(shop ? cardsIn(stock) : cardsIn(owned)).query(q.request(), new CardCatalog.Query(q.text(),
+        final List<PaperCard> listed = (shop ? cardsIn(stock) : cardsIn(owned)).stream().filter(c -> q.group() == null || q.group().equals(setName(c))).toList();
+        final CataloguePage page = CardCatalog.of(listed).query(q.request(), new CardCatalog.Query(q.text(),
                 q.colours(), q.type(), q.filters(), q.sort(), q.offset(), true, null), c -> null, null, name -> 0, c -> shop
-                ? new CardCatalog.Extra(null, QuestSpellShop.getCardValue(c), stock.count(c), owned.count(c), null, key(c))
+                ? new CardCatalog.Extra(null, QuestSpellShop.getCardValue(c), stock.count(c), owned.count(c),
+                        Localizer.getInstance().getMessage("lblWebQuestSellsFor", salePrice(c, multiplier)), key(c))
                 : new CardCatalog.Extra(QuestGame.quest().getCards().isNew(c) ? Boolean.TRUE : null, salePrice(c, multiplier), owned.count(c), null,
                         !using.containsKey(c) ? null : using.get(c) == 1 ? Localizer.getInstance().getMessage("lblWebQuestInOneDeck")
                         : Localizer.getInstance().getMessage("lblWebQuestInDecks", using.get(c)), key(c)));
@@ -206,7 +215,11 @@ final class QuestShop {
         final List<CatalogueRow> extraRows = CardCatalog.rows(cardsIn(extras),
                 c -> new CardCatalog.Extra(null, salePrice(c, multiplier), extras.count(c), null, null, key(c)));
         // Count copies, not cards, so a trade of part of a stack changes the count. A changed count tells the page its lists changed
-        return new Trading(List.of(new TradeList("shop", copies(stock)), new TradeList("inventory", copies(owned))), note, null,
+        // The sets of every card in either list, for the set filter
+        final Set<String> sets = new TreeSet<>();
+        cardsIn(stock).forEach(c -> sets.add(setName(c)));
+        cardsIn(owned).forEach(c -> sets.add(setName(c)));
+        return new Trading(List.of(new TradeList("shop", copies(stock)), new TradeList("inventory", copies(owned))), note, List.copyOf(sets),
                 products, extraRows);
     }
 
@@ -228,9 +241,7 @@ final class QuestShop {
         if (buying) {
             final long short_ = QuestSpellShop.getTotalBuyCost(chosen) - QuestGame.quest().getAssets().getCredits();
             if (short_ > 0) {
-                // Quest's own sentence
-                return "You need " + short_ + " more credits to purchase the following "
-                        + SItemManagerUtil.getItemDisplayString(chosen.toFlatList(), 1, true).toLowerCase() + ".\n" + SItemManagerUtil.buildDisplayList(chosen);
+                return Localizer.getInstance().getMessage("lblWebQuestCreditsShort", short_);
             }
             QuestSpellShop.buyItems(chosen);
             QuestGame.quest().getCards().removeFromShop(chosen);

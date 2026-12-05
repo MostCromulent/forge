@@ -29,6 +29,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -164,7 +165,7 @@ public final class CardCatalog {
         }
         final List<Hit> ordered;
         if (text.isEmpty()) {
-            matches.sort(Comparator.comparing(Hit::row, order(q.sort())));
+            matches.sort(hitOrder(q.sort(), extras));
             ordered = matches;
         } else {
             // The same rule as the browser's own search boxes: names that start with the text come first, shortest first
@@ -262,6 +263,23 @@ public final class CardCatalog {
             case "land" -> type.isLand();
             default -> true;
         };
+    }
+
+    /** The rows' order. A trade list can also sort by its own values: price high to low, cards not owned first, or new cards first. */
+    private static Comparator<Hit> hitOrder(final String sort, final Function<PaperCard, Extra> extras) {
+        final Comparator<Hit> rows = Comparator.comparing(Hit::row, order(sort));
+        if (extras == null || !List.of("price", "owned", "new").contains(sort)) {
+            return rows;
+        }
+        final Map<PaperCard, Extra> seen = new HashMap<>();
+        final Function<Hit, Extra> extra = h -> seen.computeIfAbsent(h.row().card(), extras);
+        final Comparator<Hit> byPrice = Comparator.comparingInt(h -> -(extra.apply(h).value() == null ? 0 : extra.apply(h).value()));
+        final Comparator<Hit> first = switch (sort) {
+            case "owned" -> Comparator.<Hit>comparingInt(h -> extra.apply(h).owned() != null && extra.apply(h).owned() > 0 ? 1 : 0).thenComparing(byPrice);
+            case "new" -> Comparator.<Hit>comparingInt(h -> Boolean.TRUE.equals(extra.apply(h).isNew()) ? 0 : 1).thenComparing(byPrice);
+            default -> byPrice;
+        };
+        return first.thenComparing(rows);
     }
 
     private static Comparator<Row> order(final String sort) {

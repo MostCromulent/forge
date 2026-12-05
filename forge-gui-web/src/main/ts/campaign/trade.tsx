@@ -19,8 +19,12 @@ import { Select } from '../select';
 /** A mode's name for one of its lists, and the text it shows for trading from that list. */
 export interface TradeWords {
   label: string;
-  /** The title of the selection bar and of the confirm dialog, for n cards picked. */
+  /** The selection bar's label for n cards picked. The price follows it. */
   verb: (n: number) => string;
+  /** The confirm dialog's title for n cards picked. Without it the dialog uses verb. */
+  title?: (n: number) => string;
+  /** The orders this list offers, the first being its default. Without them the list is in name order. */
+  sorts?: [string, TextKey][];
   /** The text under a card: what it costs or pays in this list. The token marks where the currency symbol goes. */
   row: (price: string) => string;
   /** The confirm dialog's sentence for n cards at this total. The token marks where the symbol goes. */
@@ -34,10 +38,12 @@ export interface TradeWords {
 }
 
 /** A picked card printing or product, with the key a trade uses for it and the number picked. */
-export interface Pick { key: string; name: string; value: number; count: number; most: number }
+export interface Pick { key: string; name: string; value: number; count: number; most: number; note?: string }
 
 /** Makes a pick from a row, of one copy by default. most is the number its list holds. */
-export const pickOf = (row: CatalogueRow, count = 1): Pick => ({ key: keyOf(row), name: row.name, value: row.value ?? 0, count, most: row.count ?? 1 });
+export const pickOf = (row: CatalogueRow, count = 1): Pick => ({ key: keyOf(row), name: row.name, value: row.value ?? 0, count, most: row.count ?? 1, note: row.note ?? undefined });
+
+const RARITIES: [string, TextKey][] = [['common', 'lblCommon'], ['uncommon', 'lblUncommon'], ['rare', 'lblRare'], ['mythic', 'lblMythic']];
 
 /** The key for a row in a trade. It is the server's key when the image key is not enough, as for a foil. Otherwise it is the image key. */
 const keyOf = (row: CatalogueRow): string => row.key ?? row.image;
@@ -63,7 +69,7 @@ function Owned({ n }: { n: number }) {
 }
 
 /** The keys of words are the lists, in that order. Each key is also the source used to request that list's cards. */
-export function TradePage({ model, actions, icon, iconLabel, token, words, types, groupLabel, blocked, top }: {
+export function TradePage({ model, actions, icon, iconLabel, token, words, types, groupLabel, blocked, rarities, top }: {
   model: Model; actions: Actions;
   /** The currency's skin icon, its name as alt text, and the token that marks where a sentence names it. */
   icon: string; iconLabel: string; token: string;
@@ -72,8 +78,10 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
   groupLabel?: string;
   /** The badge on a card that cannot be picked. */
   blocked: string;
-  /** What a list shows above its cards. It gets the picks, a function to pick or unpick one, and a function to confirm a set of picks at once. */
-  top?: (source: string, picked: Map<string, Pick>, toggle: (pick: Pick) => void, askAbout: (picks: Pick[]) => void) => ComponentChildren;
+  /** Whether the lists can be filtered by rarity. */
+  rarities?: boolean;
+  /** What a list shows above its cards. It gets the picks, a function to pick or unpick one, a function to confirm a set of picks at once, and the search text. */
+  top?: (source: string, picked: Map<string, Pick>, toggle: (pick: Pick) => void, askAbout: (picks: Pick[]) => void, text: string) => ComponentChildren;
 }) {
   const info = model.trading;
   const [source, setSource] = useState(Object.keys(words)[0]);
@@ -82,10 +90,13 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
   const [colours, setColours] = useState<Set<string>>(() => new Set());
   const [type, setType] = useState('any');
   const [group, setGroup] = useState('');
+  const [rarity, setRarity] = useState('');
+  const firstSort = (list: string) => words[list].sorts?.[0][0] ?? 'name';
+  const [sort, setSort] = useState(() => firstSort(source));
   /** The picks, by the key from keyOf. For most cards this is the image key, which names the printing. */
   const [picked, setPicked] = useState<Map<string, Pick>>(() => new Map());
   const [asking, setAsking] = useState(false);
-  const query = { text, colours: [...colours].join(''), type, filters: '', sort: 'name', showAll: true, source, group: group || undefined };
+  const query = { text, colours: [...colours].join(''), type, filters: rarity ? `r:${rarity}` : '', sort, showAll: true, source, group: group || undefined };
   const sizes = info?.lists.map(l => l.count).join(',');
   const priced = (sentence: string) => {
     const [before, after] = sentence.split(token);
@@ -97,8 +108,9 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
   const page = model.catalogue?.source === source ? model.catalogue : null;
   const rows = page?.rows ?? [];
   // A trade changes the lists. Their sizes show the change, so the sizes are a dependency
-  const more = useCataloguePages(actions, query, page, [text, query.colours, type, group, source, sizes]);
+  const more = useCataloguePages(actions, query, page, [text, query.colours, type, group, rarity, sort, source, sizes]);
   useEffect(() => { setPicked(new Map()); setAsking(false); }, [source, sizes]);
+  useEffect(() => setSort(firstSort(source)), [source]);
   /** The fades of the cards a trade took. The next page of cards ends them, because a card with copies left stays in it. */
   const leaving = useRef<Animation[]>([]);
   useEffect(() => {
@@ -125,6 +137,26 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
   const title = said.verb(n);
   const have = balance(model.campaignBar, icon);
   const short = said.pays ? 0 : total - have;
+  // A purchase sends its cards to the other list's tab, which pulses as they reach it
+  const sendOff = () => {
+    const to = document.querySelector('.camp-coll-bar .seg button[aria-pressed="false"]');
+    if (!to || reducedMotion()) return;
+    const end = to.getBoundingClientRect();
+    chosen.forEach((c, i) => {
+      const el = document.querySelector(`[data-pick="${CSS.escape(c.key)}"]`);
+      const pic = el?.querySelector<HTMLElement>('.camp-pic, .qu-product-pic') ?? null;
+      if (!pic) return;
+      const r = pic.getBoundingClientRect();
+      const ghost = pic.cloneNode(true) as HTMLElement;
+      ghost.classList.add('camp-ghost');
+      Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+      document.body.append(ghost);
+      const dx = end.left + end.width / 2 - (r.left + r.width / 2), dy = end.top + end.height / 2 - (r.top + r.height / 2);
+      ghost.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(.12)`, opacity: .4 }],
+        { duration: 550, delay: i * 60, easing: 'cubic-bezier(.5,0,.3,1)' }).finished.then(() => ghost.remove(), () => ghost.remove());
+    });
+    to.animate([{}, { transform: 'scale(1.1)', boxShadow: '0 0 0 2px var(--accent-2)' }, {}], { duration: 350, delay: 550 + (chosen.length - 1) * 60 });
+  };
   // The bar keeps the old balance and counts each card's price as it arrives
   const payOut = () => {
     let shown = balance(model.campaignBar, icon);
@@ -159,12 +191,19 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
         <input class="find" type="search" placeholder={t('lblSearch')} autocomplete="off" value={typed} onInput={e => setTyped(e.currentTarget.value)} />
         <ColourToggles label={t('lblColors')} colourless pressed={c => colours.has(c)} toggle={c => setColours(toggled(colours, c))} />
         <Select label={t('lblCardType')} value={type} change={setType} choices={types.map(([id, name]) => ({ value: id, label: t(name) }))} />
+        {rarities && (
+          <Select label={t('lblRarity')} value={rarity} change={setRarity} choices={[{ value: '', label: t('lblWebTradeAnyRarity') }, ...RARITIES.map(([id, name]) => ({ value: id, label: t(name) }))]} />
+        )}
         {groupLabel && (
           <Select label={groupLabel} value={group} change={setGroup} choices={[{ value: '', label: groupLabel }, ...(info?.groups ?? []).map(g => ({ value: g, label: g }))]} />
         )}
-        {info && <span class="camp-coll-note">{info.note}</span>}
+        {said.sorts && (
+          <Select cls="sort-by" label={t('lblSort')} value={sort} change={setSort} choices={said.sorts.map(([id, name]) => ({ value: id, label: t('lblWebSortBy', t(name)) }))} />
+        )}
+        {/* What selling pays matters only on a list that pays */}
+        {info && said.pays && <span class="camp-coll-note">{info.note}</span>}
       </div>
-      {top?.(source, picked, toggle, askAbout)}
+      {top?.(source, picked, toggle, askAbout, text)}
       <div class="camp-coll-grid" onScroll={more}>
         {page && page.total === 0 && <p class="none-found">{t('lblWebCatalogueNoMatchHint')}</p>}
         {rows.map(row => {
@@ -201,22 +240,32 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
       {chosen.length > 0 && (
         <div class="camp-sel-bar">
           <button onClick={() => setPicked(new Map())}>{t('lblCancel')}</button>
-          <button class="primary" disabled={short > 0} title={short > 0 ? said.short?.(short) : undefined} onClick={() => setAsking(true)}>
+          <button class="primary" disabled={short > 0} onClick={() => setAsking(true)}>
             {title}<img class="camp-shard" alt={iconLabel} src={skinIconUrl(icon)} />{formatNumber(total)}
           </button>
+          {!said.pays && (short > 0
+            ? said.short && <span class="camp-sel-left short">{said.short(short)}</span>
+            : <span class="camp-sel-left">{priced(`${token} ${t('lblWebTradeLeftAfter', formatNumber(have - total))}`)}</span>)}
         </div>
       )}
       {asking && (
         <Backdrop dismiss={() => setAsking(false)}>
           <div class="dialog camp-exile">
-            <h3>{title}</h3>
+            <h3>{said.title?.(n) ?? title}</h3>
             <p class="camp-exile-total">{priced(said.confirm(n, formatNumber(total)))}</p>
             <ul class="camp-cards-list">
-              {chosen.map(c => <li key={c.key}>{c.count > 1 ? `${c.name} ×${c.count}` : c.name}<span>{priced(`${token} ${formatNumber(c.value * c.count)}`)}</span></li>)}
+              {chosen.map(c => (
+                <li key={c.key}>
+                  {c.count > 1 ? `${c.name} ×${c.count}` : c.name}
+                  {/* Selling a card a deck uses takes it out of that deck, so the dialog says so */}
+                  {said.pays && c.note && <em class="camp-cards-warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 10v5M12 18h.01" /></svg>{c.note}</em>}
+                  <span>{priced(`${token} ${formatNumber(c.value * c.count)}`)}</span>
+                </li>
+              ))}
             </ul>
             <div class="actions">
               <button onClick={() => setAsking(false)}>{t('lblCancel')}</button>
-              <button class="primary" onClick={() => { setAsking(false); if (said.pays) payOut(); actions.trade(source, chosen.map(c => ({ key: c.key, count: c.count }))); }}>{t('lblOK')}</button>
+              <button class="primary" onClick={() => { setAsking(false); if (said.pays) payOut(); else sendOff(); actions.trade(source, chosen.map(c => ({ key: c.key, count: c.count }))); }}>{t('lblOK')}</button>
             </div>
           </div>
         </Backdrop>

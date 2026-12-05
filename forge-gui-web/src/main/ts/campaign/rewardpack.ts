@@ -1,6 +1,6 @@
 // A booster pack above its cards, animated in code with the Web Animations API. The server decides which cards it holds
 
-import { skinIconUrl, imageUrl } from '../images';
+import { skinIconUrl, imageUrl, hideOnError } from '../images';
 import { artUrl } from '../sleeves';
 import { CHAOS_MARK } from './rewardwheel';
 import type { PackCard } from '../protocol';
@@ -61,9 +61,11 @@ export function mountPack(host: HTMLElement, spec: PackSpec, hooks: PackHooks): 
   const cards = spec.cards;
   const up = new Set<number>();
   const slots = cards.map((c, i) => {
-    const face = el('div.camp-rv-face');
+    // The card's name sits under its picture, so a picture not downloaded yet leaves the name and not a broken image
+    const face = el('div.camp-rv-face', {}, el('span.nm', {}, c.name));
     const img = document.createElement('img');
     img.alt = c.name;
+    hideOnError(img);
     img.src = imageUrl(c.image);
     face.append(img);
     const plus = c.shards ? el('span.camp-rv-plus', {}, '+') : null;

@@ -257,6 +257,7 @@ function PackStop({ step, release, next }: { step: RewardStep; release: (shards:
     // A click anywhere while the cards are moving or flipping shows them all at once
     <div class="camp-pack-stop" onClick={() => { if (phase === 'opening') pack.current?.finish(); }}>
       <h3>{title}</h3>
+      {step.pack && !step.chaos && <p class="camp-pack-name">{step.pack}</p>}
       <div class="camp-pack-host" ref={host} />
       <div class="camp-reveal-foot">
         {phase === 'shown' && duplicates > 0 && (

@@ -111,6 +111,7 @@ html[data-motion="reduced"] .camp-gift.tally :is(.camp-gift-what img, .camp-gift
 
 .camp-pack-stop { width: min(1080px, 100%); display: grid; justify-items: center; gap: 14px; }
 .camp-pack-stop h3 { margin: 0; font: 700 20px/1.2 Georgia, "Times New Roman", serif; letter-spacing: .04em; }
+.camp-pack-name { margin: -8px 0 0; color: var(--muted); font-size: 13px; }
 .camp-pack-host { width: 100%; }
 .camp-dup-line { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
 .camp-dup-line img { width: 18px; height: 18px; }
@@ -126,7 +127,8 @@ html[data-motion="reduced"] .camp-gift.tally :is(.camp-gift-what img, .camp-gift
 .camp-rv-in { transform-style: preserve-3d; transform: rotateY(180deg); }
 .camp-rv-card.up .camp-rv-in { transform: rotateY(0deg); }
 .camp-rv-face { position: absolute; inset: 0; border-radius: 6px; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 5px 14px #000b; overflow: hidden; background: #141a26; }
-.camp-rv-face img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.camp-rv-face img { position: relative; width: 100%; height: 100%; display: block; object-fit: cover; }
+.camp-rv-face .nm { position: absolute; left: 8px; right: 8px; top: 8px; font-size: 12px; color: var(--muted); }
 .camp-rv-back { transform: rotateY(180deg); border: 1px solid #574319; background: radial-gradient(circle, #f0c05a55 0 9%, transparent 10%), repeating-linear-gradient(135deg, #2d2513 0 8px, #251e0f 8px 16px); }
 /* A rare or mythic gets the moving light of a card playable from another zone (hand.css), in its rarity's colour, so it does not read as a selection */
 .camp-rv-card.rare { --rise: var(--gold); }
@@ -234,7 +236,7 @@ html[data-motion="reduced"] .camp-gift.tally :is(.camp-gift-what img, .camp-gift
 .camp-cc .camp-pic { position: relative; display: block; flex: none; width: 100%; aspect-ratio: 63 / 88; border-radius: 7px; background: var(--surface-2); box-shadow: 0 4px 12px #0009; overflow: hidden; }
 .camp-cc .camp-pic .nm { position: absolute; left: 9px; right: 9px; top: 9px; font-size: 12px; color: var(--muted); }
 .camp-cc .camp-pic img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.camp-cc .val { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 2px; font-variant-numeric: tabular-nums; }
+.camp-cc .val { font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 4px; padding: 0 2px; font-variant-numeric: tabular-nums; }
 .camp-cc.sel .camp-pic { box-shadow: 0 0 0 3px var(--accent-2), 0 0 18px var(--accent-glow); }
 .camp-cc.sel::after { content: '\2713'; position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-2); color: #1a1405; font-weight: 800; font-size: 13px; box-shadow: 0 2px 6px #000c; }
 .camp-cc.used .camp-pic img { filter: brightness(.6); }
@@ -245,7 +247,8 @@ html[data-motion="reduced"] .camp-gift.tally :is(.camp-gift-what img, .camp-gift
 .camp-cc-slot { position: relative; display: grid; gap: 6px; align-content: start; }
 .camp-stock { position: absolute; right: 6px; top: 6px; padding: 2px 7px; border-radius: 999px; background: #0b0e14e6; border: 1px solid var(--line-bright); font-size: 11px; font-weight: 700; }
 .camp-cc.sel .camp-stock { right: 34px; }
-.camp-cc-note { margin-left: auto; }
+/* A note such as what a card sells for, or the decks it is in, takes its own line under the price */
+.camp-cc-note { flex-basis: 100%; text-align: center; font-size: 10.5px; }
 .camp-owned { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
 .camp-owned i { width: 7px; height: 9px; border-radius: 1.5px; box-shadow: inset 0 0 0 1px var(--line-bright); }
 .camp-owned i.on { background: var(--text); box-shadow: none; }
@@ -258,11 +261,18 @@ html[data-motion="reduced"] .camp-gift.tally :is(.camp-gift-what img, .camp-gift
 .camp-sel-bar { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 18px; border-radius: 12px; background: var(--surface-3); border: 1px solid var(--accent-2); box-shadow: 0 16px 44px #000d; font-size: 13.5px; }
 .camp-sel-bar .primary { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
 .camp-sel-bar .camp-shard { width: 16px; height: 16px; margin-left: 8px; }
+.camp-sel-left { display: inline-flex; align-items: center; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.camp-sel-left .camp-shard { width: 14px; height: 14px; margin: 0 4px 0 0; }
+.camp-sel-left.short { color: var(--danger); font-weight: 600; }
 .camp-exile-total { margin: 0; font-size: 14px; }
 .camp-exile-total .camp-shard { width: 18px; height: 18px; vertical-align: -3px; }
 .camp-cards-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; max-height: 46vh; overflow-y: auto; }
 .camp-cards-list li { display: flex; gap: 10px; padding: 5px 10px; border-radius: 6px; background: var(--surface-2); }
 .camp-cards-list li span { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.camp-cards-warn { display: inline-flex; align-items: center; gap: 4px; font-style: normal; font-size: 12px; color: var(--danger); }
+.camp-cards-warn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* A bought card's picture on its way to the other list's tab */
+.camp-ghost { position: fixed; z-index: 80; margin: 0; pointer-events: none; transform-origin: center; }
 
 @keyframes camp-breathe { 50% { opacity: .6; } }
 
