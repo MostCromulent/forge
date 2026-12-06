@@ -27,6 +27,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.DelayedReveal;
 import forge.game.player.IHasIcon;
 import forge.game.player.PlayerView;
+import forge.game.spellability.OptionalCostValue;
 import forge.game.spellability.SpellAbilityView;
 import forge.game.spellability.StackItemView;
 import forge.game.zone.ZoneType;
@@ -809,7 +810,7 @@ public class WebGuiGame extends NetworkGuiGame {
             ask(skipper == null ? shown : shown.warningOf(skipper), v -> true);
             return new ArrayList<>();
         }
-        if (asksOptionalCosts(message)) {
+        if (isOptionalCosts(choices)) {
             return askCosts(message, choices);
         }
         final int need = Math.min(Math.max(min, 0), choices.size());
@@ -910,9 +911,8 @@ public class WebGuiGame extends NetworkGuiGame {
                 at == null ? null : at.x(), at == null ? null : at.y(), onDefault, null);
     }
 
-    /** Whether the host is asking for a spell's optional costs, told by its title because every web seat uses the host's Localizer. */
-    private static boolean asksOptionalCosts(final String title) {
-        return Localizer.getInstance().getMessage("lblChooseOptionalCosts").equals(title);
+    private static boolean isOptionalCosts(final List<?> choices) {
+        return !choices.isEmpty() && choices.get(0) instanceof OptionalCostValue;
     }
 
     /** Asks for any of a spell's optional costs, where none is an answer because the spell is already being cast. */
@@ -932,7 +932,7 @@ public class WebGuiGame extends NetworkGuiGame {
     @Override
     public <T> OrderResult<T> order(final String title, final String top, final int remainingObjectsMin, final int remainingObjectsMax, final List<T> sourceChoices, final List<T> destChoices, final CardView referenceCard, final boolean sideboardingMode, final boolean showRememberCheckbox) {
         // The host asks for two or more optional costs as an order with no order to choose
-        if (asksOptionalCosts(title) && (destChoices == null || destChoices.isEmpty())) {
+        if (isOptionalCosts(sourceChoices) && (destChoices == null || destChoices.isEmpty())) {
             return new OrderResult<>(askCosts(title, sourceChoices), false);
         }
         final List<T> items = new ArrayList<>(sourceChoices);
