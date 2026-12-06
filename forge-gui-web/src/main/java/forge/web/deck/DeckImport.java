@@ -161,7 +161,7 @@ public final class DeckImport {
                 notImported++;
                 problems.add(new ImportProblem(i, Localizer.getInstance().getMessage("lblWebImportLineCard", i + 1, first.getName()),
                         Localizer.getInstance().getMessage(DeckEditor.NOT_OWNED),
-                        List.of(new ImportFix(ImportFixKind.leaveOut, Localizer.getInstance().getMessage("lblWebImportLeaveOut"), null))));
+                        List.of(new ImportFix(ImportFixKind.leaveOut, null))));
                 continue;
             }
             kinds[i] = ImportLineKind.read;
