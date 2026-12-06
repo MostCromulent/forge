@@ -7,7 +7,7 @@ import { QUEST_ART } from './new';
 import type { Model } from '../model';
 import type { QuestBazaar, QuestChallenges, QuestCreate, QuestDecks, QuestDuels, QuestOptions, QuestSaves, QuestTournaments } from '../protocol';
 
-export type QuestTab = 'duels' | 'challenges' | 'tournaments' | 'decks' | 'shop' | 'bazaar' | 'stats';
+export type QuestTab = 'duels' | 'challenges' | 'tournaments' | 'decks' | 'shop' | 'collection' | 'bazaar' | 'stats';
 
 declare module '../model' {
   interface Model {

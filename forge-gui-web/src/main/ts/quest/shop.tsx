@@ -130,6 +130,7 @@ function Products({ products, picked, toggle, have, text }: {
   );
 }
 
+/** The cards and products for sale. A purchase goes to the Collection tab. */
 export function Shop({ model, actions }: { model: Model; actions: Actions }) {
   const words: Record<string, TradeWords> = {
     shop: {
@@ -143,6 +144,18 @@ export function Shop({ model, actions }: { model: Model; actions: Actions }) {
       count: n => t('lblWebCatalogueLeft', n),
       short: n => t('lblWebQuestCreditsShort', formatNumber(n)),
     },
+  };
+  const products = (picked: Map<string, Pick>, toggle: (pick: Pick) => void, text: string) =>
+    ({ products: model.trading?.products ?? [], picked, toggle, have: balance(model.campaignBar, CREDITS), text });
+  return <TradePage model={model} actions={actions} icon={CREDITS} iconLabel={t('lblCredits')} token={COIN} words={words}
+    types={TYPES} blocked="" rarities groupLabel={t('lblWebTradeAllSets')} goesTo="collection"
+    side={(_, picked, toggle, text) => !isPortrait() && <Case {...products(picked, toggle, text)} />}
+    top={(_, picked, toggle, __, text) => isPortrait() && <Products {...products(picked, toggle, text)} />} />;
+}
+
+/** The player's cards, where they are sold, as Conquest's Collection is where its cards are exiled. */
+export function Collection({ model, actions }: { model: Model; actions: Actions }) {
+  const words: Record<string, TradeWords> = {
     inventory: {
       label: t('lblYourCards'),
       verb: n => t('lblWebQuestSellN', n),
@@ -158,15 +171,11 @@ export function Shop({ model, actions }: { model: Model; actions: Actions }) {
   const extraCopies = extras.reduce((sum, row) => sum + (row.count ?? 1), 0);
   return <TradePage model={model} actions={actions} icon={CREDITS} iconLabel={t('lblCredits')} token={COIN} words={words}
     types={TYPES} blocked="" rarities groupLabel={t('lblWebTradeAllSets')}
-    side={(source, picked, toggle, text) => source === 'shop' && !isPortrait()
-      && <Case products={model.trading?.products ?? []} picked={picked} toggle={toggle} have={balance(model.campaignBar, CREDITS)} text={text} />}
-    top={(source, picked, toggle, askAbout, text) => (source === 'shop'
-      ? isPortrait() && <Products products={model.trading?.products ?? []} picked={picked} toggle={toggle} have={balance(model.campaignBar, CREDITS)} text={text} />
-      : (
-        <div class="qu-products qu-extras">
-          <button disabled={!extras.length} title={t('lblWebQuestExtrasHint')} onClick={() => askAbout(extras.map(row => pickOf(row, row.count ?? 1)))}>
-            {extraCopies ? t('lblWebQuestSellAllExtrasN', formatNumber(extraCopies)) : t('lblSellAllExtras')}
-          </button>
-        </div>
-      ))} />;
+    top={(_, __, ___, askAbout) => (
+      <div class="qu-products qu-extras">
+        <button disabled={!extras.length} title={t('lblWebQuestExtrasHint')} onClick={() => askAbout(extras.map(row => pickOf(row, row.count ?? 1)))}>
+          {extraCopies ? t('lblWebQuestSellAllExtrasN', formatNumber(extraCopies)) : t('lblSellAllExtras')}
+        </button>
+      </div>
+    )} />;
 }

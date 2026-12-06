@@ -5,7 +5,7 @@ import { CampaignPages, CampaignShelf, CampaignShell, Purse, Stats, slideTab } f
 import { Reveal } from '../campaign/reward';
 import { Duels } from './duels';
 import { Decks } from './decks';
-import { Shop } from './shop';
+import { Collection, Shop } from './shop';
 import { Challenges } from './challenges';
 import { Bazaar } from './bazaar';
 import { Tournaments } from './tournaments';
@@ -17,7 +17,7 @@ import type { QuestSave } from '../protocol';
 import { t, shortDay, type TextKey } from '../text';
 
 const TABS: [QuestTab, TextKey][] = [['duels', 'lblDuels'], ['challenges', 'lblChallenges'], ['tournaments', 'lblTournaments'], ['decks', 'lblQuestDecks'],
-  ['shop', 'lblSpellShop'], ['bazaar', 'lblBazaar'], ['stats', 'lblStatistics']];
+  ['shop', 'lblSpellShop'], ['collection', 'lblCollection'], ['bazaar', 'lblBazaar'], ['stats', 'lblStatistics']];
 /** Only Fantasy mode has the bazaar. A Classic quest is recognised by having no life balance on its bar. */
 const FANTASY_ONLY: QuestTab[] = ['bazaar'];
 
@@ -74,6 +74,7 @@ function Page({ tab, fantasy, model, actions }: { tab: QuestTab; fantasy: boolea
   switch (tab) {
     case 'decks': return <Decks page={model.questDecks!} model={model} actions={actions} />;
     case 'shop': return <Shop model={model} actions={actions} />;
+    case 'collection': return <Collection model={model} actions={actions} />;
     case 'stats': return <Stats model={model} actions={actions} />;
     case 'tournaments': return <Tournaments model={model} page={model.questTournaments!} actions={actions} />;
     case 'challenges': return <Challenges page={model.questChallenges!} duels={model.questDuels!} actions={actions} />;

@@ -69,7 +69,7 @@ function Owned({ n }: { n: number }) {
 }
 
 /** The keys of words are the lists, in that order. Each key is also the source used to request that list's cards. */
-export function TradePage({ model, actions, icon, iconLabel, token, words, types, groupLabel, blocked, rarities, top, side }: {
+export function TradePage({ model, actions, icon, iconLabel, token, words, types, groupLabel, blocked, rarities, top, side, goesTo }: {
   model: Model; actions: Actions;
   /** The currency's skin icon, its name as alt text, and the token that marks where a sentence names it. */
   icon: string; iconLabel: string; token: string;
@@ -84,6 +84,8 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
   top?: (source: string, picked: Map<string, Pick>, toggle: (pick: Pick) => void, askAbout: (picks: Pick[]) => void, text: string) => ComponentChildren;
   /** What a list shows beside its cards. It gets the same as top, without askAbout. */
   side?: (source: string, picked: Map<string, Pick>, toggle: (pick: Pick) => void, text: string) => ComponentChildren;
+  /** The campaign tab that holds what a purchase gets, for a page with one list. Its cards fly to that tab instead of to the other list's. */
+  goesTo?: string;
 }) {
   const info = model.trading;
   const [source, setSource] = useState(Object.keys(words)[0]);
@@ -100,6 +102,10 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
   const [asking, setAsking] = useState(false);
   const query = { text, colours: [...colours].join(''), type, filters: rarity ? `r:${rarity}` : '', sort, showAll: true, source, group: group || undefined };
   const sizes = info?.lists.map(l => l.count).join(',');
+  const sizeOf = (list: string) => {
+    const size = info?.lists.find(l => l.source === list)?.count;
+    return size !== undefined && ` (${formatNumber(size)})`;
+  };
   const priced = (sentence: string) => {
     const [before, after] = sentence.split(token);
     return <>{before}<img class="camp-shard" alt={iconLabel} src={skinIconUrl(icon)} />{after}</>;
@@ -141,7 +147,7 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
   const short = said.pays ? 0 : total - have;
   // A purchase sends its cards to the other list's tab, which pulses as they reach it
   const sendOff = () => {
-    const to = document.querySelector('.camp-coll-bar .seg button[aria-pressed="false"]');
+    const to = document.querySelector(goesTo ? `.camp-tab[data-tab="${goesTo}"]` : '.camp-coll-bar .seg button[aria-pressed="false"]');
     if (!to || reducedMotion()) return;
     const end = to.getBoundingClientRect();
     chosen.forEach((c, i) => {
@@ -189,12 +195,12 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
   return (
     <div class="camp-coll">
       <div class="camp-coll-bar">
-        <span class="seg" role="group">
-          {Object.entries(words).map(([id, w]) => {
-            const size = info?.lists.find(l => l.source === id)?.count;
-            return <button key={id} aria-pressed={id === source} onClick={() => setSource(id)}>{w.label}{size !== undefined && ` (${formatNumber(size)})`}</button>;
-          })}
-        </span>
+        {/* A page with one list names it instead of offering a switch */}
+        {Object.keys(words).length > 1 ? (
+          <span class="seg" role="group">
+            {Object.entries(words).map(([id, w]) => <button key={id} aria-pressed={id === source} onClick={() => setSource(id)}>{w.label}{sizeOf(id)}</button>)}
+          </span>
+        ) : <h2 class="camp-coll-title">{said.label}{sizeOf(source)}</h2>}
         <input class="find" type="search" placeholder={t('lblSearch')} autocomplete="off" value={typed} onInput={e => setTyped(e.currentTarget.value)} />
         <ColourToggles label={t('lblColors')} colourless pressed={c => colours.has(c)} toggle={c => setColours(toggled(colours, c))} />
         <Select label={t('lblCardType')} value={type} change={setType} choices={types.map(([id, name]) => ({ value: id, label: t(name) }))} />
