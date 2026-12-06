@@ -3,7 +3,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { t } from './text';
-import type { Format } from './protocol';
+import type { Format, GameType } from './protocol';
 
 /** A game's deck size in a few words: "60+ cards", "100 cards", or "no deck" when the deck is dealt. */
 function deckMark(format: Format): string {
@@ -37,6 +37,11 @@ export function isCardPool(f: Format): boolean {
 /** The formats a deck can be built for: Constructed and the Commander family, in the Format menu's order. */
 export function deckFormats(formats: readonly Format[]): Format[] {
   return formats.filter(f => !isCardPool(f) && f.deckCards != null);
+}
+
+/** The game a format is played as: its own game type, or Constructed for a legality format. */
+export function gameOf(f: Format): GameType {
+  return isCardPool(f) ? 'Constructed' : f.id as GameType;
 }
 
 /** Draft and Sealed carry their kind of event. A game with no deck size deals its decks, as Momir Basic does */
