@@ -69,7 +69,7 @@ function Owned({ n }: { n: number }) {
 }
 
 /** The keys of words are the lists, in that order. Each key is also the source used to request that list's cards. */
-export function TradePage({ model, actions, icon, iconLabel, token, words, types, groupLabel, blocked, rarities, top }: {
+export function TradePage({ model, actions, icon, iconLabel, token, words, types, groupLabel, blocked, rarities, top, side }: {
   model: Model; actions: Actions;
   /** The currency's skin icon, its name as alt text, and the token that marks where a sentence names it. */
   icon: string; iconLabel: string; token: string;
@@ -82,6 +82,8 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
   rarities?: boolean;
   /** What a list shows above its cards. It gets the picks, a function to pick or unpick one, a function to confirm a set of picks at once, and the search text. */
   top?: (source: string, picked: Map<string, Pick>, toggle: (pick: Pick) => void, askAbout: (picks: Pick[]) => void, text: string) => ComponentChildren;
+  /** What a list shows beside its cards. It gets the same as top, without askAbout. */
+  side?: (source: string, picked: Map<string, Pick>, toggle: (pick: Pick) => void, text: string) => ComponentChildren;
 }) {
   const info = model.trading;
   const [source, setSource] = useState(Object.keys(words)[0]);
@@ -209,38 +211,41 @@ export function TradePage({ model, actions, icon, iconLabel, token, words, types
         {info && said.pays && <span class="camp-coll-note">{info.note}</span>}
       </div>
       {top?.(source, picked, toggle, askAbout, text)}
-      <div class="camp-coll-grid" onScroll={more}>
-        {page && page.total === 0 && <p class="none-found">{t('lblWebCatalogueNoMatchHint')}</p>}
-        {rows.map(row => {
-          const pick = picked.get(keyOf(row));
-          // A card dearer than the whole balance cannot be bought, so it is greyed out and cannot be picked
-          const dear = !said.pays && !pick && (row.value ?? 0) > have;
-          const card = (
-              <button key={keyOf(row)} class={`camp-cc${pick ? ' sel' : ''}${row.problem ? ' used' : ''}${dear ? ' dear' : ''}`} data-pick={keyOf(row)} title={row.problem} data-image={row.image} data-act={t('lblChoose')}
-                aria-pressed={!!pick} aria-disabled={!!row.problem || dear}
-                onClick={() => (row.problem ? showNotice({ t: 'notice', title: row.problem, error: false }) : dear ? undefined : toggle(pickOf(row)))}>
-                <span class="camp-pic"><span class="nm">{row.name}</span><img loading="lazy" alt="" src={imageUrl(row.image)} onError={hideBroken} /></span>
-                {row.isNew && <span class="new-card">{t('lblNew')}</span>}
-                {row.problem && <span class="inuse">{blocked}</span>}
-                {said.count && row.count != null && <span class="camp-stock">{said.count(row.count)}</span>}
-                <span class="val">{priced(said.row(formatNumber(row.value ?? 0)))}{row.owned != null && <Owned n={row.owned} />}{row.note && <span class="camp-cc-note">{row.note}</span>}</span>
-              </button>
-          );
-          // In a list that counts copies, a pick gets a count stepper under the card. Other lists show the card alone
-          if (row.count == null) return card;
-          return (
-            <div key={keyOf(row)} class="camp-cc-slot">
-              {card}
-              {pick && pick.most > 1 && (
-                <span class="camp-step">
-                  <button aria-label={t('lblWebEditorOneFewer', row.name)} disabled={pick.count <= 1} onClick={() => recount(pick, -1)}>&minus;</button>
-                  <b>{t('lblWebNOfM', pick.count, pick.most)}</b>
-                  <button aria-label={t('lblWebEditorOneMore', row.name)} disabled={pick.count >= pick.most} onClick={() => recount(pick, 1)}>+</button>
-                </span>
-              )}
-            </div>
-          );
-        })}
+      <div class="camp-coll-main">
+        <div class="camp-coll-grid" onScroll={more}>
+          {page && page.total === 0 && <p class="none-found">{t('lblWebCatalogueNoMatchHint')}</p>}
+          {rows.map(row => {
+            const pick = picked.get(keyOf(row));
+            // A card dearer than the whole balance cannot be bought, so it is greyed out and cannot be picked
+            const dear = !said.pays && !pick && (row.value ?? 0) > have;
+            const card = (
+                <button key={keyOf(row)} class={`camp-cc${pick ? ' sel' : ''}${row.problem ? ' used' : ''}${dear ? ' dear' : ''}`} data-pick={keyOf(row)} title={row.problem} data-image={row.image} data-act={t('lblChoose')}
+                  aria-pressed={!!pick} aria-disabled={!!row.problem || dear}
+                  onClick={() => (row.problem ? showNotice({ t: 'notice', title: row.problem, error: false }) : dear ? undefined : toggle(pickOf(row)))}>
+                  <span class="camp-pic"><span class="nm">{row.name}</span><img loading="lazy" alt="" src={imageUrl(row.image)} onError={hideBroken} /></span>
+                  {row.isNew && <span class="new-card">{t('lblNew')}</span>}
+                  {row.problem && <span class="inuse">{blocked}</span>}
+                  {said.count && row.count != null && <span class="camp-stock">{said.count(row.count)}</span>}
+                  <span class="val">{priced(said.row(formatNumber(row.value ?? 0)))}{row.owned != null && <Owned n={row.owned} />}{row.note && <span class="camp-cc-note">{row.note}</span>}</span>
+                </button>
+            );
+            // In a list that counts copies, a pick gets a count stepper under the card. Other lists show the card alone
+            if (row.count == null) return card;
+            return (
+              <div key={keyOf(row)} class="camp-cc-slot">
+                {card}
+                {pick && pick.most > 1 && (
+                  <span class="camp-step">
+                    <button aria-label={t('lblWebEditorOneFewer', row.name)} disabled={pick.count <= 1} onClick={() => recount(pick, -1)}>&minus;</button>
+                    <b>{t('lblWebNOfM', pick.count, pick.most)}</b>
+                    <button aria-label={t('lblWebEditorOneMore', row.name)} disabled={pick.count >= pick.most} onClick={() => recount(pick, 1)}>+</button>
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {side?.(source, picked, toggle, text)}
       </div>
       {chosen.length > 0 && (
         <div class="camp-sel-bar">

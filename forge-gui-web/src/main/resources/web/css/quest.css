@@ -45,14 +45,41 @@
 .qu-name input { flex: 1; min-width: 140px; padding: 6px 9px; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; }
 .qu-ask { display: grid; gap: 10px; font-size: 13px; color: var(--muted); }
 
-/* The Spell Shop. A row of packs, boxes and decks is shown above the cards for sale. Each is a short tile, its picture beside its words, so the cards keep the height */
+/* The Spell Shop. On a wide screen the packs, boxes and decks stand in a case beside the cards, a recessed shelf for each kind, lit from above, with a glass ledge under the products and their names and prices below it */
+.camp-coll-main { flex: 1; display: flex; min-height: 0; }
+.camp-coll-main > .camp-coll-grid { min-width: 0; }
+.qu-case-edge { flex: none; width: 17px; position: relative; display: flex; align-items: center; justify-content: center; }
+.qu-case-edge::before { content: ""; position: absolute; top: 14px; bottom: 14px; left: 8px; width: 1px; background: var(--line); }
+.qu-case-edge button { position: relative; width: 9px; height: 40px; min-height: 0; padding: 0; border-radius: 5px; background: var(--surface); cursor: col-resize; touch-action: none; }
+.qu-case { flex: none; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 14px 16px 12px 8px; box-sizing: border-box; }
+.qu-case-head { display: flex; align-items: center; gap: 8px; }
+.qu-case-head h2 { margin: 0 auto 0 0; font-size: 16px; font-weight: 650; }
+.qu-case-head h2 span { font-weight: 400; color: var(--muted); }
+.qu-case-shelves { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 120px; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--bg) 75%, #000); box-shadow: inset 0 1px 0 #ffffff0a, inset 0 0 0 1px #0000004d; }
+.qu-shelf { flex: none; display: flex; flex-direction: column; border-radius: 8px; background: radial-gradient(70% 90% at 50% 0%, color-mix(in srgb, var(--accent-2) 7%, transparent) 0%, transparent 70%), linear-gradient(180deg, #11151d 0%, #1a202b 100%); box-shadow: inset 0 10px 14px -10px #000d; }
+.qu-shelf h3 { margin: 0; padding: 7px 10px 0; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.qu-shelf h3 span { font-weight: 400; letter-spacing: 0; opacity: .75; }
+.qu-shelf-row { position: relative; display: grid; gap: 6px; padding: 6px 8px 9px; }
+/* The glass ledge, level with the foot of the pictures */
+.qu-shelf-row::after { content: ""; position: absolute; left: 4px; right: 4px; top: 107px; height: 3px; border-radius: 1px; background: linear-gradient(180deg, #ffffff2e 0, #ffffff0d 1px, transparent 3px); box-shadow: 0 1px 0 #0009; pointer-events: none; }
+.qu-case .qu-product { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 0; border: 0; border-radius: 6px 6px 0 0; background: none; box-shadow: none; text-align: center; }
+.qu-case .qu-product-pic { width: 100%; height: 101px; padding-top: 6px; box-sizing: border-box; display: flex; align-items: flex-end; justify-content: center; border-radius: 6px 6px 0 0; margin-bottom: 9px; }
+.qu-case .qu-product-pic img { display: block; height: 95px; width: auto; max-width: 90%; object-fit: contain; border-radius: 2px; -webkit-box-reflect: below 2px linear-gradient(transparent 78%, #ffffff26); filter: drop-shadow(0 6px 6px #000a); }
+.qu-case .qu-product:hover .qu-product-pic { background: linear-gradient(180deg, transparent, #ffffff0d); }
+.qu-case .qu-product[aria-pressed="true"] .qu-product-pic { background: linear-gradient(180deg, color-mix(in srgb, var(--accent-2) 5%, transparent), color-mix(in srgb, var(--accent-2) 15%, transparent)); box-shadow: inset 0 -2px 0 var(--accent-2); }
+.qu-case .qu-product[aria-pressed="true"] .qu-price { color: var(--accent-2); }
+.qu-product-name { width: 100%; font-size: 11px; line-height: 1.25; color: color-mix(in srgb, var(--text) 82%, var(--muted)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5em; }
+.qu-case .qu-price { font-size: 12px; font-weight: 650; }
+.qu-case .qu-price img { width: 12px; height: 12px; }
+
+/* On a phone the products are a row above the cards. Each is a short tile, its picture beside its words, so the cards keep the height */
 .qu-products { display: flex; align-items: stretch; gap: 10px; padding: 10px 24px; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .qu-products-head { align-self: center; width: 90px; flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-.qu-product { flex: none; width: 200px; display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; justify-items: start; align-content: center; padding: 6px 10px 6px 6px; border-radius: 10px; background: var(--surface); text-align: left; font-size: 12px; }
-.qu-product > b { font-size: 12px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.qu-product[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2), 0 0 18px var(--accent-glow); }
-.qu-product-pic { grid-row: 1 / span 3; width: 44px; height: 62px; display: grid; place-items: center; border-radius: 4px; overflow: hidden; }
-.qu-product-pic img { max-width: 100%; max-height: 100%; }
+.qu-products .qu-product { flex: none; width: 200px; display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; justify-items: start; align-content: center; padding: 6px 10px 6px 6px; border-radius: 10px; background: var(--surface); text-align: left; font-size: 12px; }
+.qu-products .qu-product > b { font-size: 12px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.qu-products .qu-product[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2), 0 0 18px var(--accent-glow); }
+.qu-products .qu-product-pic { grid-row: 1 / span 3; width: 44px; height: 62px; display: grid; place-items: center; border-radius: 4px; overflow: hidden; }
+.qu-products .qu-product-pic img { max-width: 100%; max-height: 100%; }
 .qu-product-kind { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .qu-extras { border-bottom: 0; padding-bottom: 0; justify-content: flex-end; }
 .qu-price { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
