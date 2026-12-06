@@ -17,7 +17,7 @@ import type { QuestSave } from '../protocol';
 import { t, shortDay, type TextKey } from '../text';
 
 const TABS: [QuestTab, TextKey][] = [['duels', 'lblDuels'], ['challenges', 'lblChallenges'], ['tournaments', 'lblTournaments'], ['decks', 'lblQuestDecks'],
-  ['shop', 'lblSpellShop'], ['collection', 'lblCollection'], ['bazaar', 'lblBazaar'], ['stats', 'lblStatistics']];
+  ['collection', 'lblCollection'], ['shop', 'lblSpellShop'], ['bazaar', 'lblBazaar'], ['stats', 'lblStatistics']];
 /** Only Fantasy mode has the bazaar. A Classic quest is recognised by having no life balance on its bar. */
 const FANTASY_ONLY: QuestTab[] = ['bazaar'];
 
