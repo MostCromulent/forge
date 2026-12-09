@@ -24,6 +24,7 @@ Mobile support is a work in progress, and not all features work on a phone yet.
 </p>
 <p>
   <img src="forge-gui-web/docs/victory.webp" width="49%" alt="A winning spell and the end of a game">
+  <img src="forge-gui-web/docs/rogue.webp" width="49%" alt="The map of a Rogue Commander run">
 </p>
 
 ## For players
