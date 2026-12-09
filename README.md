@@ -30,11 +30,11 @@ Mobile support is a work in progress, and not all features work on a phone yet.
 
 ### What you can play
 
-- Constructed, Commander, Brawl, Oathbreaker, Tiny Leaders, Momir Basic and MoJhoSto, for up to four players.
+- Constructed, Commander, Duel Commander, Brawl, Oathbreaker, Tiny Leaders, Momir Basic and MoJhoSto, for up to
+  four players.
 - Vanguard, Planechase, Archenemy and Archenemy Rumble.
 - Draft and Sealed for up to eight. The computer fills any empty seats.
-- Planar Conquest.
-- Quest, which is still being built.
+- Planar Conquest, Quest and Rogue Commander.
 
 Not yet: Adventure, puzzles, constructed gauntlets and Winston draft.
 
@@ -80,9 +80,9 @@ starts. A player who reloads the page or loses their connection gets their seat 
 Build decks in the deck editor or import them from a pasted list, a deck file, or a Moxfield, Archidekt,
 TappedOut or MTGGoldfish link.
 
-The host's decks, settings and Conquest and Quest saves are kept in the Forge user folder. Desktop Forge uses
-the same folder, so a change in one shows in the other. If you already play desktop Forge, back that folder up
-first. It is `%APPDATA%\Forge` on Windows, `~/Library/Application Support/Forge` on macOS and `~/.forge` on Linux.
+The host's decks, settings and Conquest, Quest and Rogue Commander saves are kept in the Forge user folder.
+Desktop Forge uses the same folder, so a change in one shows in the other. If you already play desktop Forge,
+back that folder up first. It is `%APPDATA%\Forge` on Windows, `~/Library/Application Support/Forge` on macOS and `~/.forge` on Linux.
 
 A guest's decks are kept in their own browser, for the link they joined with. A private window keeps none.
 Display settings, keyboard shortcuts and custom CSS are kept in each browser, including the host's.
@@ -95,8 +95,8 @@ The web GUI is the `forge-gui-web` module. The paths below are inside that folde
 
 The Java side (`src/main/java`) runs the engine and serves the page. The browser side (`src/main/ts`) is
 TypeScript and Preact, bundled by the build into `src/main/resources/web/js/`, which git ignores. Each folder holds
-one part of the page (`match`, `lobby`, `deck`, `limited`, `campaign`, `conquest`, `quest`), and the modules they share
-sit at the top.
+one part of the page (`match`, `lobby`, `deck`, `limited`, `campaign`, `conquest`, `quest`,
+`rogue`), and the modules they share sit at the top.
 
 ### Building
 
@@ -125,26 +125,31 @@ WebSocket.
 ```
 browser (src/main/ts)                server (src/main/java/forge/web)              Forge
 ─────────────────────                ────────────────────────────────              ─────
-main.ts ◀── WebSocket /ws ──▶ WebServer ─▶ WebSessions ─▶ WebSession   (one per browser)
+main.ts ◀── WebSocket /ws ──▶ WebServer ─▶ WebHub ──────▶ WebSession   (one per browser)
   │                                                           │
-  ├─ model.ts   ◀─ state, prompt,  ── WebGuiGame (IGuiGame) ◀─┤─ LocalGame: a netplay client ◀─┐
-  ├─ board.ts      questions                                  │                                 │ loopback
-  ├─ screens.tsx                                              ├─ Lobby  (ServerGameLobby)       │ netplay
-  └─ actions.ts ── what the player did ──────────────────────▶└─ DeckSession, OnlineDraft …     │
-                                                                  FServerManager ◀── the game ──┘
+  ├─ model.ts   ◀─ state, prompt,  ── WebGuiGame (IGuiGame) ◀─┤─ NetplaySeat: a netplay client ◀─┐
+  ├─ board.ts      questions                                  │                                  │ in-process
+  ├─ screens.tsx                                              ├─ Lobby  (ServerGameLobby)        │ netplay
+  └─ actions.ts ── what the player did ──────────────────────▶├─ DeckWorkspace, OfflineLimited … │
+                                                              └─ CampaignSession                 │
+                                                                  FServerManager ◀── the game ───┘
 ```
 
-Every seat is a netplay client, including the host's. The host's `LocalGame` starts Forge's netplay server
-(`FServerManager`) on loopback and joins it. Each guest's session joins the same server. The lobby, drafts, delta
+Every seat is a netplay client, including the host's. Each session's `NetplaySeat` joins Forge's netplay server
+(`FServerManager`), which runs inside the same process and opens no socket of its own. The lobby, drafts, delta
 packets and `IGuiGame` calls are the same ones desktop netplay uses. Only the web port is reachable from outside.
 
 `WebServer` (Netty) serves the page, card images, sounds and the socket. It refuses any request without one of
-the two link tokens. Only the host's token can take the host's seat. There is one `WebSession` per browser. It
-knows which screen the browser is on and passes its messages to `Lobby`, `DeckSession`, the draft classes,
-`ConquestGame` and `QuestGame`, or `WebGuiGame` during a match.
+the two link tokens. Only the host's token can take the host's seat. `WebHub` holds every connected browser, with
+one `WebSession` each. The session knows which screen the browser is on and passes its messages to `Lobby`,
+`DeckWorkspace`, `OfflineLimited` and the draft classes, `CampaignSession`, or `WebGuiGame` during a match.
+
+The campaign modes are in `forge.web.campaign`: `ConquestGame`, `QuestGame` and `RogueGame`, each with its own
+package, protocol class and pages. `CampaignSession` routes their commands and shows their pages. A build can
+leave the whole package out.
 
 `WebGuiGame` is the web's `IGuiGame`. It sends the browser what changed as JSON. When the game needs an answer,
-the call becomes a request and `PendingRequests` holds the game's thread until the reply comes. A browser that
+the call becomes a request and `MatchQuestions` holds the game's thread until the reply comes. A browser that
 reloads is sent the whole table again and every question that is still open.
 
 In the page, `main.ts` is the only module that talks to the server. Incoming messages update `model.ts` and the
@@ -158,7 +163,7 @@ from them and type-checks the TypeScript against it. Changing a record breaks th
 uses it. A field may be null only if it is marked `@Nullable`.
 
 - To add a question the game asks, implement the `IGuiGame` method in `WebGuiGame` with `ask(request, check)`,
-  add a `@Request` record to `ToBrowser` and draw it in `match/dialogs.tsx`. `WebGuiGameTest` fails while any such
+  add a `@Request` record to `ToBrowser` and draw it in `match/questions.tsx`. `WebGuiGameTest` fails while any such
   method is still left to Forge's default.
 - To add a message, write a `@Message` record in `ToBrowser` and handle it in `main.ts`, or a `@Command` record
   in `FromBrowser` and handle it where `WebSession` routes it.
