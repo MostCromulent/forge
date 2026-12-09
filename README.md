@@ -31,8 +31,8 @@ Mobile support is a work in progress, and not all features work on a phone yet.
 ### What you can play
 
 - Constructed, Commander, Duel Commander, Brawl, Oathbreaker, Tiny Leaders, Momir Basic and MoJhoSto, for up to
-  four players.
-- Vanguard, Planechase, Archenemy and Archenemy Rumble.
+  eight players.
+- Vanguard, Planechase, Archenemy, Archenemy Rumble and Two-Headed Giant.
 - Draft and Sealed for up to eight. The computer fills any empty seats.
 - Planar Conquest, Quest and Rogue Commander.
 
