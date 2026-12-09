@@ -1,3 +1,4 @@
+import { useEffect } from 'preact/hooks';
 import { Shelf as Cards } from '../shelf';
 import { ui } from '../ui';
 import type { QuestTab } from './register';
@@ -11,6 +12,7 @@ import { Bazaar } from './bazaar';
 import { Tournaments } from './tournaments';
 import { NewQuest } from './new';
 import { CREDITS } from './credits';
+import { forgetWorld, openWorld } from './portal';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
 import type { QuestSave } from '../protocol';
@@ -23,6 +25,8 @@ const FANTASY_ONLY: QuestTab[] = ['bazaar'];
 
 export function Quest({ model, actions }: { model: Model; actions: Actions }) {
   const saves = model.questSaves;
+  useEffect(() => openWorld(model.questDuels), [model.questDuels]);
+  useEffect(() => { if (model.error) forgetWorld(); }, [model.error]);
   return (
     <CampaignShell model={model} actions={actions} icons={[CREDITS, 'ICO_QUEST_LIFE']}
       shelf={(creating, setCreating) => (

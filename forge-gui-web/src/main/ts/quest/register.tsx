@@ -1,5 +1,6 @@
 import { ui } from '../ui';
-import { t } from '../text';
+import { formatNumber, t } from '../text';
+import { questBegun, questTravelling } from './portal';
 import { registerMode } from '../campaign/modes';
 import { Quest } from './quest';
 import { TournamentDrafted } from './tournamentdrafted';
@@ -115,10 +116,15 @@ registerMode({
     questTournamentNext: () => send({ t: 'questTournamentNext' }),
     questTournamentLeave: () => send({ t: 'questTournamentLeave' }),
     questTournamentDeck: () => send({ t: 'questTournamentDeck' }),
-    questTravel: () => send({ t: 'questTravel' }),
+    questTravel: () => {
+      questTravelling(model.questDuels?.world ?? '');
+      send({ t: 'questTravel' });
+    },
     questUnlock: () => send({ t: 'questUnlock' }),
     questCreate: c => {
       model.error = null;
+      const difficulty = model.questOptions?.difficulties[c.difficulty];
+      if (difficulty) questBegun(t('lblWebQuestPortalPurse', difficulty.name, formatNumber(difficulty.credits)));
       send({ t: 'questCreate', ...c });
     },
   }),

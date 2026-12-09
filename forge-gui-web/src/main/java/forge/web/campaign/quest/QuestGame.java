@@ -2,6 +2,7 @@ package forge.web.campaign.quest;
 
 import com.google.common.primitives.Doubles;
 import com.google.common.primitives.Ints;
+import forge.card.CardEdition;
 import forge.card.CardType;
 import forge.card.MagicColor;
 import forge.deck.CardPool;
@@ -22,6 +23,7 @@ import forge.gamemodes.quest.QuestEventDuel;
 import forge.gamemodes.quest.QuestMode;
 import forge.gamemodes.quest.QuestUtil;
 import forge.gamemodes.quest.QuestWinLoseController;
+import forge.gamemodes.quest.QuestWorld;
 import forge.gamemodes.quest.StartingPoolPreferences;
 import forge.gamemodes.quest.StartingPoolPreferences.PoolType;
 import forge.gamemodes.quest.StartingPoolType;
@@ -72,6 +74,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 
 /** Quest mode as one session plays it: the saves, the duels and challenges, the decks, the tournaments, travel and the shops. The quest itself is Forge's, with one per process, so this class holds only what the session knows that the save does not. */
 public final class QuestGame implements Campaign, IHasForgeLog {
@@ -361,7 +364,41 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         }
         return new QuestDuels(rows, record.getWin(), record.getLost(), record.getWinStreakCurrent(), record.getWinStreakBest(), next,
                 pets, lengths, quest.getMatchLength(), deck == null ? "" : deck.getName(), problem, canUnlock(),
-                quest.getWorld() == null ? "" : quest.getWorld().getName());
+                quest.getWorld() == null ? "" : quest.getWorld().getName(), land(quest.getWorld()), setNames(quest.getWorld()));
+    }
+
+    private static List<String> worldSets(final QuestWorld world) {
+        return world == null || world.getFormat() == null ? List.of() : world.getFormat().getAllowedSetCodes();
+    }
+
+    /** The picture the page opens a world with: a basic land printed in the world's sets, the same one each time. A world without sets of its own gets a basic's newest printing. */
+    private static String land(final QuestWorld world) {
+        if (world == null) {
+            return null;
+        }
+        final List<String> sets = worldSets(world);
+        final Random pick = new Random(world.getName().hashCode());
+        if (sets.isEmpty()) {
+            final PaperCard basic = FModel.getMagicDb().getCommonCards().getCard(MagicColor.Constant.BASIC_LANDS.get(pick.nextInt(MagicColor.Constant.BASIC_LANDS.size())));
+            return basic == null ? null : basic.getImageKey(false);
+        }
+        final List<PaperCard> lands = new ArrayList<>();
+        for (final String name : MagicColor.Constant.BASIC_LANDS) {
+            lands.addAll(FModel.getMagicDb().getCommonCards().getAllCards(name, c -> sets.contains(c.getEdition())));
+        }
+        return lands.isEmpty() ? null : lands.get(pick.nextInt(lands.size())).getImageKey(false);
+    }
+
+    /** The names of the world's sets, oldest first. */
+    private static List<String> setNames(final QuestWorld world) {
+        final List<CardEdition> editions = new ArrayList<>();
+        for (final String code : worldSets(world)) {
+            final CardEdition edition = FModel.getMagicDb().getEditions().get(code);
+            if (edition != null) {
+                editions.add(edition);
+            }
+        }
+        return editions.stream().sorted().map(CardEdition::getName).toList();
     }
 
     /** Many generated world duels name their source deck file as the description. A player has no use for a path, so it is not shown. */

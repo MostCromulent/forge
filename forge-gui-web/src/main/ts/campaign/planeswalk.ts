@@ -1,10 +1,9 @@
-// The opening played when the player planeswalks: starting a conquest, or travelling to another plane. Light gathers into a vortex,
-// a rift opens on the plane's art and its name is set above. The map loads behind it. A click ends it early
+// The opening played when a campaign moves to a new place: starting a conquest or a quest, or travelling to another plane or world.
+// Light gathers into a vortex, a rift opens on the place's art and its name is set above. The page loads behind it. A click ends it early
 
 import { make, q, reducedMotion } from '../dom';
 import { leave } from '../closing';
 import { artUrl } from '../sleeves';
-import { t } from '../text';
 
 /** The animation's times are written in seconds of this story clock, which runs at this fraction of real time. */
 const PACE = 0.75;
@@ -49,17 +48,17 @@ export function endPlaneswalk(): void {
   stop?.();
 }
 
-/** Plays the opening for a plane. art is the plane's art key, and left is how many of its events are still to conquer. */
-export function planeswalk(plane: string, art: string, left: number): void {
+/** Plays the opening for a place. kicker is set above its name, line below the rift, and art is the art key of the picture in the rift. */
+export function planeswalk(kicker: string, name: string, line: string, art: string): void {
   if (reducedMotion()) return;
   running?.remove();
   const root = make('div', '');
-  root.id = 'cq-planeswalk';
+  root.id = 'planeswalk';
   root.setAttribute('role', 'status');
-  root.innerHTML = '<canvas></canvas><div class="cq-pw-title"><span class="cq-pw-kicker"></span><span class="cq-pw-name"></span></div><p class="cq-pw-sub"></p>';
-  q(root, '.cq-pw-kicker').textContent = t('lblWebConquestPlaneswalkTo');
-  q(root, '.cq-pw-name').textContent = plane;
-  q(root, '.cq-pw-sub').textContent = t('lblWebConquestEventsLeft', left);
+  root.innerHTML = '<canvas></canvas><div class="pw-title"><span class="pw-kicker"></span><span class="pw-name"></span></div><p class="pw-sub"></p>';
+  q(root, '.pw-kicker').textContent = kicker;
+  q(root, '.pw-name').textContent = name;
+  q(root, '.pw-sub').textContent = line;
   document.body.append(root);
   running = root;
 
