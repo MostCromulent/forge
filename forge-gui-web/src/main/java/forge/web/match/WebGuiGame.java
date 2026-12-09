@@ -539,7 +539,8 @@ public class WebGuiGame extends NetworkGuiGame {
                 settings.getBoolean(FPref.YIELD_AUTO_PASS_NO_ACTIONS), getDayTime(),
                 marker == null ? null : new TurnMarker(marker.getPhase(), isLocalPlayer(marker.getPhaseOwner())),
                 yields != null && yields.autoPassUntilEndOfTurn(), yields != null && yields.autoPassUntilStackEmpty(),
-                controller != null && controller.macros().canRepeat(), Options.values(settings));
+                controller != null && controller.macros().canRepeat(), controller != null && controller.macros().isReplaying(),
+                Options.values(settings));
     }
 
     @Override
