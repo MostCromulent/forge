@@ -584,7 +584,7 @@ html.kit .rgm-lv button:disabled { opacity: .5 !important; }
 .kit :is(.rgl-run, .rgl-new) { image-rendering: pixelated; border-style: solid !important; border-width: 12px !important; border-image: url("../adventure?s=skin&r=203,385,48,48") 6 / 12px repeat !important; background: rgba(16, 13, 10, .8) padding-box; box-shadow: 0 14px 36px #000b !important; }
 .kit .rgl-run .rgl-card, .kit .rgl-new .fan i { image-rendering: auto; }
 /* Card pictures are scaled photos, not pixel art, so they keep smooth scaling inside the pixel-art panels */
-.kit img[data-image] { image-rendering: auto; }
+.kit :is(img[data-image], .deck-stack img) { image-rendering: auto; }
 .kit .rgl-run { background: rgba(16, 13, 10, .94) padding-box !important; }
 /* New Run is a window onto the painted ground, as adventure's title screen opens onto it */
 .kit .rgl-new :is(b, .d) { text-shadow: 0 2px 0 #000, 0 0 12px #000; position: relative; }
