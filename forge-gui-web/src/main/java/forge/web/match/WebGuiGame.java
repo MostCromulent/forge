@@ -41,6 +41,7 @@ import forge.gamemodes.net.DeltaPacket;
 import forge.gamemodes.net.NetworkGuiGame;
 import forge.gamemodes.net.server.DeltaSyncManager;
 import forge.interfaces.IGameController;
+import forge.interfaces.IMacroSystem;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.localinstance.skin.FSkinProp;
@@ -120,8 +121,7 @@ public class WebGuiGame extends NetworkGuiGame {
                 g.send(g.controlsMessage());
             }))
             .on(Plain.undo, play((g, controller, c) -> controller.undoLastAction()))
-            // The host records the player's actions and asks how many times to repeat them, as desktop's dock buttons do
-            .on(Plain.macroRecord, play((g, controller, c) -> controller.macros().setRememberedActions()))
+            // The host offers its saved loops and this turn's actions, then asks how many times to repeat, as desktop's Repeat Actions does
             .on(Plain.macroRepeat, play((g, controller, c) -> controller.macros().repeatRememberedActions()))
             .on(Plain.autoPass, play((g, controller, c) -> {
                 Options.set(g.settings, controller, "autoPassNoActions", String.valueOf(!g.settings.getBoolean(FPref.YIELD_AUTO_PASS_NO_ACTIONS)));
@@ -539,11 +539,17 @@ public class WebGuiGame extends NetworkGuiGame {
                 settings.getBoolean(FPref.YIELD_AUTO_PASS_NO_ACTIONS), getDayTime(),
                 marker == null ? null : new TurnMarker(marker.getPhase(), isLocalPlayer(marker.getPhaseOwner())),
                 yields != null && yields.autoPassUntilEndOfTurn(), yields != null && yields.autoPassUntilStackEmpty(),
-                Options.values(settings));
+                controller != null && controller.macros().canRepeat(), Options.values(settings));
     }
 
     @Override
     public void refreshYieldUi(final PlayerView player) {
+        send(controlsMessage());
+    }
+
+    @Override
+    public void applyMacroState(final IMacroSystem.State state) {
+        super.applyMacroState(state);
         send(controlsMessage());
     }
 
@@ -653,6 +659,14 @@ public class WebGuiGame extends NetworkGuiGame {
 
     @Override
     public void updateButtons(final PlayerView owner, final String label1, final String label2, final boolean enable1, final boolean enable2, final boolean focus1) {
+        // During playback OK pauses or steps it and Cancel stops it, whatever the prompt is, as on mobile
+        final IGameController controller = getGameController();
+        if (controller != null && controller.macros().isReplaying()) {
+            final Localizer localizer = Localizer.getInstance();
+            prompt.buttons(localizer.getMessage(controller.macros().isPaused() ? "lblMacroNextStepButton" : "lblMacroPause"),
+                    localizer.getMessage("lblCancel"), true, true, true);
+            return;
+        }
         prompt.buttons(label1, label2, enable1, enable2, focus1);
     }
 

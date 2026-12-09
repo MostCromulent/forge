@@ -190,7 +190,7 @@ public final class RoguePages {
         return switch (m) {
             case EXPERIMENT, CHOSEN_ONE, MANIA -> "Commander";
             case RANDOM_START, RANDOM_REWARDS, SEALED -> "Deck";
-            case PATHFINDER, RICH, USURPER, BORROWED_HEALTH, VOID, PATH_OF_THE_BANNED -> "Map";
+            case PATHFINDER, RICH, USURPER, BORROWED_HEALTH, VOID, PATH_OF_THE_BANNED, RANDOM_PLANEBOUNDS, RANDOM_PLANES -> "Map";
         };
     }
 
