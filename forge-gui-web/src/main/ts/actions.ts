@@ -44,6 +44,8 @@ export interface PageActions {
   inspectCard(key: number): void;
   inspectPlayer(key: number): void;
   askStackMenu(itemKey: number): void;
+  /** Turns auto-pass's ignoring of one of the player's cards on or off. */
+  ignoreForAutoPass(key: number): void;
   stackYield(itemKey: number, action: YieldAction): void;
   autoYieldTop(yes: boolean): void;
   say(text: string): void;
@@ -189,6 +191,7 @@ export function createActions(send: Send): PageActions {
     inspectCard: key => send({ t: 'detail', key }),
     inspectPlayer: key => send({ t: 'playerDetail', key }),
     askStackMenu: key => send({ t: 'stackMenu', key }),
+    ignoreForAutoPass: key => send({ t: 'ignoreForAutoPass', key }),
     stackYield: (key, action) => send({ t: 'stackYield', key, action }),
     autoYieldTop: yes => send({ t: 'autoYieldTop', yes }),
     say: text => send({ t: 'chat', text }),

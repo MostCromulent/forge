@@ -490,7 +490,8 @@ public final class ToBrowser {
 
     @Message("controls")
     public record Controls(List<PhaseType> myStops, List<PhaseType> otherStops, boolean autoPass, @Nullable String dayTime,
-            @Nullable TurnMarker marker, boolean untilEndOfTurn, boolean untilStackEmpty, boolean canRepeat, boolean replaying, ServerSettings settings) {
+            @Nullable TurnMarker marker, boolean untilEndOfTurn, boolean untilStackEmpty, boolean canRepeat, boolean replaying, List<CardView> ignored,
+            ServerSettings settings) {
     }
 
     /** Pass priority until this phase of this side's turn. */

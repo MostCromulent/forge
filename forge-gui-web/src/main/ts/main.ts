@@ -220,6 +220,11 @@ function runKey(command: KeyCommand): void {
     case 'concede': askConcede(model); break;
     case 'yieldOptions': changeUi(u => { u.gameMenu = 'stops'; }); break;
     case 'macroRepeat': actions.macroRepeat(); break;
+    case 'ignoreForAutoPass': {
+      const hover = ui.hover;
+      if (hover && 'card' in hover && hover.card !== null) actions.ignoreForAutoPass(hover.card);
+      break;
+    }
     case 'showShortcuts': showShortcuts(); break;
     case 'closeStops': changeUi(u => { u.stopsOpen = false; }); break;
     case 'closeZones': changeUi(u => { u.openZones.clear(); u.zonesMinimised = false; }); break;

@@ -263,7 +263,7 @@ public final class FromBrowser {
     public record SelectCard(int key, boolean menu, int x, int y) {
     }
 
-    public enum KeyAction { selectPlayer, selectStackItem, detail, playerDetail, stackMenu }
+    public enum KeyAction { selectPlayer, selectStackItem, detail, playerDetail, stackMenu, ignoreForAutoPass }
 
     /** An action on one object in the game, named by its delta key. */
     @Command
@@ -338,9 +338,9 @@ public final class FromBrowser {
     public record DrawOfferCommand(DrawOfferMessage.Action action) {
     }
 
-    public enum AutoDecisionAction { list, remove, clear, clearOrders, disableYields, disableTriggers }
+    public enum AutoDecisionAction { list, remove, clear, clearOrders, disableYields, disableTriggers, chooseIgnored }
 
-    /** Lists or forgets the player's auto-yields and trigger answers, or forgets saved ability orders. disableYields and disableTriggers switch either kind off when on is true. */
+    /** Lists or forgets the player's auto-yields and trigger answers, or forgets saved ability orders. disableYields and disableTriggers switch either kind off when on is true. chooseIgnored asks the player to pick the cards auto-pass ignores. */
     @Command("autoDecisions")
     public record AutoDecisionCommand(AutoDecisionAction action, @Nullable String key, boolean on) {
     }

@@ -153,6 +153,8 @@ public class WebGuiGame extends NetworkGuiGame {
     private final ExecutorService dispatch = Executors.newSingleThreadExecutor(
             new ThreadFactoryBuilder().setNameFormat("WebClient").setDaemon(true).build());
     private volatile boolean seesAll;
+    /** The ignored card ids the browser was last sent. */
+    private volatile Set<Integer> sentIgnored = Set.of();
     /** Every card key the browser was sent in this game. The visible list is chosen from these. */
     private final Set<Integer> cardKeys = new LinkedHashSet<>();
     private List<Integer> localPlayerKeys = List.of();
@@ -540,7 +542,35 @@ public class WebGuiGame extends NetworkGuiGame {
                 marker == null ? null : new TurnMarker(marker.getPhase(), isLocalPlayer(marker.getPhaseOwner())),
                 yields != null && yields.autoPassUntilEndOfTurn(), yields != null && yields.autoPassUntilStackEmpty(),
                 controller != null && controller.macros().canRepeat(), controller != null && controller.macros().isReplaying(),
-                Options.values(settings));
+                ignoredCards(yields), Options.values(settings));
+    }
+
+    /** The cards auto-pass ignores. Records the ids sent, so updateCards can tell when the list has changed. */
+    private List<CardView> ignoredCards(final YieldController yields) {
+        final Set<Integer> ids = yields == null ? Set.of() : yields.getIgnoredForAutoPass();
+        sentIgnored = ids;
+        final GameView gv = getGameView();
+        if (gv == null || gv.getTracker() == null) {
+            return List.of();
+        }
+        final List<CardView> cards = new ArrayList<>();
+        for (final int id : ids) {
+            final CardView card = gv.getTracker().getObj(TrackableTypes.CardViewType, id);
+            if (card != null) {
+                cards.add(card);
+            }
+        }
+        return cards;
+    }
+
+    /** A local controller changes its ignored cards without a yield update, and then asks for the changed cards to be drawn again. */
+    @Override
+    public void updateCards(final Iterable<CardView> cards) {
+        final IGameController controller = getGameController();
+        if (controller != null && controller.getYieldController() != null
+                && !controller.getYieldController().getIgnoredForAutoPass().equals(sentIgnored)) {
+            send(controlsMessage());
+        }
     }
 
     @Override
@@ -1056,8 +1086,11 @@ public class WebGuiGame extends NetworkGuiGame {
                 final List<String> keys = Lists.newArrayList(yields.getAutoYields());
                 yields.getAutoTriggers().forEach(e -> keys.add(e.getKey()));
                 keys.forEach(key -> forget(controller, yields, key, abilityScope));
+                yields.getIgnoredForAutoPass().forEach(id -> controller.sendYieldUpdate(new YieldUpdate.IgnoreForAutoPass(id, false)));
+                send(controlsMessage());
             }
             case clearOrders -> controller.sendYieldUpdate(new YieldUpdate.ClearAbilityOrders());
+            case chooseIgnored -> controller.sendYieldUpdate(new YieldUpdate.ChooseIgnoredCards());
             case disableYields -> controller.setDisableAutoYields(command.on());
             case disableTriggers -> controller.setDisableAutoTriggers(command.on());
             case list -> { }
@@ -1297,6 +1330,14 @@ public class WebGuiGame extends NetworkGuiGame {
                 final StackItemView item = lookup(command.key(), TrackableTypes.StackItemViewType);
                 if (item != null && controller != null) {
                     send(stackMenuMessage(controller, item));
+                }
+            }
+            case ignoreForAutoPass -> {
+                final CardView card = lookup(command.key(), TrackableTypes.CardViewType);
+                if (card != null && controller != null && YieldController.coversForAutoPass(getCurrentPlayer(), card)) {
+                    final boolean ignored = controller.getYieldController().isIgnoredForAutoPass(card.getId());
+                    controller.sendYieldUpdate(new YieldUpdate.IgnoreForAutoPass(card.getId(), !ignored));
+                    send(controlsMessage());
                 }
             }
         }
