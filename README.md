@@ -72,9 +72,10 @@ make it work:
   program, installed once. The link is new each time Forge starts.
 
 Anyone with a link can join, so only send links to the people you're playing with. A link through your router
-isn't encrypted. A link through Cloudflare is encrypted as far as Cloudflare, which passes it on to you. Don't
-share the host's own link. It controls the table and the server. The links change each time Forge
-starts. A player who reloads the page or loses their connection gets their seat back.
+isn't encrypted. A link through Cloudflare is encrypted as far as Cloudflare, which passes it on to you. While no
+one is hosting, anyone with a link can take the host's seat, so you can host from another device. To stop that, set
+a host password in the server window. A browser on the computer running Forge never needs it. The links change each
+time Forge starts. A player who reloads the page or loses their connection gets their seat back.
 
 ### Decks, saves and settings
 
@@ -140,8 +141,9 @@ Every seat is a netplay client, including the host's. Each session's `NetplaySea
 (`FServerManager`), which runs inside the same process and opens no socket of its own. The lobby, drafts, delta
 packets and `IGuiGame` calls are the same ones desktop netplay uses. Only the web port is reachable from outside.
 
-`WebServer` (Netty) serves the page, card images, sounds and the socket. It refuses any request without one of
-the two link tokens. Only the host's token can take the host's seat. `WebHub` holds every connected browser, with
+`WebServer` (Netty) serves the page, card images, sounds and the socket. It refuses any request without the link's
+token, which is new each time Forge starts. If a host password is set, `WebSession` gives the host's seat only to
+a browser that sends it or one on the server's own computer. `WebHub` holds every connected browser, with
 one `WebSession` each. The session knows which screen the browser is on and passes its messages to `Lobby`,
 `DeckWorkspace`, `OfflineLimited` and the draft classes, `CampaignSession`, or `WebGuiGame` during a match.
 
