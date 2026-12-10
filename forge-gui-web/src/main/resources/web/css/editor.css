@@ -85,16 +85,14 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent-2); f
 .enter { position: absolute; left: 50%; top: -11px; transform: translateX(-50%); z-index: 3; background: var(--brass); color: var(--on-brass); font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
 /* The steppers sit either side of the count, centred under the card. A Side button moves them to the left */
 .under { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; color: var(--faint); }
-.under:has(> .side) { justify-content: space-between; }
 .under .stepper { display: flex; align-items: center; gap: 6px; }
 .under .stepper button.step { width: 22px; height: 22px; font-size: 13px; }
 button.step { width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border-radius: 4px; font-size: 12px; line-height: 1; }
 .under .n { min-width: 14px; text-align: center; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .under .n .of { color: var(--muted); font-weight: 500; }
 .under .n.zero { color: var(--faint); font-weight: 500; }
-.under .side { margin-left: auto; height: 20px; padding: 0 7px; font-size: 10.5px; font-weight: 600; color: var(--muted); background: var(--surface); }
+.under .side { height: 20px; padding: 0 7px; font-size: 10.5px; font-weight: 600; color: var(--muted); background: var(--surface); }
 .under.centred { justify-content: center; }
-.under.centred .side { margin-left: 0; }
 /* Help for the search syntax. It is shown while the pointer is over the field, or while the field is focused and empty. */
 .search-wrap { position: relative; flex: 1; min-width: 0; display: flex; }
 .search-wrap .find { flex: 1; min-width: 0; }

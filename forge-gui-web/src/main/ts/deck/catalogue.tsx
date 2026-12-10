@@ -198,7 +198,7 @@ export function Catalogue({ model, actions, state, handlers, adding, stopAdding 
         {view === 'cards'
           ? rows.map(row => <Tile key={row.name} row={row} count={counts.get(row.name) ?? 0} top={row === top}
               limit={extra ? Infinity : copyLimit(state, row.name, row.count, row.ownLimit)} room={room(row, counts.get(row.name) ?? 0)} limited={state.limited}
-              commanderWanted={wanted} mainOnly={state.mainOnly || !!adding} planar={planar} add={add} remove={remove}
+              commanderWanted={wanted} planar={planar} add={add} remove={remove}
               makeCommander={makeCommander} handlers={handlers} />)
           : <Table rows={rows} counts={counts} room={room} add={add} remove={remove} handlers={handlers} />}
       </div>
@@ -362,8 +362,8 @@ function liftCard(name: string, to: string): void {
 /** The card whose last click took a copy out, until the next click that starts afresh. */
 let takenOut: string | null = null;
 
-function Tile({ row, count, top, limit, room, limited, commanderWanted, mainOnly, planar, add, remove, makeCommander, handlers }: {
-  row: CatalogueRow; count: number; top: boolean; limit: number; room: number; limited: boolean; commanderWanted: boolean; mainOnly: boolean; planar: boolean;
+function Tile({ row, count, top, limit, room, limited, commanderWanted, planar, add, remove, makeCommander, handlers }: {
+  row: CatalogueRow; count: number; top: boolean; limit: number; room: number; limited: boolean; commanderWanted: boolean; planar: boolean;
   add: (name: string, to?: DeckSection) => void; remove: (name: string) => void; makeCommander: (name: string) => void;
   handlers: CardHandlers;
 }) {
@@ -401,7 +401,6 @@ function Tile({ row, count, top, limit, room, limited, commanderWanted, mainOnly
               <span class={count ? 'n' : 'n zero'}>{count}{most < Infinity && <span class="of">/{most}</span>}</span>
               <button class="step" disabled={full || !!row.problem} aria-label={t('lblWebCatalogueAddOne', row.name)} onClick={() => add(row.name)}>+</button>
             </span>
-            {!limited && !full && !mainOnly && <button class="side" disabled={!!row.problem} onClick={() => add(row.name, 'Sideboard')}>{t('lblSide')}</button>}
           </div>
         )}
     </div>
