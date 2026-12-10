@@ -931,6 +931,11 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .game-name { flex: 1; }
 .game-size { font-size: 11.5px; color: var(--faint); font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .game-choice[aria-pressed="true"] .game-size { color: color-mix(in srgb, var(--accent-2) 70%, var(--muted)); }
+/* How the open deck fares in each format. A mark goes with the colour, so the colour is never the only sign. */
+.game-status { font-size: 11.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.game-status.ok { color: var(--muted); }
+.game-status.no { color: var(--danger); }
+.game-card .format-status { margin: 0; border-top: 1px solid var(--line); padding-top: 10px; font-size: 12.5px; line-height: 1.45; color: var(--danger); }
 .game-choice:hover:not(:disabled), .game-choice:focus-visible { background: var(--surface-2); }
 .game-choice[aria-pressed="true"] { color: var(--accent-2); font-weight: 700; }
 .game-card { display: grid; gap: 10px; align-content: start; border-left: 1px solid var(--line); padding: 4px 0 4px 16px; }

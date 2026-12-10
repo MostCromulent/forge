@@ -178,7 +178,7 @@ public final class FromBrowser {
     public record EditorOpen(@Nullable String key, @Nullable GameType newFormat, @Nullable Integer seat, boolean copy) {
     }
 
-    public enum EditOp { add, remove, removeCards, move, commander, printings, lands, landSet, suggestLands, foil, randomPlanes }
+    public enum EditOp { add, remove, removeCards, move, commander, printings, lands, landSet, suggestLands, foil, randomPlanes, fix }
 
     /** A name and a count. The name is a card printing's image key in a printings change, a basic land's name in a lands change, or a card's name in a removeCards change. */
     public record CountedName(String name, int count) {

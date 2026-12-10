@@ -408,7 +408,7 @@ public final class CardCatalog {
                     .map(p -> new EditorPrinting(p.getKey().getImageKey(false), p.getValue())).toList();
             out.add(new EditorCard(name, printings.stream().mapToInt(Map.Entry::getValue).sum(), Foil.key(shown),
                     PropertyJson.manaCost(rules.getManaCost()), rules.getManaCost().getCMC(), letters(rules.getColor()),
-                    printings.size(), split, legality.flags().get(name), printings.stream().allMatch(p -> p.getKey().isFoil())));
+                    printings.size(), split, legality.flags().get(name), legality.most().get(name), printings.stream().allMatch(p -> p.getKey().isFoil())));
         });
         out.sort(Comparator.comparingInt(EditorCard::mv).thenComparing(EditorCard::name));
         return out;

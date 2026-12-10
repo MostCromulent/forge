@@ -251,7 +251,11 @@ public final class ToBrowser {
             List<EditorGroup> main, List<EditorCard> sideboard, List<EditorLand> lands, DeckStats stats,
             @Nullable String verdict, boolean canUndo, @Nullable String landed,
             boolean limited, @Nullable String landSet, List<Edition> landSets, @Nullable String collection, boolean mainOnly,
-            List<EditorSection> sections, @Nullable EditorRemovals removals) {
+            List<EditorSection> sections, @Nullable EditorRemovals removals, List<FormatCheck> formats) {
+    }
+
+    /** The deck checked against one entry of the format menu: its problem count and the verdict. noCommander marks a commander format's deck that has none. */
+    public record FormatCheck(String id, int problems, @Nullable String verdict, boolean noCommander) {
     }
 
     /**
@@ -268,9 +272,9 @@ public final class ToBrowser {
     public record EditorGroup(String heading, List<EditorCard> cards) {
     }
 
-    /** One card name in a section, however many printings it is split over. mv and colors let the browser group it in other ways. */
+    /** One card name in a section, however many printings it is split over. mv and colors let the browser group it in other ways. most is its copy limit when it has too many copies. */
     public record EditorCard(String name, int count, String image, String cost, int mv, String colors, int printings,
-            List<EditorPrinting> split, @Nullable String problem, boolean foil) {
+            List<EditorPrinting> split, @Nullable String problem, @Nullable Integer most, boolean foil) {
     }
 
     /** How many copies of a card in one section are of one printing, named by its image key. */

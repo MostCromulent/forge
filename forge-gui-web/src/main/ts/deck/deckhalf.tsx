@@ -1,7 +1,7 @@
 // The editor's right half. It shows the deck as the deck finder does, but editable
 
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { flyingFor, land } from '../flight';
 import { drawHand, drawOneMore, headingText, regroup, type GroupBy } from './decklist';
 import { artUrl, hideBroken, imageUrl, smallImage } from '../images';
@@ -14,6 +14,7 @@ import { store, stored } from '../storage';
 import { t, tCap, tSentence } from '../text';
 import { Backdrop, Dropdown } from '../dialog';
 import { reducedMotion } from '../dom';
+import { useDismiss } from '../hooks';
 import { Select } from '../select';
 import type { Marks } from './removals';
 
@@ -35,7 +36,12 @@ export function DeckHalf({ actions, state, handlers, check, tools, adding, addTo
   const half = Math.ceil(state.sideboard.length / 2);
   const groups = regroup(state, by);
   // A deck that is only the wrong size has no flagged card to show
-  const flagged = [...state.main.flatMap(g => g.cards), ...state.sideboard, ...state.commanders].some(card => card.problem);
+  const flaggedCards = flaggedOnce([...state.commanders, ...state.main.flatMap(g => g.cards), ...state.sideboard]);
+  const flagged = flaggedCards.length > 0;
+  // A pool or a collection fixes its cards by its own rules, so its verdict stays in the heading
+  const strip = !!state.verdict && !state.limited && !state.collection;
+  const [problemsOpen, setProblemsOpen] = useState(false);
+  useEffect(() => { if (!flagged) setProblemsOpen(false); }, [flagged]);
   // A double-click on a card removes one copy. A pool's cards cannot leave the pool, so in limited mode the copy moves to the other section
   const takeOut = (name: string, zone: 'Main' | 'Sideboard') => (state.limited
     ? actions.edit({ op: 'move', name, from: zone, to: zone === 'Main' ? 'Sideboard' : 'Main', count: 1 })
@@ -78,9 +84,8 @@ export function DeckHalf({ actions, state, handlers, check, tools, adding, addTo
             ? t('lblWebEditorSizesLimited', state.stats.total, state.stats.lands, state.stats.sideboard)
             : state.mainOnly ? t('lblWebFinderSizesNoSideboard', state.stats.main, state.stats.lands)
             : t('lblWebEditorSizes', state.stats.total, state.stats.sideboard, state.stats.lands)}</p>
-          {state.verdict
-            ? <p class="verdict no">{state.verdict} {flagged && <button class="link" onClick={showProblems}>{t('lblWebEditorShowThem')}</button>}</p>
-            : <p class="verdict yes">{t('lblWebEditorLegalFor', state.check)}</p>}
+          {!state.verdict ? <p class="verdict yes">{t('lblWebEditorLegalFor', state.check)}</p>
+            : !strip && <p class="verdict no">{state.verdict} {flagged && <button class="link" onClick={showProblems}>{t('lblWebEditorShowThem')}</button>}</p>}
           {state.commanders.filter(c => c.problem).map(c => <p key={c.name} class="flag">! {c.problem}</p>)}
           {check && <div class="deck-check">{check}</div>}
           <button class="small" disabled={!state.stats.main} onClick={() => setHand(drawHand(state, HAND))}>{tSentence('lblSampleHand')}</button>
@@ -90,6 +95,7 @@ export function DeckHalf({ actions, state, handlers, check, tools, adding, addTo
           <Breakdown title={t('lblWebEditorManaSymbols')} counts={state.stats.symbols} />
         </div>
       </div>
+      {strip && <Problems state={state} cards={flaggedCards} open={problemsOpen} setOpen={setProblemsOpen} actions={actions} />}
       <div class="zone main-zone" data-zone="Main">
         <h4>
           <span class="zn">{t('lblMainDeck')}</span>
@@ -435,6 +441,58 @@ function SampleHand({ hand, again, more, close }: { hand: EditorCard[]; again: (
       </div>
     </Backdrop>
   );
+}
+
+/** Each flagged card once, though it may be in more than one section. */
+function flaggedOnce(cards: EditorCard[]): EditorCard[] {
+  const seen = new Map<string, EditorCard>();
+  for (const card of cards) if (card.problem && !seen.has(card.name)) seen.set(card.name, card);
+  return [...seen.values()];
+}
+
+/**
+ * A strip above the main deck that says why the deck is not legal. When the check flags cards it names them, and opens downwards into a sheet with a fix for each.
+ * Otherwise it shows the engine's verdict, such as a deck that is too small.
+ */
+function Problems({ state, cards, open, setOpen, actions }: {
+  state: EditorState; cards: EditorCard[]; open: boolean; setOpen: (open: boolean) => void; actions: Actions;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  useDismiss(open, root, () => setOpen(false));
+  const warn = <svg class="problems-warn" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" /><path d="M8 6v4M8 11.6v.4" /></svg>;
+  const heading = <b>{t('lblWebEditorNotLegalIn', state.cardPool ?? state.check)}</b>;
+  if (!cards.length) {
+    return <div class="problems"><p class="problems-bar">{warn}{heading}<span class="problems-names">{state.verdict}</span></p></div>;
+  }
+  const count = cards.length === 1 ? t('lblWebEditorProblemsOne') : t('lblWebEditorProblems', cards.length);
+  return (
+    <div ref={root} class={open ? 'problems open' : 'problems'}>
+      <button class="problems-bar" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {warn}
+        {heading}
+        <span class="problems-names">{cards.map(c => c.name).join(', ')}</span>
+        <span class="problems-toggle">{open ? `${t('lblWebStackHide')} \u25B4` : `${count} \u25BE`}</span>
+      </button>
+      {open && (
+        <div class="problems-sheet">
+          {cards.map(c => (
+            <div key={c.name} class="problem">
+              <img alt="" src={smallImage(imageUrl(c.image))} draggable={false} onError={hideBroken} />
+              <span class="problem-name">{c.name}</span>
+              <span class="problem-why">{c.most != null ? t('lblWebEditorTooManyCopies', c.problem!) : capitalised(c.problem!)}</span>
+              <button class="small" onClick={() => actions.edit({ op: 'fix', name: c.name, count: 0 })}>
+                {c.most != null ? t('lblWebEditorCutTo', c.most) : t('lblRemove')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function showProblems(): void {

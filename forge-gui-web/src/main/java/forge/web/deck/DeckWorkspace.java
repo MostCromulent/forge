@@ -334,6 +334,7 @@ public final class DeckWorkspace implements IHasForgeLog {
             case landSet -> editor.setLandSet(e.name());
             case suggestLands -> editor.suggestLands();
             case randomPlanes -> editor.fillWithRandomPlanes();
+            case fix -> editor.fix(e.name());
         };
     }
 
