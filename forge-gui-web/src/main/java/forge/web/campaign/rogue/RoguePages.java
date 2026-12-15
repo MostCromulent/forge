@@ -160,7 +160,7 @@ public final class RoguePages {
         final String commander = run == null ? null : run.getStartingCommanderName();
         final List<String> fan = roster(false).stream().filter(d -> d.isUnlocked() && !d.getCommanderCardName().equals(commander))
                 .limit(3).map(d -> d.getStartDeck().getCommanders().get(0).getImageKey(false)).collect(Collectors.toList());
-        return new RogueHome(number, bar, run == null ? null : runCard(run), RogueStart.tabsUnlocked(progress), fan, progress.isDevUnlockAll(),
+        return new RogueHome(number, bar, run == null ? null : runCard(run), RogueStart.tabsUnlocked(progress), fan,
                 progress.getAetherUpgradeLevel() >= AetherUpgrade.getMaxLevel());
     }
 

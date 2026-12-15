@@ -25,19 +25,19 @@ public final class RogueProtocol {
 
     /**
      * The pages shown with no run open. run is the unfinished run, if there is one. unlocked says whether Aether, Codex and History can be opened.
-     * fan holds the pictures of the commanders drawn behind Start New Run. devUnlockAll and aetherMaxed are the states the dev tools switch.
+     * fan holds the pictures of the commanders drawn behind Start New Run. aetherMaxed is the state the maxAether dev tool switches.
      */
     @Message("rogueHome")
-    public record RogueHome(long snapshot, CampaignBar bar, @Nullable RogueRunCard run, boolean unlocked, List<String> fan, boolean devUnlockAll,
-            boolean aetherMaxed) {
+    public record RogueHome(long snapshot, CampaignBar bar, @Nullable RogueRunCard run, boolean unlocked, List<String> fan, boolean aetherMaxed) {
     }
 
     /**
-     * A dev mode tool, refused when dev mode is off: unlockAll and maxAether switch, npcProgress asks every NPC's level on one page, echoes and sparks add 10,
-     * codex unlocks the whole Codex, and nextNode and winRun move the open run on.
+     * A dev mode tool, refused when dev mode is off: unlockAll applies the unlocks named in unlocks, as desktop's Unlock Content does, maxAether switches,
+     * npcProgress asks every NPC's level on one page, echoes and sparks add 10, codex unlocks the whole Codex, and nextNode and winRun move the open run on.
+     * The unlocks are commanders, aetherCodexHistory, customRuns, endless, descension and descensionLevels.
      */
     @Command("rogueDev")
-    public record RogueDev(long snapshot, String tool) {
+    public record RogueDev(long snapshot, String tool, @Nullable List<String> unlocks) {
     }
 
     /** line gives the run's Descension and Endless levels, and is empty with neither. */

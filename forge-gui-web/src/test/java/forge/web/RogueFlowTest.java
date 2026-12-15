@@ -138,28 +138,25 @@ public class RogueFlowTest {
     }
 
     @Test
-    public void aBazaarRerollCostsTwoThenFour() {
+    public void aBazaarAllowsOneRerollForThree() {
         start(NodeBazaar.class);
         run.setCurrentGold(10);
-        for (final int cost : new int[] {2, 4}) {
-            decisions.then("shop", args -> {
-                final ShopOffer offer = (ShopOffer) args[0];
-                Assert.assertEquals(offer.rerollCost(), cost);
-                Assert.assertTrue(offer.rerollEnabled());
-                return new ShopAnswer(true, Set.of(), 1);
-            });
-        }
         decisions.then("shop", args -> {
             final ShopOffer offer = (ShopOffer) args[0];
-            Assert.assertEquals(offer.gold(), 4);
-            Assert.assertEquals(offer.rerollCost(), 6);
-            Assert.assertFalse(offer.rerollEnabled());
+            Assert.assertEquals(offer.rerollCost(), 3);
+            Assert.assertTrue(offer.rerollEnabled());
+            return new ShopAnswer(true, Set.of(), 1);
+        });
+        decisions.then("shop", args -> {
+            final ShopOffer offer = (ShopOffer) args[0];
+            Assert.assertEquals(offer.gold(), 7);
+            Assert.assertFalse(offer.rerollEnabled(), "a second reroll is offered");
             Assert.assertEquals(offer.tab(), 1, "a reroll keeps the tab");
             return LEAVE;
         });
         flow.enter();
-        Assert.assertEquals(decisions.asked, List.of("shop", "shop", "shop"));
-        Assert.assertEquals(run.getCurrentGold(), 4);
+        Assert.assertEquals(decisions.asked, List.of("shop", "shop"));
+        Assert.assertEquals(run.getCurrentGold(), 7);
     }
 
     /** Seeds the random so that the draw comes out true when the flow makes it next. */

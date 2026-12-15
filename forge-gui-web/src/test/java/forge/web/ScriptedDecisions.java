@@ -151,6 +151,10 @@ final class ScriptedDecisions implements RogueDecisions {
     }
 
     @Override
+    public void setRunLoading(final boolean loading) {
+    }
+
+    @Override
     public void runStarted(final RogueRun run) {
         redraw("runStarted", run);
     }

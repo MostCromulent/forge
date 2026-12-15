@@ -1,5 +1,6 @@
 package forge.web;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import forge.gamemodes.rogue.RogueIO;
@@ -134,13 +135,21 @@ public class RogueBetweenRunsTest extends RogueSessionTest {
     public void devCommandsAreRefusedOutsideDevMode() throws Exception {
         final TestBrowser host = hub(p -> p.setTotalEchoes(5));
         command(host, message("rogueDev", "tool", "echoes"));
-        command(host, message("rogueDev", "tool", "unlockAll"));
+        command(host, unlockCommanders());
         Assert.assertEquals(RogueMetaProgress.getInstance().getTotalEchoes(), 5);
-        Assert.assertFalse(RogueMetaProgress.getInstance().isDevUnlockAll());
+        Assert.assertFalse(RogueMetaProgress.getInstance().isDevUnlockAllCommanders());
         ForgePreferences.DEV_MODE = true;
         command(host, message("rogueDev", "tool", "echoes"));
-        command(host, message("rogueDev", "tool", "unlockAll"));
+        command(host, unlockCommanders());
         Assert.assertEquals(RogueMetaProgress.getInstance().getTotalEchoes(), 15);
-        Assert.assertTrue(host.last("rogueHome").get("devUnlockAll").getAsBoolean(), "the page does not show every commander unlocked");
+        Assert.assertTrue(RogueMetaProgress.getInstance().isDevUnlockAllCommanders(), "Unlock Content did not unlock the commanders");
+    }
+
+    private static JsonObject unlockCommanders() {
+        final JsonObject unlock = message("rogueDev", "tool", "unlockAll");
+        final JsonArray unlocks = new JsonArray();
+        unlocks.add("commanders");
+        unlock.add("unlocks", unlocks);
+        return unlock;
     }
 }

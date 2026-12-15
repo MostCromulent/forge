@@ -870,13 +870,14 @@ public final class RogueGame implements Campaign, IHasForgeLog {
     }
 
     /** Runs a dev mode tool as desktop's dev buttons do. Nothing happens while dev mode is off, and the run is not moved on during a battle. Only the flow thread calls this. */
-    private void dev(final String tool) {
+    private void dev(final String tool, final List<String> unlocks) {
         if (!ForgePreferences.DEV_MODE) {
             return;
         }
         final RogueMetaProgress progress = RogueMetaProgress.getInstance();
         switch (tool) {
-            case "unlockAll" -> progress.setDevUnlockAll(!progress.isDevUnlockAll());
+            case "unlockAll" -> progress.applyDevUnlocks(unlocks.contains("commanders"), unlocks.contains("aetherCodexHistory"),
+                    unlocks.contains("customRuns"), unlocks.contains("endless"), unlocks.contains("descension"), unlocks.contains("descensionLevels"));
             case "npcProgress" -> npcProgress(progress);
             case "maxAether" -> progress.setAetherUpgradeLevel(progress.getAetherUpgradeLevel() >= AetherUpgrade.getMaxLevel() ? 0 : AetherUpgrade.getMaxLevel());
             case "echoes" -> progress.addEchoes(10);
@@ -988,7 +989,7 @@ public final class RogueGame implements Campaign, IHasForgeLog {
                 final DeckDetails details = RoguePages.historyDeck(RogueMetaProgress.getInstance(), d.run());
                 return details == null ? null : new DeckDetailsMessage(details);
             }))
-            .on(RogueDev.class, (g, ch, d) -> g.submit(d.snapshot(), -1, () -> g.dev(d.tool())))
+            .on(RogueDev.class, (g, ch, d) -> g.submit(d.snapshot(), -1, () -> g.dev(d.tool(), d.unlocks() == null ? List.of() : d.unlocks())))
             .on(RogueStartDeck.class, (g, ch, d) -> g.read(ch, () -> {
                 final DeckDetails details = RoguePages.startDeck(d.deck());
                 return details == null ? null : new DeckDetailsMessage(details);

@@ -44,9 +44,9 @@ const RESETS: Record<string, [TextKey, TextKey]> = {
   tutorials: ['lblRogueResetTutorials', 'lblRogueResetTutorialsConfirm'],
   progress: ['lblRogueResetGameProgression', 'lblRogueResetProgressConfirm'],
 };
-/** The dev mode tools that change the progress, offered between runs as desktop does. Two of them switch, and their names say what the next press does. */
+/** The dev mode tools that change the progress, offered between runs as desktop does. Max Aether switches, and its name says what the next press does. */
 const devTools = (home: RogueHome): [string, TextKey][] => [
-  ['unlockAll', home.devUnlockAll ? 'lblRogueDevLockCommanders' : 'lblRogueDevUnlockAll'], ['npcProgress', 'lblRogueDevNpcProgress'],
+  ['unlockAll', 'lblRogueDevUnlockAll'], ['npcProgress', 'lblRogueDevNpcProgress'],
   ['maxAether', home.aetherMaxed ? 'lblRogueDevResetAether' : 'lblRogueDevMaxAether'], ['echoes', 'lblRogueDevGainEchoes'],
   ['sparks', 'lblRogueDevGainSparks'], ['codex', 'lblRogueDevUnlockCodex'],
 ];
@@ -68,6 +68,7 @@ export function RogueHub({ model, actions }: { model: Model; actions: Actions })
 
 function Pages({ model, actions }: { model: Model; actions: Actions }) {
   const [abandoning, setAbandoning] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const [resetting, setResetting] = useState<string | null>(null);
   const [devOpen, setDevOpen] = useState(false);
   const devMenu = useRef<HTMLDivElement>(null);
@@ -112,6 +113,7 @@ function Pages({ model, actions }: { model: Model; actions: Actions }) {
     else if (historyDeck !== null) setHistoryDeck(null);
     else if (runDeck) setRunDeck(false);
     else if (abandoning) setAbandoning(false);
+    else if (unlocking) setUnlocking(false);
     else if (resetting) setResetting(null);
     else if (inRun && ui.rogueSheet) changeUi(u => { u.rogueSheet = false; });
     else if (codex && isPortrait() && ui.rogueCodexId) changeUi(u => { u.rogueCodexId = null; });
@@ -172,7 +174,7 @@ function Pages({ model, actions }: { model: Model; actions: Actions }) {
     startDeck={choice.deck && model.deckDetails?.key === `rogue:start:${choice.deck}` ? model.deckDetails : null} />;
   const pastDeck = historyDeck !== null && model.deckDetails?.key === `rogue:history:${historyDeck}` ? model.deckDetails : null;
   const shownRunDeck = runDeck && !inRun && model.rogueRunDeck ? model.rogueRunDeck.deck : null;
-  const dialog = abandoning || !!resetting || !!tell || !!replace || !!npcs || !!announced || !!fresh && choice.sheet || !!pastDeck || !!shownRunDeck
+  const dialog = abandoning || unlocking || !!resetting || !!tell || !!replace || !!npcs || !!announced || !!fresh && choice.sheet || !!pastDeck || !!shownRunDeck
     || inRun && ui.rogueSheet && isPortrait();
   const main = <div class="camp-main" inert={dialog || scene && !folded}>{page}</div>;
   const question = scene && <Question model={model} actions={actions} />;
@@ -196,7 +198,7 @@ function Pages({ model, actions }: { model: Model; actions: Actions }) {
     : tab === 'codex' && ui.rogueCodexTab === 'stats'
       ? (close: () => void) => <>{resetRow(close, 'tutorials', 'lblRogueResetTutorials')}{resetRow(close, 'progress', 'lblRogueResetProgress')}</>
       : tab === 'history' && model.rogueHistoryPage?.runs.length ? (close: () => void) => resetRow(close, 'history', 'lblRogueResetHistory') : undefined;
-  const dev = (tool: string) => actions.rogueDev(home.snapshot, tool);
+  const dev = (tool: string) => (tool === 'unlockAll' ? setUnlocking(true) : actions.rogueDev(home.snapshot, tool));
   const tools = inRun ? RUN_TOOLS : devTools(home);
   // A wide screen opens the hub's tools from a button beside the balances, and a run's from its menu, as mobile does. A phone lists them at the end of its header's menu
   const devTool = setting('devMode') && (isPortrait() ? <>
@@ -263,6 +265,7 @@ function Pages({ model, actions }: { model: Model; actions: Actions }) {
     {pastDeck && <DeckView details={pastDeck} line={t('lblWebNCards', pastDeck.stats.main)} button={t('lblClose')} close={() => setHistoryDeck(null)} />}
     {shownRunDeck && <DeckView details={shownRunDeck} line={t('lblWebNCards', shownRunDeck.stats.main)} button={t('lblClose')} close={() => setRunDeck(false)} />}
     {npcs && <NpcLevelsPage asked={npcs} answer={answer} />}
+    {unlocking && <UnlockContentPage close={() => setUnlocking(false)} save={unlocks => actions.rogueDev(home.snapshot, 'unlockAll', unlocks)} />}
     {replace && (
       <Confirm layer="rg-dialog" danger title={replace.title} text={replace.paragraphs.flat().map(p => p.text).join('')}
         backLabel={replace.options[replace.options.length - 1].label} goLabel={replace.options[0].label}
@@ -369,6 +372,38 @@ function NpcLevelsPage({ asked, answer }: { asked: AskNpcs; answer: (value: unkn
         <div class="actions">
           <button onClick={() => answer(null)}>{t('lblCancel')}</button>
           <button class="primary" onClick={() => answer(picked)}>{t('lblOK')}</button>
+        </div>
+      </div>
+    </Backdrop>
+  );
+}
+
+/** What desktop's Unlock Content dialog offers, by the name the server takes for each. */
+const UNLOCKS: [string, TextKey][] = [
+  ['commanders', 'lblRogueDevUnlockAllCommanders'], ['aetherCodexHistory', 'lblRogueDevUnlockAetherCodexHistory'],
+  ['customRuns', 'lblRogueDevUnlockCustomRuns'], ['endless', 'lblRogueDevUnlockEndlessMode'], ['descension', 'lblRogueDescensionMode'],
+  ['descensionLevels', 'lblRogueDevUnlockAllDescensionLevels'],
+];
+
+/** The dev tool that unlocks the chosen content for good, as desktop's Unlock Content does. Save with nothing ticked changes nothing. */
+function UnlockContentPage({ close, save }: { close: () => void; save: (unlocks: string[]) => void }) {
+  const [picked, setPicked] = useState<string[]>([]);
+  return (
+    <Backdrop layer="rg-dialog" dismiss={close}>
+      <div class="dialog rg-unlocks" role="dialog" aria-label={t('lblRogueDevUnlockAll')}>
+        <h3>{t('lblRogueDevUnlockAll')}</h3>
+        <div class="rows">
+          {UNLOCKS.map(([name, label]) => (
+            <label key={name}><input type="checkbox" checked={picked.includes(name)}
+              onChange={e => { const on = e.currentTarget.checked; setPicked(p => (on ? [...p, name] : p.filter(x => x !== name))); }} /> {t(label)}</label>
+          ))}
+        </div>
+        <div class="actions">
+          <button onClick={close}>{t('lblCancel')}</button>
+          <button class="primary" onClick={() => {
+            close();
+            if (picked.length) save(picked);
+          }}>{t('lblSave')}</button>
         </div>
       </div>
     </Backdrop>

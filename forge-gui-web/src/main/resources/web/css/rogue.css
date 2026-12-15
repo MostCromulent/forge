@@ -816,6 +816,7 @@ html[data-form="portrait"] .rg-sheetbar .top .t p b { font: inherit; font-weight
 /* The dev tool's NPC levels */
 .rg-npcs .rows { display: grid; gap: 8px; max-height: 55vh; overflow-y: auto; text-align: left; }
 .rg-npcs label { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; }
+.rg-unlocks .rows { display: grid; gap: 8px; text-align: left; }
 .rg-npcs .pic { width: 40px; height: 40px; background: center / cover; image-rendering: pixelated; }
 /* A pixel arrow at the foot of a scroll pane while more lies below, as mobile's RogueScrollPane draws it */
 /* Sticky keeps inside the pane's padding, so the band reaches past it to the pane's edges */

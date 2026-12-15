@@ -485,6 +485,10 @@ final class WebRogueDecisions implements RogueDecisions {
     }
 
     @Override
+    public void setRunLoading(final boolean loading) {
+    }
+
+    @Override
     public void runStarted(final RogueRun run) {
         game.runStarted();
     }

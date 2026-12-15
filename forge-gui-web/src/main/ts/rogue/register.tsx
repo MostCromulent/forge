@@ -81,8 +81,8 @@ interface RogueActions {
   rogueHistory(): void;
   /** Shows the deck a finished run ended with, by its id. */
   rogueHistoryDeck(run: number): void;
-  /** tool names a dev mode tool, such as echoes. */
-  rogueDev(snapshot: number, tool: string): void;
+  /** tool names a dev mode tool, such as echoes. unlocks names what unlockAll unlocks. */
+  rogueDev(snapshot: number, tool: string, unlocks?: string[]): void;
   /** The oldest announcement has been shown. */
   rogueAnnounced(): void;
 }
@@ -134,7 +134,7 @@ registerMode({
     rogueCodex: (tab, id) => send({ t: 'rogueCodex', tab, id: id ?? undefined }),
     rogueHistory: () => send({ t: 'rogueHistory' }),
     rogueHistoryDeck: run => send({ t: 'rogueHistoryDeck', run }),
-    rogueDev: (snapshot, tool) => send({ t: 'rogueDev', snapshot, tool }),
+    rogueDev: (snapshot, tool, unlocks) => send({ t: 'rogueDev', snapshot, tool, unlocks }),
     rogueAnswer: (id, value) => {
       model.rogueQuestion = null;
       ui.rogueDeckView = false;
