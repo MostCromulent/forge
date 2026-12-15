@@ -22,9 +22,9 @@ import java.util.stream.Stream;
  * param even inside AbilityUtils. Methods that pass one of their own String arguments on to the key
  * position, such as {@code getDefinedPlayersOrTargeted(sa, "TokenOwner")}, become accessors too.
  *
- * A call's String arguments are taken from the constants (and String parameters) pending since the
- * last expression boundary, counted back from the call by its descriptor. That is exact for the usual
- * one-call-per-expression code; keys held in non-constant fields or built at runtime are missed.
+ * A model of the operand stack and locals gives each call's arguments as the constants (and String
+ * parameters) they may be, so a key chosen by a conditional yields each of its constants. Keys held in
+ * non-constant fields or built at runtime are missed.
  */
 final class ParamReadScanner {
 
@@ -61,11 +61,16 @@ final class ParamReadScanner {
     private static final Pattern SCRIPT_KEY = Pattern.compile("(?:^|\\|)\\s*([A-Za-z][A-Za-z0-9]*)\\$");
 
     /**
-     * A call: what it can take a key from, a constant (String) or the caller's n-th String parameter
-     * (Integer), and whose param map it's made on, if it's made on one.
+     * A call: for each String argument, what it may be, a constant (String) or the caller's n-th String
+     * parameter (Integer); whether it's made on one of the caller's parameters, and whose param map it's
+     * made on, if it's made on one.
      */
-    private record Call(String target, List<Object> args, List<Boolean> afterParam, Context paramMap,
+    private record Call(String target, List<Set<Object>> args, boolean onParameter, Context paramMap,
                         boolean apiChecked) { }
+    /** A value that may be one of the method's own parameters (or a SAME_ABILITY call on one). */
+    private static final Object OWN = new Object();
+    /** The operand stack, one entry per slot (a long or double takes two), and the locals. */
+    private record Frame(List<Set<Object>> stack, Map<Integer, Set<Object>> locals) { }
     private record Method(String owner, String key, List<Call> calls) { }
     private record Accessor(Kind kind, int keyArg, Context context) { }
 
@@ -89,8 +94,8 @@ final class ParamReadScanner {
                 case 7, 8 -> refs[i] = new int[] {tag, in.readUnsignedShort()};
                 case 16, 19, 20 -> in.skipBytes(2);
                 case 15 -> in.skipBytes(3);
-                case 9, 10, 11, 12 -> refs[i] = new int[] {tag, in.readUnsignedShort(), in.readUnsignedShort()};
-                case 3, 4, 17, 18 -> in.skipBytes(4);
+                case 9, 10, 11, 12, 18 -> refs[i] = new int[] {tag, in.readUnsignedShort(), in.readUnsignedShort()};
+                case 3, 4, 17 -> in.skipBytes(4);
                 case 5, 6 -> { in.skipBytes(8); i++; }
                 default -> throw new IOException("bad constant pool tag " + tag);
             }
@@ -118,6 +123,7 @@ final class ParamReadScanner {
             String desc = (String) cp[in.readUnsignedShort()];
             int attrs = in.readUnsignedShort();
             byte[] code = null;
+            int[] handlers = null;
             String signature = null;
             for (int a = 0; a < attrs; a++) {
                 String attr = (String) cp[in.readUnsignedShort()];
@@ -126,7 +132,14 @@ final class ParamReadScanner {
                     in.skipBytes(4);
                     code = new byte[in.readInt()];
                     in.readFully(code);
-                    in.skipBytes(len - 8 - code.length);
+                    handlers = new int[in.readUnsignedShort() * 3];
+                    for (int h = 0; h < handlers.length; h += 3) {
+                        handlers[h] = in.readUnsignedShort();
+                        handlers[h + 1] = in.readUnsignedShort();
+                        handlers[h + 2] = in.readUnsignedShort();
+                        in.skipBytes(2);
+                    }
+                    in.skipBytes(len - 10 - code.length - handlers.length / 3 * 8);
                 } else if (attr.equals("Signature")) {
                     signature = (String) cp[in.readUnsignedShort()];
                 } else {
@@ -135,7 +148,7 @@ final class ParamReadScanner {
             }
             if (code != null) {
                 boolean isStatic = (access & 0x0008) != 0;
-                methods.add(new Method(self, self + "." + name + desc, calls(code, cp, refs,
+                methods.add(new Method(self, self + "." + name + desc, calls(code, handlers, cp, refs,
                     slots(desc, isStatic, "Ljava/lang/String;"),
                     buildsTraits(self) ? paramMapSlots(desc, signature, isStatic) : List.of(),
                     slots(desc, isStatic, null), apiChecked(code, cp, refs))));
@@ -207,9 +220,11 @@ final class ParamReadScanner {
         for (Method m : methods) {
             List<Call> calls = m.calls();
             for (int i = 0; i + 1 < calls.size(); i++) {
-                if (lastAppended(calls.get(i)) instanceof Integer param
-                        && lastAppended(calls.get(i + 1)) instanceof String s && s.startsWith("$")) {
-                    derived.computeIfAbsent(m.key(), x -> new HashSet<>()).add(new Accessor(Kind.WRITE, param, Context.ANY));
+                boolean script = lastAppended(calls.get(i + 1)).stream().anyMatch(v -> v instanceof String s && s.startsWith("$"));
+                for (Object v : lastAppended(calls.get(i))) {
+                    if (script && v instanceof Integer param) {
+                        derived.computeIfAbsent(m.key(), x -> new HashSet<>()).add(new Accessor(Kind.WRITE, param, Context.ANY));
+                    }
                 }
             }
         }
@@ -222,9 +237,11 @@ final class ParamReadScanner {
                 }
                 for (Call c : m.calls()) {
                     for (Accessor a : accessors(c)) {
-                        if (key(c, a) instanceof Integer param) {
-                            changed |= derived.computeIfAbsent(m.key(), x -> new HashSet<>())
-                                .add(new Accessor(a.kind(), param, a.context()));
+                        for (Object v : key(c, a)) {
+                            if (v instanceof Integer param) {
+                                changed |= derived.computeIfAbsent(m.key(), x -> new HashSet<>())
+                                    .add(new Accessor(a.kind(), param, a.context()));
+                            }
                         }
                     }
                 }
@@ -234,8 +251,10 @@ final class ParamReadScanner {
         for (Method m : methods) {
             for (Call c : m.calls()) {
                 for (Accessor a : accessors(c)) {
-                    if (key(c, a) instanceof String s && NAME.matcher(s).matches()) {
-                        out.add(new Read(m.owner(), m.key(), a.kind(), a.context(), s, onParameter(c), c.apiChecked()));
+                    for (Object v : key(c, a)) {
+                        if (v instanceof String s && NAME.matcher(s).matches()) {
+                            out.add(new Read(m.owner(), m.key(), a.kind(), a.context(), s, onParameter(c), c.apiChecked()));
+                        }
                     }
                 }
             }
@@ -311,168 +330,224 @@ final class ParamReadScanner {
         return Context.ANY;
     }
 
-    /** The key argument of a call: counted back from the call over its String parameters (a Map's Object key). */
-    private static Object key(Call c, Accessor a) {
-        int strings = stringArgs(c.target());
-        if (c.args().isEmpty() || strings == 0) {
-            return null;
-        }
-        return c.args().get(Math.max(0, c.args().size() - strings + a.keyArg()));
+    /** What the key argument of a call may be: one of its String arguments (a Map's Object key). */
+    private static Set<Object> key(Call c, Accessor a) {
+        return a.keyArg() < c.args().size() ? c.args().get(a.keyArg()) : Set.of();
     }
 
     /**
-     * Whether a direct accessor call is made on one of the method's parameters: the receiver is loaded just
-     * before the key. A helper passed the key, such as getDefinedCards(host, "Defined", sa), counts as one.
+     * Whether a direct accessor call is made on one of the method's parameters. A helper passed the key,
+     * such as getDefinedCards(host, "Defined", sa), counts as one.
      */
     private static boolean onParameter(Call c) {
         String target = c.target();
-        if (!target.startsWith("forge/") || !ACCESSORS.containsKey(simpleName(target)) || c.args().isEmpty()) {
-            return true;
-        }
-        return c.afterParam().get(Math.max(0, c.args().size() - stringArgs(target)));
+        return !target.startsWith("forge/") || !ACCESSORS.containsKey(simpleName(target)) || c.onParameter();
     }
 
-    /** What a StringBuilder.append(String) call appends, if the scan knows it; else null. */
-    private static Object lastAppended(Call c) {
-        if (!c.target().equals("java/lang/StringBuilder.append(Ljava/lang/String;)Ljava/lang/StringBuilder;")
-                || c.args().isEmpty()) {
-            return null;
-        }
-        return c.args().get(c.args().size() - 1);
+    /** What a StringBuilder.append(String) call may append, if the scan knows it; else nothing. */
+    private static Set<Object> lastAppended(Call c) {
+        return c.target().equals("java/lang/StringBuilder.append(Ljava/lang/String;)Ljava/lang/StringBuilder;")
+            ? c.args().get(0) : Set.of();
     }
 
-    private static int stringArgs(String target) {
-        boolean map = target.startsWith("java/util/Map.");
-        int strings = 0;
-        for (String type : paramTypes(target.substring(target.indexOf('(')))) {
-            if (type.equals("Ljava/lang/String;") || map && type.equals("Ljava/lang/Object;")) {
-                strings++;
-            }
-        }
-        return strings;
-    }
+    /** Slots each opcode pops and pushes (JVMS 6.5); the ones that depend on an operand are handled in walk(). */
+    private static final String POPS = "0000000000000000000000000000000000000000000000222222221212111112222111122221111343433331200000002424242424242424242412122323232424240111222111222111422441111112222222200011121210000000000011111111001100";
+    private static final String PUSHES = "0111111112211122111121212111112222111122221111121211110000000000000000000000000000000000000000001212121212121212121212121212121212120212112122121111111110000000000000001000000000000000000111101100000001";
 
     /**
-     * Walks the bytecode, collecting what each call can take a key from. The pending values stand in for
-     * the operand stack: a call takes its String arguments off the end, and a store, branch or return
-     * (the end of an expression) clears them.
+     * Walks the bytecode with a model of the operand stack and the locals, collecting what each call is
+     * made on and can take a key from. Each value is the set of things it may be, empty when the scan can't
+     * name it. A forward jump carries its frame to its target, where the frames meeting there are united,
+     * so {@code cond ? "A" : "B"} leaves one value that may be either. A jump back to a loop's start is
+     * carried into another walk, until a walk finds nothing new.
      */
-    private static List<Call> calls(byte[] code, Object[] cp, int[][] refs, List<Integer> stringSlots, List<Integer> mapSlots,
-            List<Integer> paramSlots, List<int[]> apiChecked) {
+    private static List<Call> calls(byte[] code, int[] handlers, Object[] cp, int[][] refs, List<Integer> stringSlots,
+            List<Integer> mapSlots, List<Integer> paramSlots, List<int[]> apiChecked) {
         List<Call> calls = new ArrayList<>();
-        List<Object> args = new ArrayList<>();
-        // for each pending value: whether it was loaded straight after one of the method's parameters
-        List<Boolean> afterParam = new ArrayList<>();
-        boolean paramJustLoaded = false;
-        // parameters, and locals holding one of them or what a SAME_ABILITY call on one returned
-        Set<Integer> ownSlots = new HashSet<>(paramSlots);
-        Map<Integer, String> constLocals = new HashMap<>();
-        // a Map parameter, or a local holding a trait's param map, and whose params it holds
-        Map<Integer, Context> mapLocals = new HashMap<>();
-        mapSlots.forEach(slot -> mapLocals.put(slot, Context.ANY));
-        String lastConst = null;
-        Context paramMap = null;
-        int pc = 0;
-        while (pc < code.length) {
+        Map<Integer, Frame> loops = new HashMap<>();
+        for (Map<Integer, Frame> before = null; !loops.equals(before); ) {
+            before = new HashMap<>(loops);
+            calls.clear();
+            walk(calls, loops, code, handlers, cp, refs, stringSlots, mapSlots, paramSlots, apiChecked);
+        }
+        return calls;
+    }
+
+    private static void walk(List<Call> calls, Map<Integer, Frame> loops, byte[] code, int[] handlers, Object[] cp,
+            int[][] refs, List<Integer> stringSlots, List<Integer> mapSlots, List<Integer> paramSlots, List<int[]> apiChecked) {
+        List<Set<Object>> stack = new ArrayList<>();
+        Map<Integer, Set<Object>> locals = new HashMap<>();
+        paramSlots.forEach(slot -> locals.put(slot, Set.of(OWN)));
+        mapSlots.forEach(slot -> locals.put(slot, Set.of(Context.ANY)));
+        stringSlots.forEach(slot -> locals.put(slot, Set.of(stringSlots.indexOf(slot))));
+        Map<Integer, Frame> frames = new HashMap<>(loops);
+        boolean reached = true;
+        for (int pc = 0; pc < code.length; pc += length(code, pc)) {
+            Frame jumped = frames.remove(pc);
+            if (!reached) {
+                if (jumped == null) {
+                    continue;                                                // no path reaches it yet
+                }
+                stack.clear();
+                stack.addAll(jumped.stack());
+                locals.clear();
+                locals.putAll(jumped.locals());
+            } else if (jumped != null) {
+                Frame joined = join(jumped, new Frame(stack, locals));
+                stack = joined.stack();
+                locals.putAll(joined.locals());
+            }
+            reached = true;
+            for (int h = 0; h < handlers.length; h += 3) {
+                if (pc >= handlers[h] && pc < handlers[h + 1]) {
+                    flow(frames, handlers[h + 2], List.of(Set.of()), locals);
+                }
+            }
             int op = code[pc] & 0xff;
-            String konst = null;
-            boolean paramLoaded = false;
+            boolean wide = op == 0xc4;
+            if (wide) {
+                op = code[pc + 1] & 0xff;
+            }
+            int slot = wide ? u2(code, pc + 2) : code.length > pc + 1 ? code[pc + 1] & 0xff : 0;
             switch (op) {
                 case 0x12, 0x13 -> {                                         // ldc, ldc_w
                     int[] r = refs[op == 0x12 ? code[pc + 1] & 0xff : u2(code, pc + 1)];
-                    if (r != null && r[0] == 8) {
-                        konst = (String) cp[r[1]];
-                        args.add(konst);
-                        afterParam.add(paramJustLoaded);
-                    }
+                    stack.add(r != null && r[0] == 8 ? Set.of(cp[r[1]]) : Set.of());
                 }
-                case 0x19, 0x2a, 0x2b, 0x2c, 0x2d -> {                       // aload
-                    int slot = op == 0x19 ? code[pc + 1] & 0xff : op - 0x2a;
-                    if (constLocals.containsKey(slot)) {
-                        args.add(constLocals.get(slot));
-                        afterParam.add(paramJustLoaded);
-                    } else if (stringSlots.contains(slot)) {
-                        args.add(stringSlots.indexOf(slot));
-                        afterParam.add(paramJustLoaded);
+                case 0x19 -> stack.add(locals.getOrDefault(slot, Set.of()));           // aload
+                case 0x2a, 0x2b, 0x2c, 0x2d -> stack.add(locals.getOrDefault(op - 0x2a, Set.of()));
+                case 0x3a -> locals.put(slot, pop(stack, 1));                           // astore
+                case 0x4b, 0x4c, 0x4d, 0x4e -> locals.put(op - 0x4b, pop(stack, 1));
+                case 0x59, 0x5a, 0x5b, 0x5c, 0x5d, 0x5e -> {                 // dup, dup_x1, dup_x2, dup2, ...
+                    int n = op < 0x5c ? 1 : 2;
+                    int at = stack.size() - n - (op - 0x59) % 3;
+                    if (at < 0) {
+                        throw new IllegalStateException("stack model underflow");
                     }
-                    paramLoaded = ownSlots.contains(slot);
-                    if (mapLocals.containsKey(slot)) {
-                        paramMap = mapLocals.get(slot);
-                    }
+                    stack.addAll(at, List.copyOf(stack.subList(stack.size() - n, stack.size())));
                 }
-                case 0x3a, 0x4b, 0x4c, 0x4d, 0x4e -> {                       // astore: String key = "X";
-                    int slot = op == 0x3a ? code[pc + 1] & 0xff : op - 0x4b;
-                    if (paramJustLoaded) {
-                        ownSlots.add(slot);
-                    } else if (!paramSlots.contains(slot)) {
-                        ownSlots.remove(slot);
-                    }
-                    if (lastConst != null) {
-                        constLocals.put(slot, lastConst);
-                    } else {
-                        constLocals.remove(slot);
-                    }
-                    if (paramMap != null) {
-                        mapLocals.put(slot, paramMap);
-                    } else if (!mapSlots.contains(slot)) {
-                        mapLocals.remove(slot);
-                    }
-                    args.clear();
-                    afterParam.clear();
-                    paramMap = null;
+                case 0x5f -> {                                               // swap
+                    Set<Object> top = pop(stack, 1);
+                    stack.add(stack.size() - 1, top);
                 }
-                case 0xb4 -> {                                               // getfield: this.mapParams
+                case 0xc0 -> { }                                             // checkcast keeps the value
+                case 0xb2, 0xb3, 0xb4, 0xb5 -> {                             // get/putstatic, get/putfield
                     int[] fref = refs[u2(code, pc + 1)];
-                    String field = (String) cp[refs[fref[2]][1]];
-                    if (field.toLowerCase(Locale.ROOT).endsWith("params")) {
-                        paramMap = contextOf((String) cp[refs[fref[1]][1]]);
+                    int[] nat = refs[fref[2]];
+                    int size = "JD".contains(((String) cp[nat[2]]).substring(0, 1)) ? 2 : 1;
+                    pop(stack, (op % 2 == 1 ? size : 0) + (op >= 0xb4 ? 1 : 0));
+                    if (op % 2 == 0) {
+                        boolean params = op == 0xb4 && ((String) cp[nat[1]]).toLowerCase(Locale.ROOT).endsWith("params");
+                        stack.add(params ? Set.of(contextOf((String) cp[refs[fref[1]][1]])) : Set.of()); // this.mapParams
+                        if (size == 2) {
+                            stack.add(Set.of());
+                        }
                     }
                 }
-                case 0xb6, 0xb7, 0xb8, 0xb9 -> {                             // invoke*
+                case 0xb6, 0xb7, 0xb8, 0xb9, 0xba -> {                       // invoke*
                     int[] mref = refs[u2(code, pc + 1)];
                     int[] nat = refs[mref[2]];
                     String name = (String) cp[nat[1]];
-                    String target = cp[refs[mref[1]][1]] + "." + name + cp[nat[2]];
-                    int at = pc;
-                    calls.add(new Call(target, List.copyOf(args), List.copyOf(afterParam), paramMap,
-                        apiChecked.stream().anyMatch(r -> at >= r[0] && at < r[1])));
-                    paramLoaded = paramJustLoaded && SAME_ABILITY.contains(name);
-                    // runParams.get(AbilityKey.X) takes an enum key, not the pending name of an enclosing
-                    // matchesValidParam("X", ...): only a param map's lookup takes a pending name
-                    boolean otherMap = target.startsWith("java/util/Map.") && paramMap == null;
-                    int consumed = otherMap ? 0 : Math.min(stringArgs(target), args.size());
-                    args.subList(args.size() - consumed, args.size()).clear();
-                    afterParam.subList(afterParam.size() - consumed, afterParam.size()).clear();
-                    // a trait's param map (a StaticAbility's holds static params), or a copy of one
-                    if (name.equals("getMapParams") || name.equals("getOriginalMapParams")) {
-                        paramMap = contextOf(target.substring(0, target.lastIndexOf('.', target.indexOf('('))));
-                    } else if (!target.endsWith("Map;")) {
-                        paramMap = null;
+                    String desc = (String) cp[nat[2]];
+                    String owner = op == 0xba ? "" : (String) cp[refs[mref[1]][1]];
+                    List<String> types = paramTypes(desc);
+                    List<Set<Object>> strings = new ArrayList<>();
+                    Set<Object> on = new HashSet<>();
+                    for (int i = types.size() - 1; i >= 0; i--) {
+                        String type = types.get(i);
+                        Set<Object> arg = pop(stack, type.equals("J") || type.equals("D") ? 2 : 1);
+                        if (type.equals("Ljava/lang/String;") || owner.equals("java/util/Map") && type.equals("Ljava/lang/Object;")) {
+                            strings.add(0, arg);
+                        }
+                        on.addAll(arg);
                     }
-                    if (target.endsWith(")V")) {
-                        args.clear();
-                        afterParam.clear();
+                    if (op != 0xb8 && op != 0xba) {
+                        on = pop(stack, 1);                                  // a call is made on its receiver; a static helper's, on any argument
+                    }
+                    boolean own = on.contains(OWN);
+                    Context paramMap = (Context) on.stream().filter(Context.class::isInstance).findFirst().orElse(null);
+                    if (op != 0xba) {
+                        int at = pc;
+                        calls.add(new Call(owner + "." + name + desc, strings, own, paramMap,
+                            apiChecked.stream().anyMatch(r -> at >= r[0] && at < r[1])));
+                    }
+                    if (desc.endsWith(")J") || desc.endsWith(")D")) {
+                        stack.add(Set.of());
+                        stack.add(Set.of());
+                    } else if (name.equals("getMapParams") || name.equals("getOriginalMapParams")) {
+                        stack.add(Set.of(contextOf(owner)));                 // a trait's param map
+                    } else if (desc.endsWith("Map;") && paramMap != null) {
+                        stack.add(Set.of(paramMap));                         // a copy of one
+                    } else if (!desc.endsWith(")V")) {
+                        stack.add(own && SAME_ABILITY.contains(name) ? Set.of(OWN) : Set.of());
                     }
                 }
-                case 0xba, 0x57, 0x58, 0xa8, 0xbf, 0xb3, 0xb5 -> {           // indy, pop, jsr, athrow, put*
-                    args.clear();
-                    afterParam.clear();
-                    paramMap = null;
+                case 0xc5 -> {                                               // multianewarray
+                    pop(stack, code[pc + 3] & 0xff);
+                    stack.add(Set.of());
                 }
                 default -> {
-                    if (op >= 0x36 && op <= 0x56 || op >= 0x99 && op <= 0xa7 || op >= 0xac && op <= 0xb1
-                            || op == 0xc6 || op == 0xc7) {
-                        args.clear();                                        // store, branch, return
-                        afterParam.clear();
-                        paramMap = null;
+                    pop(stack, POPS.charAt(op) - '0');
+                    for (int i = PUSHES.charAt(op) - '0'; i > 0; i--) {
+                        stack.add(Set.of());
+                    }
+                    if (op >= 0x36 && op <= 0x4a) {                          // a store reuses the slot
+                        locals.remove(op <= 0x39 ? slot : (op - 0x3b) % 4);
                     }
                 }
             }
-            lastConst = konst;
-            paramJustLoaded = paramLoaded;
-            pc += length(code, pc);
+            if (op >= 0x99 && op <= 0xa7 || op == 0xc6 || op == 0xc7) {      // if*, goto
+                flow(frames, pc + (short) u2(code, pc + 1), stack, locals);
+            } else if (op == 0xc8) {                                         // goto_w
+                flow(frames, pc + s4(code, pc + 1), stack, locals);
+            } else if (op == 0xaa || op == 0xab) {                           // tableswitch, lookupswitch
+                int p = (pc + 4) & ~3;
+                flow(frames, pc + s4(code, p), stack, locals);
+                int n = op == 0xaa ? s4(code, p + 8) - s4(code, p + 4) + 1 : s4(code, p + 4);
+                for (int i = 0; i < n; i++) {
+                    flow(frames, pc + s4(code, op == 0xaa ? p + 12 + 4 * i : p + 12 + 8 * i), stack, locals);
+                }
+            }
+            reached = !(op == 0xa7 || op == 0xc8 || op >= 0xaa && op <= 0xb1 || op == 0xbf);
         }
-        return calls;
+        frames.forEach((target, frame) -> loops.merge(target, frame, ParamReadScanner::join));
+    }
+
+    /** Pops n slots, returning the deepest (the value, whether it takes one slot or two). */
+    private static Set<Object> pop(List<Set<Object>> stack, int n) {
+        if (stack.size() < n) {
+            throw new IllegalStateException("stack model underflow");
+        }
+        Set<Object> value = Set.of();
+        for (; n > 0; n--) {
+            value = stack.remove(stack.size() - 1);
+        }
+        return value;
+    }
+
+    /** Carries a frame to the target of a jump. */
+    private static void flow(Map<Integer, Frame> frames, int target, List<Set<Object>> stack, Map<Integer, Set<Object>> locals) {
+        frames.merge(target, new Frame(new ArrayList<>(stack), new HashMap<>(locals)), ParamReadScanner::join);
+    }
+
+    /** Two frames meeting at an instruction: each value may be what it is in either. */
+    private static Frame join(Frame a, Frame b) {
+        if (a.stack().size() != b.stack().size()) {
+            throw new IllegalStateException("stack model heights differ at a join");
+        }
+        List<Set<Object>> stack = new ArrayList<>();
+        for (int i = 0; i < a.stack().size(); i++) {
+            stack.add(union(a.stack().get(i), b.stack().get(i)));
+        }
+        Map<Integer, Set<Object>> locals = new HashMap<>(a.locals());
+        b.locals().forEach((slot, value) -> locals.merge(slot, value, ParamReadScanner::union));
+        return new Frame(stack, locals);
+    }
+
+    private static Set<Object> union(Set<Object> a, Set<Object> b) {
+        Set<Object> out = new HashSet<>(a);
+        out.addAll(b);
+        return out;
     }
 
     /** Local-variable slots holding the method's parameters of this type (null: all, and this), in order. */
