@@ -34,7 +34,7 @@ final class ConsoleWidgets {
     static final Color WARN_TEXT = new Color(0x1a, 0x20, 0x2b);
     static final Color NOTE = new Color(0x1f, 0x5f, 0xc4);
     private static final Color NOTE_FILL = new Color(0xe9, 0xf0, 0xfc);
-    private static final Color FIELD_EDGE = new Color(0xc9, 0xcd, 0xd4);
+    static final Color FIELD_EDGE = new Color(0xc9, 0xcd, 0xd4);
 
     private ConsoleWidgets() {
     }
