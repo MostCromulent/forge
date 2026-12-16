@@ -85,11 +85,11 @@ jobs:
 
       - name: Install Android maven plugin
         run: |
-          mkdir  -p ~/.m2/repository/com/simpligility/maven/plugins/android-maven-plugin/4.6.2
-          cd ~/.m2/repository/com/simpligility/maven/plugins/android-maven-plugin/4.6.2
-          curl -L -o android-maven-plugin-4.6.2.jar https://github.com/Card-Forge/android-maven-plugin/releases/download/4.6.2/android-maven-plugin-4.6.2.jar
-          curl -L -o android-maven-plugin-4.6.2.pom https://github.com/Card-Forge/android-maven-plugin/releases/download/4.6.2/android-maven-plugin-4.6.2.pom
-          #mvn install:install-file -Dfile=android-maven-plugin-4.6.2.jar -DgroupId=com.simpligility.maven.plugins -DartifactId=android-maven-plugin -Dversion=4.6.2 -Dpackaging=jar
+          mkdir  -p ~/.m2/repository/com/github/cardforge/maven/plugins/android-maven-plugin/4.6.3
+          cd ~/.m2/repository/com/github/cardforge/maven/plugins/android-maven-plugin/4.6.3
+          curl -L -o android-maven-plugin-4.6.3.jar https://github.com/Card-Forge/android-maven-plugin/releases/download/4.6.3/android-maven-plugin-4.6.3.jar
+          curl -L -o android-maven-plugin-4.6.3.pom https://github.com/Card-Forge/android-maven-plugin/releases/download/4.6.3/android-maven-plugin-4.6.3.pom
+          #mvn install:install-file -Dfile=android-maven-plugin-4.6.3.jar -DgroupId=com.github.cardforge.maven.plugins -DartifactId=android-maven-plugin -Dversion=4.6.3 -Dpackaging=jar
           cd -
           mvn install -Dmaven.test.skip=true
           mvn dependency:tree
