@@ -131,7 +131,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
   useEffect(() => { actions.questOptions(); }, []);
   useEffect(() => setBusy(false), [model.error]);
   const options = model.questOptions;
-  if (!options) return <p class="muted pools-wait">{t('lblWebQuestReading')}</p>;
+  if (!options) return <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>;
   const difficulty = value.difficulty === undefined ? null : options.difficulties[value.difficulty];
   const worldOf = (v: NewValue) => (v.commander ? COMMANDER_WORLD : v.world);
   // A world with its own sets builds the pool from them. Mobile's screen greys out the pool choices in this case
@@ -256,11 +256,11 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       render: (v, set) => <Names names={prizesFrom(v) ?? []} pick={prizeFormat => set({ prizeFormat })} />,
     },
     {
-      id: 'name', label: t('MsgQuestNewName'), short: t('lblWebQuestName'), hint: t('lblWebQuestNameHint'), fields: [],
+      id: 'name', label: t('MsgQuestNewName'), short: t('TitQuestNewName'), hint: t('lblWebQuestNameHint'), fields: [],
       answer: () => null,
       render: () => (
         <form class="rows" onSubmit={e => { e.preventDefault(); start(); }}>
-          <input type="text" placeholder={t('lblWebQuestName')} aria-label={t('lblWebQuestName')} maxLength={60} autoFocus value={name} onInput={e => setName(e.currentTarget.value)} />
+          <input type="text" placeholder={t('TitQuestNewName')} aria-label={t('TitQuestNewName')} maxLength={60} autoFocus value={name} onInput={e => setName(e.currentTarget.value)} />
         </form>
       ),
     },
@@ -279,7 +279,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       [t('lblWebQuestStartingCards'), difficulty ? t('lblWebQuestStartingCardsLine', difficulty.commons, difficulty.uncommons, difficulty.rares) : null],
     ],
     note: '',
-    extra: <button class="ticket-prefs" onClick={randomAll}><Icon d={ICONS.dice} />{t('lblWebQuestRandomAll')}</button>,
+    extra: <button class="ticket-prefs" onClick={randomAll}><Icon d={ICONS.dice} />{t('lblWebCampaignRandomAll')}</button>,
   };
   return (
     <div class="setup qu-new-quest">

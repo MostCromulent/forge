@@ -19,7 +19,7 @@ export function Planes({ model, actions }: { model: Model; actions: Actions }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   useEffect(() => { actions.conquestPlanes(); }, []);
-  if (!p) return <p class="muted pools-wait">{t('lblWebConquestReading')}</p>;
+  if (!p) return <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>;
   const plane = p.planes.find(x => x.name === chosen) ?? p.planes.find(x => x.current) ?? p.planes[0];
   // After travel the map page is shown, as on mobile
   const go = (unlock: boolean) => {

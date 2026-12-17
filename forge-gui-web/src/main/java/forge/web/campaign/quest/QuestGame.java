@@ -819,7 +819,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         return new CampaignStats(l.getMessage("lblQuestStatistics"), figures, tables, List.of(), null, null);
     }
 
-    private static final String[] PLACES = {"lblWebQuestFirstPlace", "lblWebQuestSecondPlace", "lblWebQuestThirdPlace", "lblWebQuestFourthPlace"};
+    private static final String[] PLACES = {"lbl1stPlace", "lbl2ndPlace", "lbl3rdPlace", "lbl4thPlace"};
 
     /** The bazaar items and pets the quest owns, each with its level and highest level. An item missing from every stall is at its highest level. */
     private static List<List<String>> owned(final QuestController quest) {

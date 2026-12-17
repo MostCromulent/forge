@@ -9,7 +9,7 @@ import { t, tCap, type TextKey } from '../text';
 import { Confirm } from '../dialog';
 import { CREDITS } from './credits';
 
-const PLACES: TextKey[] = ['lblWebQuestFirstPlace', 'lblWebQuestSecondPlace', 'lblWebQuestThirdPlace', 'lblWebQuestFourthPlace'];
+const PLACES: TextKey[] = ['lbl1stPlace', 'lbl2ndPlace', 'lbl3rdPlace', 'lbl4thPlace'];
 const ROUNDS: TextKey[] = ['lblQuarterfinals', 'lblSemifinals', 'lblFinalMatch', 'lblWinner'];
 const terms = (): string => [t('lblWebQuestEightPlayers'), t('lblWebQuestSingleElimination'), t('lblWebLimitedBestOf', 3)].join(' · ');
 

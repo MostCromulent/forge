@@ -27,7 +27,7 @@ export function Conquest({ model, actions }: { model: Model; actions: Actions })
     <CampaignShell model={model} actions={actions} icons={['IMG_AETHER_SHARD', 'IMG_PW_BADGE_COMMON']}
       shelf={(creating, setCreating) => (
         <CampaignShelf model={model} actions={actions} creating={creating} setCreating={setCreating}
-          words={{ mode: t('lblPlanarConquest'), new: t('lblWebConquestNew'), yours: t('lblWebConquestYours'), reading: t('lblWebConquestReading') }}
+          words={{ mode: t('lblPlanarConquest'), new: t('lblWebConquestNew'), yours: t('lblWebConquestYours'), reading: t('lblLoadingExistingConquests') }}
           form={<NewConquest model={model} actions={actions} />}
           saves={saves && <Saves saves={saves.saves} current={saves.current ?? null} actions={actions} create={() => setCreating(true)} />} />
       )}
@@ -137,7 +137,7 @@ function ConquestReveal(props: RevealProps) {
 }
 
 function Campaign({ model, actions }: { model: Model; actions: Actions }) {
-  if (!model.campaignBar || !model.conquestState) return <p class="muted pools-wait">{t('lblWebConquestReading')}</p>;
+  if (!model.campaignBar || !model.conquestState) return <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>;
   const plane = model.conquestState.plane;
   return (
     <CampaignPages model={model} actions={actions} tabs={TABS} tab={ui.conquestTab}

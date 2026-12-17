@@ -174,7 +174,7 @@ export function Collection({ model, actions }: { model: Model; actions: Actions 
     top={(_, __, ___, askAbout) => (
       <div class="qu-products qu-extras">
         <button disabled={!extras.length} title={t('lblWebQuestExtrasHint')} onClick={() => askAbout(extras.map(row => pickOf(row, row.count ?? 1)))}>
-          {extraCopies ? t('lblWebQuestSellAllExtrasN', formatNumber(extraCopies)) : t('lblSellAllExtras')}
+          {extraCopies ? `${t('lblSellAllExtras')} (${formatNumber(extraCopies)})` : t('lblSellAllExtras')}
         </button>
       </div>
     )} />;

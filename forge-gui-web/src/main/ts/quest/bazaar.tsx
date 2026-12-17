@@ -90,7 +90,7 @@ function Item({ item, stall, credits, life, actions }: { item: QuestItemRow; sta
 export function Bazaar({ model, actions }: { model: Model; actions: Actions }) {
   const bazaar = model.questBazaar;
   useEffect(() => { actions.questStall(null); }, []);
-  if (!bazaar) return <p class="muted pools-wait">{t('lblWebQuestReading')}</p>;
+  if (!bazaar) return <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>;
   const stall = bazaar.stalls.find(s => s.name === bazaar.stall);
   const credits = balance(model.campaignBar, CREDITS);
   const life = balance(model.campaignBar, 'ICO_QUEST_LIFE');

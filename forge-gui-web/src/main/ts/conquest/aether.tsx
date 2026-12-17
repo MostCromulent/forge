@@ -31,7 +31,7 @@ export function Aether({ model, actions }: { model: Model; actions: Actions }) {
   if (a?.pulled && a.pulled !== turn.current.card) turn.current = { card: a.pulled, count: turn.current.count + 1, before: shown.current };
   const card = a?.pulled && a.pulled !== sent ? a.pulled : null;
   shown.current = card;
-  if (!a) return <p class="muted pools-wait">{t('lblWebConquestReading')}</p>;
+  if (!a) return <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>;
   const ask = (patch: Partial<Pick<ConquestAetherState, 'colors' | 'type' | 'rarity' | 'cmc'>>, pull = false) =>
     actions.conquestAether({ colors: a.colors, type: a.type, rarity: a.rarity, cmc: a.cmc, pull, ...patch });
   const toggle = (letter: string) => ask({ colors: [...'WUBRG'].filter(c => (c === letter) !== a.colors.includes(c)).join('') });

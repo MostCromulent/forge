@@ -43,7 +43,7 @@ export function NewConquest({ model, actions }: { model: Model; actions: Actions
     else if (!value.planeswalker) { if (walkers?.length) setValue(v => ({ ...v, planeswalker: anyOf(walkers).name })); }
     else setLuck(false);
   });
-  if (!options) return <p class="muted pools-wait">{t('lblWebConquestReading')}</p>;
+  if (!options) return <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>;
   const ready = !!value.planeswalker && name.trim().length > 0;
   const start = () => {
     if (!ready || busy) return;
@@ -87,7 +87,7 @@ export function NewConquest({ model, actions }: { model: Model; actions: Actions
       [t('lblStartingShards'), formatNumber(options.startShards)]],
     note: '',
     extra: <>
-      <button class="ticket-prefs" disabled={luck} onClick={() => { setValue({}); setLuck(true); }}><Icon d={ICONS.dice} />{t('lblWebConquestRandomAll')}</button>
+      <button class="ticket-prefs" disabled={luck} onClick={() => { setValue({}); setLuck(true); }}><Icon d={ICONS.dice} />{t('lblWebCampaignRandomAll')}</button>
       <button class="ticket-prefs" onClick={() => setPrefs(true)}><Icon d={ICONS.sliders} />{t('Preferences')}</button>
     </>,
   };
@@ -166,7 +166,7 @@ function CardPick({ rows, pick }: { rows: ConquestCardOption[] | null; pick: (na
   const words = typed.trim().toLowerCase();
   const shown = (rows ?? []).filter(r => r.name.toLowerCase().includes(words));
   const { face, under, roll } = useRoll(shown, r => pick(r.name), r => artUrl(r.image));
-  if (!rows) return <p class="hint">{t('lblWebConquestReading')}</p>;
+  if (!rows) return <p class="hint">{t('lblLoadingEllipsis')}</p>;
   return (
     <div class="cq-pick">
       <input type="search" placeholder={t('lblSearch')} autocomplete="off" value={typed} onInput={e => setTyped(e.currentTarget.value)} />
