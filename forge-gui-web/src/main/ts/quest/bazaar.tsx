@@ -17,7 +17,7 @@ function Item({ item, stall, credits, life, actions }: { item: QuestItemRow; sta
   const [asking, setAsking] = useState(false);
   const owned = item.level > 0;
   const maxed = item.level >= item.maxLevel;
-  const next = item.next && item.next !== 'N/A' ? item.next : null;
+  const next = maxed ? null : item.next;
   const short = item.pays < 0 && !maxed && !item.why && item.price > credits ? t('lblWebQuestCreditsShort', formatNumber(item.price - credits)) : null;
   const buy = () => actions.questBuy(stall, item.name);
   const card = useRef<HTMLElement>(null);

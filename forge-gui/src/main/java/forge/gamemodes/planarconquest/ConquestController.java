@@ -102,21 +102,16 @@ public class ConquestController {
         return saves;
     }
 
-    public ConquestData create(String name, ConquestPlane plane, PaperCard planeswalker, PaperCard commander) {
+    public void create(String name, ConquestPlane plane, PaperCard planeswalker, PaperCard commander) {
         setModel(new ConquestData(name, plane, planeswalker, commander));
         decks.add(model.getSelectedCommander().getDeck()); //ensure starting deck is saved
         model.saveData();
         setCurrent(name);
-        return model;
     }
 
     public void load(ConquestData data) {
         setCurrent(data.getName());
         setModel(data);
-    }
-
-    public static void delete(ConquestData data) {
-        FileUtil.deleteDirectory(data.getDirectory());
     }
 
     public static void rename(ConquestData data, String newName) {
@@ -259,10 +254,6 @@ public class ConquestController {
 
     public void cancelBattle() {
         activeBattle = null;
-    }
-
-    public void finishEvent(final IWinLoseView<? extends IButton> view) {
-        finishBattle();
     }
 
     /** Applies and saves what a won battle gives, and returns it in the order it is shown. */

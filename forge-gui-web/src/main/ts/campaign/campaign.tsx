@@ -173,8 +173,7 @@ const shown = new Map<string, Set<string>>();
 /** Whether a tab has a new item it has not shown yet. An open tab shows all of them. */
 function unseen(bar: Bar, tab: string, open: boolean): boolean {
   const fresh = bar.fresh[tab] ?? [];
-  const key = `${bar.name}
-${tab}`;
+  const key = `${bar.name}\n${tab}`;
   const seen = shown.get(key);
   if (!seen || open) {
     shown.set(key, new Set([...(seen ?? []), ...fresh]));

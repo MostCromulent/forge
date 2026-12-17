@@ -150,7 +150,7 @@ final class QuestDraftTournaments {
         return null;
     }
 
-    /** Gives the prizes for the player's placing, as desktop's endTournamentAndAwardPrizes does, and shows them as reward steps. */
+    /** Gives the prizes for the player's placing, as QuestTournamentController.endTournamentAndAwardPrizes does, and shows them as reward steps. */
     static void prizes(final QuestEventDraft draft, final RecordedWinLoseView shown) {
         final Localizer text = Localizer.getInstance();
         final String placing = text.getMessage("lblForPlacing") + draft.getPlacementString();

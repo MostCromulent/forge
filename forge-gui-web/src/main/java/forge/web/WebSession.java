@@ -159,7 +159,6 @@ public final class WebSession implements IHasForgeLog {
     private final OfflineLimited limited;
     private final EventSeat eventSeat;
     private final TableCommands table;
-    /** The campaign modes. A build without them uses Campaigns.NONE instead. */
     private final Campaigns campaigns;
     private final Map<String, Campaign> modes = new LinkedHashMap<>();
     /**

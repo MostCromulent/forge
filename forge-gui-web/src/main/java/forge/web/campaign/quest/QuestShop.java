@@ -95,9 +95,7 @@ final class QuestShop {
         final String why = level < basic.getMaxLevel() && !item.isAvailableForPurchase(assets, quest) && item instanceof QuestItemZeppelin
                 ? text.getMessage("lblWebQuestNeedsMap") : null;
         final boolean sold = item instanceof QuestItemPoundFlesh;
-        // An item bought again describes what the next purchase gives. Estates, for one, states its next level's bonus
-        final String told = !sold && level > 0 && level < basic.getMaxLevel() ? description.replace("Effect:", text.getMessage("lblWebQuestNextLevel")) : description;
-        return new QuestItemRow(item.getPurchaseName(), told, icon, card, item.getBuyingPrice(assets), level, basic.getMaxLevel(), null, null, null, why,
+        return new QuestItemRow(item.getPurchaseName(), description, icon, card, item.getBuyingPrice(assets), level, basic.getMaxLevel(), null, null, null, why,
                 sold ? item.getSellingPrice(assets) : -1);
     }
 
@@ -113,9 +111,9 @@ final class QuestShop {
                 if (price < 0) {
                     return null;
                 }
-                final long short_ = price - quest.getAssets().getCredits();
-                if (short_ > 0) {
-                    return Localizer.getInstance().getMessage("lblWebQuestCreditsShort", short_);
+                final long missing = price - quest.getAssets().getCredits();
+                if (missing > 0) {
+                    return Localizer.getInstance().getMessage("lblWebQuestCreditsShort", missing);
                 }
                 QuestUtil.buyQuestItem(item);
                 return null;
@@ -153,6 +151,7 @@ final class QuestShop {
         return edition == null ? card.getEdition() : edition.getName();
     }
 
+    /** Counts copies, not cards, so a trade of part of a stack changes the count. A changed count tells the page its lists changed. */
     private static int copies(final ItemPool<? extends InventoryItem> pool) {
         int n = 0;
         for (final Map.Entry<? extends InventoryItem, Integer> e : pool) {
@@ -209,12 +208,9 @@ final class QuestShop {
                         QuestSpellShop.getCardValue(e.getKey())));
             }
         });
-        final ItemPool<InventoryItem> ownedItems = new ItemPool<>(InventoryItem.class);
-        ownedItems.addAllOfType(owned);
-        final ItemPool<InventoryItem> extras = QuestSpellShop.extras(ownedItems);
+        final ItemPool<InventoryItem> extras = QuestSpellShop.extras(ItemPool.createFrom(owned, InventoryItem.class));
         final List<CatalogueRow> extraRows = CardCatalog.rows(cardsIn(extras),
                 c -> new CardCatalog.Extra(null, salePrice(c, multiplier), extras.count(c), null, null, key(c)));
-        // Count copies, not cards, so a trade of part of a stack changes the count. A changed count tells the page its lists changed
         // The sets of every card in either list, for the set filter
         final Set<String> sets = new TreeSet<>();
         cardsIn(stock).forEach(c -> sets.add(setName(c)));
@@ -239,9 +235,9 @@ final class QuestShop {
             return null;
         }
         if (buying) {
-            final long short_ = QuestSpellShop.getTotalBuyCost(chosen) - QuestGame.quest().getAssets().getCredits();
-            if (short_ > 0) {
-                return Localizer.getInstance().getMessage("lblWebQuestCreditsShort", short_);
+            final long missing = QuestSpellShop.getTotalBuyCost(chosen) - QuestGame.quest().getAssets().getCredits();
+            if (missing > 0) {
+                return Localizer.getInstance().getMessage("lblWebQuestCreditsShort", missing);
             }
             QuestSpellShop.buyItems(chosen);
             QuestGame.quest().getCards().removeFromShop(chosen);

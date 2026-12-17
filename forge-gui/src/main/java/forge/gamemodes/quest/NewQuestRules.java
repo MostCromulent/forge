@@ -20,7 +20,6 @@ import forge.util.Localizer;
 
 /** Starts a quest from the choices of a new-quest screen. */
 public final class NewQuestRules {
-    public static final String COMMANDER_WORLD = "Random Commander";
     /** Too powerful to start with. They can be unlocked later for a high price. */
     private static final Set<String> UNSELECTABLE_SETS = Set.of("LEA", "LEB", "MBP", "VAN", "PMOA", "ARC", "PC2");
 

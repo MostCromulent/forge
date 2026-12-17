@@ -1,4 +1,4 @@
-// The opening played when a campaign moves to a new place: starting a conquest or a quest, or travelling to another plane or world.
+// The opening played when a campaign moves to a new place: starting a conquest or a quest, or travelling to another plane or world
 // Light gathers into a vortex, a rift opens on the place's art and its name is set above. The page loads behind it. A click ends it early
 
 import { make, q, reducedMotion } from '../dom';

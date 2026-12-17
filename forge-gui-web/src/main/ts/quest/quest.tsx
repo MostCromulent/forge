@@ -44,8 +44,8 @@ function Saves({ saves, current, actions, create }: { saves: QuestSave[]; curren
     <Cards rows={saves} createLast cls={s => (s.name === current ? 'ev qu-save current' : 'ev qu-save')}
       create={{ title: t('lblWebQuestNew'), line: t('lblWebQuestNewLine'), go: create }}
       rename={{ field: t('TitQuestNewName'), go: (s, to) => actions.campaignRename(s.name, to) }}
-      remove={{ item: t('lblDelete'), ask: s => t('lblAreYouSuerDeleteConquest', s.name), keep: t('lblCancel'), go: s => actions.campaignDelete(s.name) }}
-      sub={s => <span class="sub">{s.difficulty ? `${s.mode} · ${s.difficulty}` : s.mode}</span>}
+      remove={{ item: t('lblDelete'), ask: s => `${t('lblConfirmDelete')} '${s.name}'?`, keep: t('lblCancel'), go: s => actions.campaignDelete(s.name) }}
+      sub={s => <span class="sub">{[s.mode, s.difficulty].filter(Boolean).join(' · ')}</span>}
       mid={s => <>
         <span class="ev-line">{s.rank}</span>
         <span class="ev-line dim">

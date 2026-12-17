@@ -114,7 +114,7 @@ public final class QuestProtocol {
     }
 
     /** A saved quest: its mode, difficulty and rank, its record, cards and credits, its world, and when it was saved. */
-    public record QuestSave(String name, String mode, String difficulty, String rank, int wins, int losses, int cards, long credits,
+    public record QuestSave(String name, @Nullable QuestMode mode, String difficulty, String rank, int wins, int losses, int cards, long credits,
             String world, @Nullable String saved) {
     }
 

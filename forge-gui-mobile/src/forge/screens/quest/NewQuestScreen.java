@@ -273,7 +273,7 @@ public class NewQuestScreen extends FScreen {
         cbCommander.setCommand(event -> {
             if (!isCommander())
                 return;
-            cbxStartingWorld.setSelectedItem(FModel.getWorlds().get(NewQuestRules.COMMANDER_WORLD));
+            cbxStartingWorld.setSelectedItem(FModel.getWorlds().get(QuestWorld.RANDOMCOMMANDERWORLDNAME));
         });
 
     }
@@ -505,10 +505,11 @@ public class NewQuestScreen extends FScreen {
 
             questName = QuestUtil.cleanString(questName);
             String problem = NewQuestRules.nameProblem(questName);
-            if (problem == null) {
-                break;
+            if (problem != null) {
+                SOptionPane.showMessageDialog(problem);
+                continue;
             }
-            SOptionPane.showMessageDialog(problem);
+            break;
         }
 
         final StartingPoolPreferences userPrefs =

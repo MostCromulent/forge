@@ -1,6 +1,5 @@
 package forge.web;
 
-import forge.gamemodes.planarconquest.ConquestController;
 import forge.gamemodes.planarconquest.ConquestData;
 import forge.gamemodes.planarconquest.ConquestLocation;
 import forge.gamemodes.planarconquest.ConquestPlane;
@@ -46,7 +45,8 @@ final class ConquestFixture {
         final ConquestPlane plane = FModel.getPlanes().get(planeName);
         final PaperCard commander = plane.getCommanders().get(0);
         final PaperCard planeswalker = ConquestUtil.getStartingPlaneswalkerOptions(commander, plane).iterator().next();
-        final ConquestData data = FModel.getConquest().create(name, plane, planeswalker, commander);
+        FModel.getConquest().create(name, plane, planeswalker, commander);
+        final ConquestData data = FModel.getConquest().getModel();
         made.add(data);
         return data;
     }
@@ -112,7 +112,7 @@ final class ConquestFixture {
         FModel.getConquest().cancelBattle();
         FModel.getConquest().setModel(null);
         for (final ConquestData data : made) {
-            ConquestController.delete(data);
+            FileUtil.deleteDirectory(data.getDirectory());
         }
         made.clear();
         for (final Path dir : junk) {

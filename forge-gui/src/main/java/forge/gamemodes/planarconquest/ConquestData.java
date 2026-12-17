@@ -326,11 +326,7 @@ public final class ConquestData {
         return null;
     }
 
-    public void exile(Collection<PaperCard> cards) {
-        exile(cards, getExileValue(cards));
-    }
-
-    private boolean exile(Collection<PaperCard> cards, int value) {
+    public boolean exile(Collection<PaperCard> cards, int value) {
         if (!exiledCards.addAll(cards)) { return false; }
 
         // The selection is a place in the list, which removing an earlier commander would shift
@@ -375,11 +371,7 @@ public final class ConquestData {
         return null;
     }
 
-    public void retrieve(Collection<PaperCard> cards) {
-        retrieve(cards, getRetrieveCost(cards));
-    }
-
-    private boolean retrieve(Collection<PaperCard> cards, int cost) {
+    public boolean retrieve(Collection<PaperCard> cards, int cost) {
         if (!exiledCards.removeAll(cards)) { return false; }
 
         for (PaperCard card : cards) {
@@ -586,7 +578,7 @@ public final class ConquestData {
         view.getLblPlaneswalkers().setText(Localizer.getInstance().getMessage("lblPlaneswalkers") + ": " + formatRatio(stats.planeswalkers(), stats.allPlaneswalkers()));
     }
 
-    public static String formatRatio(int numerator, int denominator) {
+    private static String formatRatio(int numerator, int denominator) {
         if (denominator == 0) {
             return "0 / 0 (0%)";
         }

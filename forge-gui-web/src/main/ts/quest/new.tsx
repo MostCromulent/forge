@@ -123,10 +123,9 @@ function DistributionStep({ set }: { set: (d: Distribution) => void }) {
 
 export function NewQuest({ model, actions }: { model: Model; actions: Actions }) {
   const [value, setValue] = useState<NewValue>({});
-  // The name is asked last and is typed, not picked. Embark uses it as typed
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
-  // An error from before the form opened belongs to the shelf. This form only shows errors after it sends
+  // An error from before the form opened belongs to the saves list, so this form does not show it
   const [sent, setSent] = useState(false);
   useEffect(() => { actions.questOptions(); }, []);
   useEffect(() => setBusy(false), [model.error]);

@@ -54,7 +54,7 @@ function Case({ products, picked, toggle, have, text }: {
   if (!products.length) return null;
   const shelves = new Map<string, Product[]>();
   shown.forEach(p => shelves.set(p.kind, [...shelves.get(p.kind) ?? [], p]));
-  // 34 is the case's padding, so a shelf row holds as many products as fit
+  // A shelf row holds as many products as fit inside the case's padding and borders
   const perRow = Math.max(2, Math.floor((width - 34) / SLOT));
   return (
     <>

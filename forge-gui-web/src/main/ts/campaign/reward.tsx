@@ -3,9 +3,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { skinIconUrl, imageUrl } from '../images';
 import { mountPack, type Pack } from './rewardpack';
-import { mountWheel, spotFor, type Wheel, type WheelOutcome } from './rewardwheel';
+import { mountWheel, spotFor, type Wheel } from './rewardwheel';
 import { pendingAmounts } from './rewardpending';
-import type { RewardStep } from '../protocol';
+import type { ChaosWheelOutcome, RewardStep } from '../protocol';
 import { t, formatNumber } from '../text';
 import { byId, reducedMotion } from '../dom';
 import { Backdrop } from '../dialog';
@@ -13,7 +13,7 @@ import { boundKeys } from '../settings';
 import { keyName } from '../keys';
 import { flyShards, pulseBalance, type RevealProps } from './campaign';
 
-export const wheelLabels = (): Record<WheelOutcome, string> => ({
+export const wheelLabels = (): Record<ChaosWheelOutcome, string> => ({
   CHAOS: t('lblChaos'), BOOSTER: t('lblWebCampaignWheelBooster'), DOUBLE_BOOSTER: t('lblWebCampaignWheelBoosters'),
   SHARDS: t('lblWebCampaignWheelShards'), DOUBLE_SHARDS: t('lblWebCampaignWheelDoubleShards'), PLANESWALK: t('lblWebCampaignWheelEmblems'),
 });
@@ -78,7 +78,7 @@ export function Reveal({ reward, onOwed, done }: RevealProps) {
       {step.kind === 'CHAOS_BATTLE' && <Gift icon="IMG_MULTIVERSE" title={t('lblChaosApproaching')} text={t('lblWebCampaignNoRefusal')} button={t('lblOK')} next={next} />}
       {step.kind === 'MESSAGE' && <Gift key={at} icon={step.icon} title={step.title ?? ''} text={step.text} lines={step.lines} button={t('lblOK')} next={next}
         pay={step.balance ? { icon: step.balance, amount: step.amount, release: n => setReleased(r => r + n) } : undefined} />}
-      {(step.kind === 'CARDS' || step.kind === 'REGION_COMMANDER') && <CardsStop key={at} step={step} zoom={setZoom} next={next} />}
+      {(step.kind === 'CARDS' || step.kind === 'LOST_CARDS' || step.kind === 'REGION_COMMANDER') && <CardsStop key={at} step={step} zoom={setZoom} next={next} />}
       {zoom && <div class="backdrop camp-zoom-layer" onClick={e => { e.stopPropagation(); setZoom(null); }}><img class="camp-zoom" alt="" src={imageUrl(zoom)} /></div>}
     </Backdrop>
   );
@@ -182,7 +182,7 @@ function Gift({ icon, amount, title, text, lines, button, next, pay }: {
 }
 
 function CardsStop({ step, zoom, next }: { step: RewardStep; zoom: (image: string) => void; next: () => void }) {
-  const lost = step.outcome === 'lost';
+  const lost = step.kind === 'LOST_CARDS';
   const cards = step.cards ?? [];
   const duplicates = cards.reduce((sum, c) => sum + c.shards, 0);
   // Few cards are drawn large. The rows and columns let the stylesheet size the cards to fit the screen
@@ -208,7 +208,7 @@ function CardsStop({ step, zoom, next }: { step: RewardStep; zoom: (image: strin
 function WheelStop({ step, emblem, next }: { step: RewardStep; emblem: number; next: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const wheel = useRef<Wheel | null>(null);
-  const spot = useRef(spotFor(step.outcome ?? ''));
+  const spot = useRef(spotFor(step.outcome!));
   const [phase, setPhase] = useState<'ready' | 'spinning' | 'stopped'>('ready');
   useEffect(() => { wheel.current = mountWheel(host.current!, wheelLabels()); }, []);
   const spin = () => {
@@ -221,7 +221,7 @@ function WheelStop({ step, emblem, next }: { step: RewardStep; emblem: number; n
       {emblem > 0 && <p class="camp-wheel-first"><img alt="" src={skinIconUrl('IMG_PW_BADGE_COMMON')} />{t('lblWebConquestFirstConquest')}</p>}
       <div class="camp-wheel-host" ref={host} />
       {/* The name fades in under the dial once it stops (campaign.css) */}
-      <p class="camp-wheel-name">{phase === 'stopped' ? wheelLabels()[step.outcome as WheelOutcome] : ''}</p>
+      <p class="camp-wheel-name">{phase === 'stopped' ? wheelLabels()[step.outcome!] : ''}</p>
       <div class="camp-reveal-foot">
         {phase === 'stopped'
           ? <button class="primary camp-big" onClick={next}>{t('lblGreat')} <kbd>{key}</kbd></button>

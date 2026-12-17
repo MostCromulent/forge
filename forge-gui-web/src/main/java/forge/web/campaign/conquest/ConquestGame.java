@@ -1,5 +1,7 @@
 package forge.web.campaign.conquest;
 
+import com.google.common.collect.Lists;
+import com.google.common.primitives.Ints;
 import forge.card.CardRarity;
 import forge.card.ColorSet;
 import forge.deck.Deck;
@@ -31,6 +33,7 @@ import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
+import forge.util.FileUtil;
 import forge.util.Localizer;
 import forge.web.campaign.Campaign;
 import forge.web.deck.CardCatalog;
@@ -46,11 +49,8 @@ import forge.web.protocol.FromBrowser.*;
 import forge.web.protocol.ToBrowser.*;
 
 import java.io.File;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -108,10 +108,15 @@ public final class ConquestGame implements Campaign {
 
     /** The save with this name, or null when there is none or it cannot be read. */
     public static ConquestData find(final String name) {
-        final File dir = name == null ? null : saveDir(name);
-        final ConquestData data = dir != null && dir.isDirectory() && Campaign.isSaveNamed(ForgeConstants.CONQUEST_SAVE_DIR, dir, name.replace(' ', '_'))
-                ? new ConquestData(dir) : null;
-        return data != null && readable(data) ? data : null;
+        if (name == null) {
+            return null;
+        }
+        final File dir = saveDir(name);
+        if (!dir.isDirectory() || !Campaign.isSaveNamed(ForgeConstants.CONQUEST_SAVE_DIR, dir, name.replace(' ', '_'))) {
+            return null;
+        }
+        final ConquestData data = new ConquestData(dir);
+        return readable(data) ? data : null;
     }
 
     /** A save whose file could not be read to the end has no planes, or no data at all, so it has no page to show. */
@@ -244,7 +249,7 @@ public final class ConquestGame implements Campaign {
     public void delete(final String name) {
         final ConquestData data = find(name);
         if (data != null) {
-            ConquestController.delete(data);
+            FileUtil.deleteDirectory(data.getDirectory());
         }
     }
 
@@ -278,8 +283,9 @@ public final class ConquestGame implements Campaign {
             return null;
         }
         final ConquestBattle.Outcome outcome = controller.recordOutcome(hostGame);
+        final boolean won = outcome == ConquestBattle.Outcome.WON;
         boolean first = false;
-        if (outcome == ConquestBattle.Outcome.WON) {
+        if (won) {
             final ChaosWheelOutcome wheel = nextWheel != null ? nextWheel : ChaosWheelOutcome.random();
             nextWheel = null;
             final List<ConquestRewardStep> steps = controller.claimRewards(battle, wheel);
@@ -287,7 +293,6 @@ public final class ConquestGame implements Campaign {
             chaosOwed = steps.stream().anyMatch(s -> s.kind() == ConquestRewardStep.Kind.CHAOS_BATTLE);
             reward = new Reward(steps.stream().map(s -> step(s, battle)).toList());
         }
-        final boolean won = outcome == ConquestBattle.Outcome.WON;
         final boolean over = outcome != ConquestBattle.Outcome.UNFINISHED;
         final boolean chaos = battle instanceof ConquestChaosBattle;
         final Localizer text = Localizer.getInstance();
@@ -332,8 +337,8 @@ public final class ConquestGame implements Campaign {
         if (s.cards() != null) {
             cards = s.cards().stream().map(r -> new PackCard(r.getCard().getName(), r.getCard().getImageKey(false),
                     r.getCard().getRarity(), r.getReplacementShards())).toList();
-            if (s.chaos()) {
-                pack = ((ConquestChaosBattle) battle).getWorldName();
+            if (s.chaos() && battle instanceof ConquestChaosBattle chaos) {
+                pack = chaos.getWorldName();
             } else {
                 final ConquestPlane plane = model().getCurrentPlane();
                 pack = planeName(plane);
@@ -348,7 +353,7 @@ public final class ConquestGame implements Campaign {
         };
         final String title = s.kind() == ConquestRewardStep.Kind.REGION_COMMANDER
                 ? Localizer.getInstance().getMessage("lblConqueredNReceivedCommander", battle.getLocation().getRegion().getName()).replace("\n", " \u00b7 ") : null;
-        return new RewardStep(s.kind().name(), s.amount(), s.outcome() == null ? null : s.outcome().name(), cards,
+        return new RewardStep(s.kind().name(), s.amount(), s.outcome(), cards,
                 s.number(), s.total(), s.chaos(), pack, art, icon, title, null, null, null, null);
     }
 
@@ -421,16 +426,8 @@ public final class ConquestGame implements Campaign {
                 CardCatalog.groups(deck.getMain(), DeckCatalog.NO_FLAGS), List.of(), null, 0, null);
     }
 
-    /** The cards owned and not exiled, or the exiled cards. */
     private static List<PaperCard> cardsOf(final boolean exile) {
-        final ConquestData data = model();
-        final List<PaperCard> cards = new ArrayList<>();
-        for (final PaperCard card : exile ? data.getExiledCards() : data.getUnlockedCards()) {
-            if (exile || !data.isInExile(card)) {
-                cards.add(card);
-            }
-        }
-        return cards;
+        return exile ? Lists.newArrayList(model().getExiledCards()) : ConquestUtil.getAvailablePool().toFlatList();
     }
 
     @Override
@@ -457,12 +454,9 @@ public final class ConquestGame implements Campaign {
         final ConquestData data = model();
         final boolean exile = "exile".equals(q.source());
         final List<PaperCard> cards = cardsOf(exile);
-        if (q.group() != null) {
-            for (final ConquestPlane plane : FModel.getPlanes()) {
-                if (planeName(plane).equals(q.group())) {
-                    cards.removeIf(c -> !plane.getCardPool().contains(c));
-                }
-            }
+        final ConquestPlane plane = plane(q.group());
+        if (plane != null) {
+            cards.removeIf(c -> !plane.getCardPool().contains(c));
         }
         // A card that cannot be exiled shows why, and is still listed
         final Function<PaperCard, String> problem = exile ? c -> null : c -> data.getExileProblem(List.of(c));
@@ -487,9 +481,9 @@ public final class ConquestGame implements Campaign {
             return problem;
         }
         if (retrieve) {
-            data.retrieve(cards);
+            data.retrieve(cards, data.getRetrieveCost(cards));
         } else {
-            data.exile(cards);
+            data.exile(cards, data.getExileValue(cards));
         }
         return null;
     }
@@ -529,8 +523,7 @@ public final class ConquestGame implements Campaign {
         }
         final List<ConquestOption> cmcs = new ArrayList<>();
         for (final CMCFilter c : CMCFilter.values()) {
-            // The heading already says what the range measures
-            cmcs.add(new ConquestOption(c.name(), c.toString().replace("Mana Value ", ""), null));
+            cmcs.add(new ConquestOption(c.name(), c.toString(), null));
         }
         return new ConquestAetherState(pools.locked().size(), pools.filtered().size(), pools.strict().size(),
                 List.of(byRarity[0], byRarity[1], byRarity[2], byRarity[3]), ConquestAether.cost(pools, filter), types, rarities, cmcs,
@@ -679,11 +672,9 @@ public final class ConquestGame implements Campaign {
     /** Every Conquest preference is a whole number. */
     @Override
     public String setPref(final String key, final String text) {
-        final int value;
-        try {
-            value = Integer.parseInt(text.trim());
-        } catch (final NumberFormatException e) {
-            return Localizer.getInstance().getMessage("lblWebPrefWholeNumber");
+        final Integer value = Ints.tryParse(text.trim());
+        if (value == null) {
+            return Localizer.getInstance().getMessage("lblEnteraNumber");
         }
         final ConquestPreferences prefs = FModel.getConquestPreferences();
         for (final PrefField f : PREFS) {
@@ -735,7 +726,7 @@ public final class ConquestGame implements Campaign {
             regions.add(new ConquestRegionRow(region.getName(), art.card().getImageKey(art.backFace()), CardCatalog.wubrg(region.getColorSet()),
                     conquered, plane.getRowsPerRegion() * plane.getCols()));
         }
-        final List<ConquestLocation> toChosen = chosen.equals(here) ? null : route(chosen);
+        final List<ConquestLocation> toChosen = chosen.equals(here) ? null : data.getPath(chosen);
         final ConquestCommander commander = data.getSelectedCommander();
         return new ConquestState(planeName(plane), plane.getRowsPerRegion(), plane.getCols(), regions, cells, place(here),
                 data.getPlaneswalker().getDisplayName(), data.getPlaneswalker().getImageKey(false), place(chosen),
@@ -784,7 +775,7 @@ public final class ConquestGame implements Campaign {
             return;
         }
         final ConquestLocation loc = new ConquestLocation(plane, region, row, col);
-        if (loc.equals(data.getCurrentLocation()) || route(loc) != null) {
+        if (loc.equals(data.getCurrentLocation()) || data.getPath(loc) != null) {
             selection = loc;
         }
     }
@@ -795,55 +786,11 @@ public final class ConquestGame implements Campaign {
         if (selection == null || selection.getPlane() != data.getCurrentPlane() || selection.equals(data.getCurrentLocation())) {
             return null;
         }
-        final List<ConquestLocation> walked = route(selection);
+        final List<ConquestLocation> walked = data.moveTo(selection);
         if (walked != null) {
-            data.moveTo(selection);
             selection = null;
         }
         return walked;
-    }
-
-    /**
-     * The shortest walk from the player's position to a place along the map's lines, or null when there is none. Every place between the ends is conquered.
-     * The engine's path may step between two places that are not conquered, and the map draws no line there.
-     */
-    private List<ConquestLocation> route(final ConquestLocation to) {
-        final ConquestData data = model();
-        final ConquestPlaneData planeData = data.getCurrentPlaneData();
-        // ConquestLocation has no hashCode, so the search keys places by their position
-        final Map<ConquestPlace, ConquestLocation> cameFrom = new HashMap<>();
-        final ArrayDeque<ConquestLocation> queue = new ArrayDeque<>();
-        cameFrom.put(place(data.getCurrentLocation()), data.getCurrentLocation());
-        queue.add(data.getCurrentLocation());
-        while (!queue.isEmpty()) {
-            final ConquestLocation at = queue.poll();
-            if (at.equals(to)) {
-                final List<ConquestLocation> path = new ArrayList<>(List.of(at));
-                for (ConquestLocation step = at; !step.equals(data.getCurrentLocation()); ) {
-                    step = cameFrom.get(place(step));
-                    path.add(step);
-                }
-                Collections.reverse(path);
-                return path;
-            }
-            for (final ConquestLocation next : at.getNeighbors()) {
-                final boolean tied = planeData.hasConquered(at) || planeData.hasConquered(next);
-                if (tied && (planeData.hasConquered(next) || next.equals(to)) && cameFrom.putIfAbsent(place(next), at) == null) {
-                    queue.add(next);
-                }
-            }
-        }
-        return null;
-    }
-
-    /** Why a battle cannot start at the player's position, or null if it can. */
-    String battleProblem() {
-        return model().getSelectedCommander().getDeckProblem();
-    }
-
-    ConquestBattle battle() {
-        final ConquestLocation loc = model().getCurrentLocation();
-        return loc.getEvent().createBattle(loc, 0);
     }
 
     private static void startBattle(final ConquestBattle battle, final Host host) {
@@ -898,12 +845,13 @@ public final class ConquestGame implements Campaign {
                 if (c.game().reward != null) {
                     return;
                 }
-                final String problem = c.game().battleProblem();
+                final String problem = model().getSelectedCommander().getDeckProblem();
                 if (problem != null) {
                     ch.send(c.host().error(problem));
                     return;
                 }
-                startBattle(c.game().battle(), c.host());
+                final ConquestLocation loc = model().getCurrentLocation();
+                startBattle(loc.getEvent().createBattle(loc, 0), c.host());
             }))
             .on(ConquestPlain.conquestParty, inSave((c, ch, p) -> ch.send(c.game().party())))
             .on(ConquestAetherQuery.class, inSave((c, ch, q) -> {

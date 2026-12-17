@@ -252,8 +252,7 @@ public class QuestDraftUtils {
         if (pos < 0) {
             return null;
         }
-        // The match deciding a place is between the two seats that feed it, as injectRandomMatchOutcome reads them
-        final int offset = (pos - 8) * 2;
+        final int offset = getPreviousMatchup(pos);
         final String[] standings = draft.getStandings();
         final int human = QuestEventDraft.HUMAN.equals(standings[offset]) ? offset : QuestEventDraft.HUMAN.equals(standings[offset + 1]) ? offset + 1 : -1;
         if (human < 0) {

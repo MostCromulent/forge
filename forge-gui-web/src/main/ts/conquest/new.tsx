@@ -17,7 +17,6 @@ interface NewValue { plane?: string; commander?: string; planeswalker?: string }
 
 export function NewConquest({ model, actions }: { model: Model; actions: Actions }) {
   const [value, setValue] = useState<NewValue>({});
-  // The name is the last step and is typed, not picked. Start uses it as typed, with no step to close first
   const [name, setName] = useState('');
   // Creating a conquest builds its first deck. Until the map or an error arrives, a second click would create another
   const [busy, setBusy] = useState(false);

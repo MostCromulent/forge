@@ -49,7 +49,9 @@ import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
 import forge.util.IHasForgeLog;
+import forge.util.IHasName;
 import forge.util.Localizer;
+import forge.util.StreamUtil;
 import forge.util.storage.IStorage;
 import forge.web.WebGuiBase;
 import forge.web.campaign.Campaign;
@@ -122,7 +124,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
 
     private static QuestSave row(final QuestData data, final File file) {
         final int difficulty = data.getAchievements().getDifficulty();
-        return new QuestSave(data.getName(), data.getMode().toString(),
+        return new QuestSave(data.getName(), data.getMode(),
                 difficulty >= 0 && difficulty < DIFFICULTIES.length ? Localizer.getInstance().getMessage(DIFFICULTIES[difficulty]) : "",
                 quest().getRank(data.getAchievements().getLevel()), data.getAchievements().getWin(), data.getAchievements().getLost(),
                 data.getAssets().getCardPool().countAll(), data.getAssets().getCredits(), world(data.getWorldId()),
@@ -217,40 +219,24 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         }
     }
 
-    /** What the new-quest form offers. */
     private static QuestOptions options() {
         final Localizer text = Localizer.getInstance();
         final QuestPreferences prefs = FModel.getQuestPreferences();
-        final List<String> worlds = new ArrayList<>();
-        FModel.getWorlds().forEach(w -> worlds.add(w.getName()));
-        final List<String> sanctioned = new ArrayList<>();
-        FModel.getFormats().getSanctionedList().forEach(f -> sanctioned.add(f.getName()));
-        final List<String> sealed = new ArrayList<>();
-        FModel.getDecks().getSealed().forEach(d -> sealed.add(d.getName()));
-        final List<String> draft = new ArrayList<>();
-        FModel.getDecks().getDraft().forEach(d -> draft.add(d.getName()));
-        final List<String> cubes = new ArrayList<>();
-        FModel.getDecks().getCubes().forEach(d -> cubes.add(d.getName()));
         final List<QuestDifficultyRow> difficulties = new ArrayList<>();
         for (int i = 0; i < DIFFICULTIES.length; i++) {
             difficulties.add(new QuestDifficultyRow(text.getMessage(DIFFICULTIES[i]), prefs.getPrefInt(DifficultyPrefs.STARTING_CREDITS, i),
                     prefs.getPrefInt(DifficultyPrefs.STARTING_COMMONS, i), prefs.getPrefInt(DifficultyPrefs.STARTING_UNCOMMONS, i),
                     prefs.getPrefInt(DifficultyPrefs.STARTING_RARES, i)));
         }
-        final List<String> formatWorlds = new ArrayList<>();
-        for (final QuestWorld world : FModel.getWorlds()) {
-            if (world.getFormat() != null) {
-                formatWorlds.add(world.getName());
-            }
-        }
         // Leaves out a format whose sets are all unselectable, which would start the quest unrestricted
-        final List<String> casual = new ArrayList<>();
-        for (final GameFormat format : FModel.getFormats().getOrderedList()) {
-            if (!NewQuestRules.casualSets(format).isEmpty()) {
-                casual.add(format.getName());
-            }
-        }
-        return new QuestOptions(worlds, formatWorlds, sanctioned, casual, NewQuestRules.startingPrecons(), sealed, draft, cubes, difficulties);
+        final List<String> casual = StreamUtil.stream(FModel.getFormats().getOrderedList()).filter(f -> !NewQuestRules.casualSets(f).isEmpty()).map(GameFormat::getName).toList();
+        return new QuestOptions(StreamUtil.stream(FModel.getWorlds()).map(QuestWorld::getName).toList(), StreamUtil.stream(FModel.getWorlds()).filter(w -> w.getFormat() != null).map(QuestWorld::getName).toList(),
+                StreamUtil.stream(FModel.getFormats().getSanctionedList()).map(GameFormat::getName).toList(), casual, NewQuestRules.startingPrecons(),
+                names(FModel.getDecks().getSealed()), names(FModel.getDecks().getDraft()), names(FModel.getDecks().getCubes()), difficulties);
+    }
+
+    private static List<String> names(final Iterable<? extends IHasName> items) {
+        return StreamUtil.stream(items).map(IHasName::getName).toList();
     }
 
     /** A quest's name as its file is named. The browser's text may hold any character, and the edges of a typed name are often spaces. */
@@ -271,7 +257,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
             }
         }
         return new NewQuestRules.Choices(cleanName(c.name()), Math.max(0, Math.min(DIFFICULTIES.length - 1, c.difficulty())),
-                c.mode(), c.commander(), c.commander() ? NewQuestRules.COMMANDER_WORLD : c.world(), c.pool(),
+                c.mode(), c.commander(), c.commander() ? QuestWorld.RANDOMCOMMANDERWORLDNAME : c.world(), c.pool(),
                 format(c.format()), startingDeck(c.pool(), c.precon(), c.savedDeck()),
                 new StartingPoolPreferences(c.poolType(), colours, c.artifacts(), c.completeSet(), c.duplicates(), Math.max(0, c.boosters())),
                 c.prizes(), format(c.prizeFormat()), c.allowUnlocks());
@@ -314,7 +300,6 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         return List.of(bar(), duelsPage(), decksPage(), challengesPage(), QuestDraftTournaments.tournamentsPage());
     }
 
-    /** The quest's decks, by name. */
     private QuestDecks decksPage() {
         final String current = quest().getCurrentDeck();
         final List<QuestDeckRow> rows = new ArrayList<>();
@@ -664,6 +649,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         }
         QuestUtil.setEvent(duel);
         if (!QuestUtil.canStartGame()) {
+            QuestUtil.setEvent(null);
             return;
         }
         // Desktop's start does this in the background before the match
@@ -755,6 +741,8 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         if (shown != null && !shown.steps.isEmpty()) {
             reward = new Reward(List.copyOf(shown.steps));
         }
+        // A challenge's own deck would otherwise pass every deck check on the pages
+        QuestUtil.setEvent(null);
         // The opponents were shuffled when the duel started, so the next page offers new ones
         duels = null;
     }
@@ -1059,10 +1047,9 @@ public final class QuestGame implements Campaign, IHasForgeLog {
                 return null;
             }))
             .on(QuestTournamentLeave.class, inSave((c, ch, l) -> {
-                tournament((call, leave) -> {
-                    call.game().endTournament();
-                    return null;
-                }).run(c, ch, l);
+                c.game().endTournament();
+                ch.send(c.game().bar());
+                ch.send(QuestDraftTournaments.tournamentsPage());
                 if (c.game().reward != null) {
                     ch.send(c.game().reward);
                 }

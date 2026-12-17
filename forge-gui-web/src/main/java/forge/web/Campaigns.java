@@ -13,12 +13,7 @@ import forge.web.protocol.BrowserChannel;
 
 import java.util.function.Consumer;
 
-/**
- * One session's campaign modes. They live in forge.web.campaign so that a build can leave them out. The session creates
- * them in its constructor. Without them it uses {@link #NONE}, which handles no command and shows nothing.
- */
 public interface Campaigns {
-    Campaigns NONE = new Campaigns() { };
 
     interface Host {
         boolean hosting();
@@ -54,39 +49,28 @@ public interface Campaigns {
         void startDraft(BoosterDraft draft, DraftOwner owner);
     }
 
-    default boolean handles(final Record command) {
-        return false;
-    }
+    boolean handles(final Record command);
 
-    default void run(final BrowserChannel channel, final Record command) {
-    }
+    void run(final BrowserChannel channel, final Record command);
 
     /** A deck command. The campaigns take it when it is about their own cards or was made on their pages. Returns whether they took it. */
-    default boolean deckCommand(final BrowserChannel channel, final Record command) {
-        return false;
-    }
+    boolean deckCommand(final BrowserChannel channel, final Record command);
 
     /** The browser reconnected at stage now, so what a campaign shows there is sent to it again. */
-    default void reconnected(final BrowserChannel channel, final Stage now) {
-    }
+    void reconnected(final BrowserChannel channel, final Stage now);
 
     /** The browser went away while at stage now. */
-    default void disconnected(final Stage now) {
-    }
+    void disconnected(final Stage now);
 
     /** The session took the host's seat. Only the host's seat can open a campaign. */
-    default void becameHost() {
-    }
+    void becameHost();
 
     /** The player is leaving the match that was started from back, and its table is still open. */
-    default void leavingMatch(final InCampaign back) {
-    }
+    void leavingMatch(final InCampaign back);
 
     /** The player left the match that was started from back. choice is the result's button that was pressed, or null. */
-    default void left(final Playing from, final InCampaign back, final String choice) {
-    }
+    void left(final Playing from, final InCampaign back, final String choice);
 
     /** The campaign stage is shown again, so its page is sent. */
-    default void show() {
-    }
+    void show();
 }
