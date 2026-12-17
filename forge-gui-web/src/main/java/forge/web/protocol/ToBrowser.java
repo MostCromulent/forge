@@ -725,10 +725,11 @@ public final class ToBrowser {
      * The session's tournament, or a null view when it has none. kind and pool name the saved pool it is played with, and are null
      * for a tournament started from a table. deckKey finds a table tournament's deck for the editor between rounds. inMatch is true
      * while one of its matches is open, the player's own or one they watch, so its game-over panel leads back to the tournament.
+     * avatar is the player's, for the page's moment when they win or are eliminated.
      */
     @Message("tourney")
     public record TourneyState(@Nullable EventFormat kind, @Nullable String pool, @Nullable String deckKey, @Nullable TournamentView view,
-            boolean inMatch, boolean watching) {
+            boolean inMatch, boolean watching, int avatar) {
     }
 
     /** A structure's least field, and its rounds for each field size, by index. */

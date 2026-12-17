@@ -189,7 +189,7 @@ function MatchLength({ lobby, actions }: { lobby: LobbyTable; actions: Actions }
   );
 }
 
-const NEW_TOURNEY: TableTourney = { structure: 'GAUNTLET', rounds: 0, ai: 'WEIGHTED', between: 'SIDEBOARD', shape: 'ONE_V_ONE' };
+const NEW_TOURNEY: TableTourney = { structure: 'GAUNTLET', rounds: 0, ai: 'SIMULATED', between: 'SIDEBOARD', shape: 'ONE_V_ONE' };
 
 /**
  * A match, or a tournament between the table's seats. Only a table the host plays alone offers a tournament. A tournament
@@ -260,7 +260,8 @@ function TourneyBar({ lobby, tourney, saves, rules, actions }: {
   };
   return (
     <div class="ty-table-bar">
-      <h3 class="ty-table-head"><Icon d={ICONS.trophy} cls="ty-trophy" />{t('lblTournament')}</h3>
+      <h3 class="ty-table-head"><Icon d={ICONS.trophy} cls="ty-trophy" />{t('lblTournament')}
+        {saves.length > 0 && <span class="ty-load"><LoadMenu saves={saves} actions={actions} /></span>}</h3>
       <div class="match-bar"><div class="fields">
         <Field name={t('lblWebTourneyStructure')}>
           <ChoiceMenu label={t('lblWebTourneyStructure')} choices={STRUCTURES} value={tourney.structure} pick={s => set({ structure: s, rounds: 0 })}
@@ -285,7 +286,6 @@ function TourneyBar({ lobby, tourney, saves, rules, actions }: {
         <Field name={t('lblWebTourneyBetween')} grow>
           <ChoiceMenu label={t('lblWebTourneyBetween')} choices={BETWEEN} value={tourney.between} pick={between => set({ between })} />
         </Field>
-        {saves.length > 0 && <div class="field ty-load"><LoadMenu saves={saves} actions={actions} /></div>}
       </div></div>
     </div>
   );
@@ -297,9 +297,9 @@ function LoadMenu({ saves, actions }: { saves: TourneySave[]; actions: Actions }
   const [deleting, setDeleting] = useState<string | null>(null);
   const [more, setMore] = useState<string | null>(null);
   return (
-    <Popup label={t('lblLoad')} cls="field-value menu-button ty-load-button" wide>
+    <Popup label={<><Icon d={ICONS.folder} />{t('lblWebTourneyLoad')}</>} cls="ty-load-button" wide>
       {close => (
-        <div class="ty-saves" role="menu" aria-label={t('lblLoad')}>
+        <div class="ty-saves" role="menu" aria-label={t('lblWebTourneyLoad')}>
           {saves.map(s => (
             <div key={s.id} class="ty-save">
               {renaming === s.id

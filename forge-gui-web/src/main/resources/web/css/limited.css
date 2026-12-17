@@ -191,6 +191,8 @@ button.outline:hover { background: var(--accent-soft); }
 .ty-tabs [role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent-2); }
 .ty-tab-sub { font-weight: 400; font-size: 12px; color: var(--faint); }
 .ty-tabs .ty-end { margin-left: auto; align-self: center; }
+.ty-panel { view-transition-name: page; }
+.ty-error .dialog { width: min(90vw, 440px); box-sizing: border-box; }
 .ty-rounds { border-bottom: 1px solid var(--line); }
 .ty-round-row { display: flex; gap: 6px; padding: 10px 14px; overflow-x: auto; }
 .ty-round-row button { display: grid; gap: 1px; min-width: 96px; padding: 5px 12px; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; font-size: 12px; }
@@ -206,7 +208,59 @@ button.outline:hover { background: var(--accent-soft); }
 .ty-rounds.compact .ty-round-step { display: flex; }
 .ty-over { display: grid; gap: 4px; padding: 14px 20px; border: 1px solid var(--line-bright); border-radius: 12px; background: var(--surface); }
 .ty-over b { font-size: 17px; }
-.ty-over.you { border-color: var(--accent-2); background: linear-gradient(100deg, var(--accent-soft), var(--surface) 55%); }
+.ty-over.you { position: relative; overflow: hidden; grid-template-columns: auto 1fr; column-gap: 16px; align-items: center; border-color: var(--accent-2);
+  background: linear-gradient(100deg, var(--accent-soft), var(--surface) 55%); }
+.ty-over.you > :is(.kicker, b) { grid-column: 2; }
+.ty-cup { grid-row: 1 / span 2; position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
+.ty-cup-icon { position: relative; z-index: 1; width: 34px; height: 34px; fill: none; stroke: var(--accent-2); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ty-cup .ty-rays { width: 220px; animation: none; opacity: .6; }
+.ty-over.fresh { animation: ty-banner 1s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes ty-banner { from { opacity: 0; translate: 0 12px; } 40% { opacity: 1; box-shadow: 0 0 0 6px rgba(242,195,68,.25); } to { translate: 0 0; box-shadow: 0 0 0 0 transparent; } }
+.ty-over.fresh .ty-cup-icon { animation: ty-cup-pop .7s .35s cubic-bezier(.3,1.6,.5,1) both; }
+.ty-over.fresh .ty-cup .ty-rays { animation: ty-rays-in 1.2s .25s ease-out both, ty-rays-turn 60s .25s linear infinite; }
+@keyframes ty-cup-pop { from { scale: 0; rotate: -25deg; } }
+.ty-sweep { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,233,176,.28) 50%, transparent 70%); translate: -100% 0; pointer-events: none;
+  animation: ty-sweep 1.1s .8s ease-in-out both; }
+@keyframes ty-sweep { to { translate: 100% 0; } }
+
+/* A player who is out while the tournament goes on */
+.ty-mine.ty-out { border-color: var(--line); background: var(--surface); }
+.ty-out .ty-mine-who .kicker { color: var(--faint); }
+.ty-out .ty-mine-who b { color: var(--muted); }
+.ty-out.fresh { animation: ty-out-in .5s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes ty-out-in { from { opacity: 0; translate: 0 -10px; } }
+
+/* The player's portrait over the dimmed page when they win the tournament or are eliminated, as a won game ends (board.css) */
+.ty-moment { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; background: rgba(7,9,16,.78); backdrop-filter: blur(3px); cursor: pointer;
+  animation: ty-fade-in .4s ease-out both; }
+.ty-moment.leaving { animation: ty-fade-out .48s ease-in both; }
+@keyframes ty-fade-in { from { opacity: 0; } }
+@keyframes ty-fade-out { to { opacity: 0; } }
+.ty-moment-stage { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; padding: 0 16px; }
+.ty-moment-face { position: relative; width: 132px; height: 132px; border-radius: 50%; background: center / cover; border: 3px solid var(--accent-2);
+  box-shadow: 0 0 30px rgba(242,195,68,.45); animation: ty-face-in .7s .15s cubic-bezier(.3,1.5,.5,1) both; }
+.ty-moment.out .ty-moment-face { border-color: var(--line-bright); box-shadow: none; filter: grayscale(1) brightness(.75);
+  animation: ty-face-in .6s .1s ease-out both, ty-face-dim 1.2s .8s ease-in both; }
+@keyframes ty-face-in { from { scale: .4; opacity: 0; } }
+@keyframes ty-face-dim { to { filter: grayscale(1) brightness(.45); } }
+.ty-moment-stage .kicker { margin-top: 14px; animation: ty-rise .5s .6s ease-out both; }
+.ty-moment-stage h1 { margin: 0; font-size: 34px; animation: ty-rise .5s .75s ease-out both; }
+.ty-moment-stage p { margin: 0; color: var(--muted); animation: ty-rise .5s .9s ease-out both; }
+@keyframes ty-rise { from { opacity: 0; translate: 0 10px; } }
+.ty-moment-skip { position: absolute; bottom: 28px; left: 50%; translate: -50% 0; color: var(--faint); font-size: 12px; }
+.ty-rays { position: absolute; left: 50%; top: 50%; width: 520px; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(242,195,68,.19) 0 7deg, transparent 7deg 20deg); mask: radial-gradient(circle, #000 0, transparent 68%);
+  animation: ty-rays-in 1.2s .25s ease-out both, ty-rays-turn 60s .25s linear infinite; }
+.ty-moment-stage > .ty-rays { top: 66px; }
+@keyframes ty-rays-in { from { opacity: 0; scale: .6; } 60% { opacity: 1; } to { opacity: .6; scale: 1; } }
+@keyframes ty-rays-turn { to { rotate: 360deg; } }
+.ty-motes { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.ty-moment-stage > .ty-motes { top: 66px; }
+.ty-motes i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #ffe9b0; box-shadow: 0 0 6px var(--accent-2); opacity: 0;
+  animation: ty-mote 2.4s var(--wait) ease-out both; }
+@keyframes ty-mote { from { opacity: 0; translate: var(--x) 30px; } 20% { opacity: 1; } to { opacity: 0; translate: calc(var(--x) + var(--drift)) -170px; } }
+html[data-motion="reduced"] :is(.ty-moment, .ty-moment *, .ty-over.fresh, .ty-over.fresh *, .ty-out.fresh) { animation: none; }
+html[data-motion="reduced"] .ty-motes { display: none; }
 .ty-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .ty-card-head { display: flex; align-items: center; gap: 10px; padding: 11px 18px; border-bottom: 1px solid var(--line); }
 .ty-card-head .kicker { flex: 1; }
@@ -253,6 +307,8 @@ button.outline:hover { background: var(--accent-soft); }
 .ty-box > div > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ty-box .w { font-weight: 700; }
 .ty-box .l { color: var(--faint); }
+/* A bracket's loser is out of the tournament */
+.ty-bracket .ty-box .l > span:first-child { text-decoration: line-through; }
 .ty-box .g { font-variant-numeric: tabular-nums; color: var(--muted); }
 .ty-box .w .g { color: var(--text); }
 .ty-box.you { border-color: var(--accent-2); }
@@ -266,7 +322,8 @@ button.outline:hover { background: var(--accent-soft); }
 .ty-col.now > .kicker { color: var(--accent-2); }
 .ty-unpaired { width: 170px; min-height: 120px; display: grid; place-items: center; text-align: center; padding: 10px; box-sizing: border-box; border: 1px dashed var(--line-bright); border-radius: 8px; }
 .ty-bracket { position: relative; display: flex; gap: 34px; padding: 16px 18px; overflow-x: auto; }
-.ty-links { position: absolute; left: 0; top: 0; pointer-events: none; }
+/* The links draw past the svg's box. An svg sized to the content kept the bracket's scrollbars showing */
+.ty-links { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .ty-links path { fill: none; stroke: var(--line-bright); stroke-width: 1.5; }
 .ty-links path.you { stroke: var(--accent-2); stroke-width: 2; }
 .ty-bcol { position: relative; }
@@ -302,7 +359,6 @@ button.outline:hover { background: var(--accent-soft); }
 .ty-strip .l { border: 1px solid var(--line-bright); color: var(--faint); }
 .ty-strip .p { border: 2px solid var(--accent-2); }
 .ty-strip .f { border: 1px dashed var(--line); }
-.ty-note { margin: 0; padding: 8px 12px; font-size: 11.5px; }
 .ty-log ol { margin: 0; padding: 0; list-style: none; }
 .ty-log li { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-size: 12.5px; }
 .ty-log li.you { background: color-mix(in srgb, var(--accent-2) 8%, transparent); }
@@ -311,14 +367,16 @@ button.outline:hover { background: var(--accent-soft); }
 
 /* The table's tournament: a heading and a bar like the match bar under it. A field it does not use is dimmed in the match bar */
 .ty-table-bar { width: min(100%, 960px); margin-bottom: 14px; }
-.ty-table-head { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 15px; }
+.ty-table-head { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 15px; }
 .ty-trophy { width: 17px; height: 17px; flex: none; fill: none; stroke: var(--accent-2); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .ty-table-head::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .ty-table-bar .match-bar { width: 100%; margin-bottom: 0; }
 .match-bar .field.off { opacity: .45; }
-.ty-load { display: flex; align-items: center; }
-.ty-load .ty-load-button { color: var(--muted); }
-.ty-load .popup { left: auto; right: -6px; width: min(460px, calc(100vw - 32px)); padding: 5px; }
+.ty-load { display: flex; align-items: center; margin-left: 4px; font-size: 13px; font-weight: 400; }
+.ty-load-button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--line-bright); border-radius: 8px; background: var(--surface-2);
+  color: var(--text); font-weight: 600; font-size: 13px; }
+.ty-load-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ty-load .popup { left: 0; width: min(460px, calc(100vw - 32px)); padding: 5px; }
 .ty-saves { display: grid; gap: 1px; }
 .ty-save { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px; }
 .ty-save:hover { background: var(--surface-2); }

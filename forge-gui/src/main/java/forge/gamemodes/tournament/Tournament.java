@@ -189,9 +189,14 @@ public final class Tournament {
 
     /** The tournament for saving. Byes are left out of the results, because pairing brings them back. */
     public synchronized Saved save() {
-        final List<List<String>> deckLines = decks.stream().map(DeckSerializer::serializeDeck).collect(Collectors.toList());
+        final List<List<String>> deckLines = decks.stream().map(Tournament::deckLines).collect(Collectors.toList());
         final List<LogLine> results = log.stream().filter(l -> l.kind() == LogKind.RESULT && l.decided() != Decided.BYE).collect(Collectors.toList());
-        return new Saved(name, settings, seed, seatNames, deckLines, yours == null ? null : DeckSerializer.serializeDeck(yours), results);
+        return new Saved(name, settings, seed, seatNames, deckLines, yours == null ? null : deckLines(yours), results);
+    }
+
+    /** A deck as lines of a deck file. serializeDeck gives each section's cards as one string, which parseSections would read as one line. */
+    private static List<String> deckLines(final Deck deck) {
+        return Arrays.asList(String.join("\n", DeckSerializer.serializeDeck(deck)).split("\r?\n"));
     }
 
     public synchronized void rename(final String newName) {

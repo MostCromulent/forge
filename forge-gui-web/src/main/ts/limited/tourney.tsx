@@ -1,13 +1,15 @@
 // A tournament's page: the round, every match's state, the structure, the standings and the event log
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { Confirm } from '../dialog';
+import { Backdrop, Confirm } from '../dialog';
 import { HeadControls, PageHeader, SetupHead } from '../header';
 import type { Actions } from '../actions';
+import { avatarUrl } from '../avatarsleeves';
 import type { Model } from '../model';
 import type { Decided, LogLine, Mark, Match, MatchAction, TournamentView } from '../protocol';
 import { ICONS, Icon } from '../icons';
 import { t, type TextKey } from '../text';
+import { easedLocal, redrawUi } from '../ui';
 import { gamesLabel, SHAPES, structureLabel, structureName } from './tourneysetup';
 
 const DECIDED: Record<Decided, TextKey> = {
@@ -37,18 +39,37 @@ function RoundButtons({ view, actions, main }: { view: TournamentView; actions: 
   </>;
 }
 
-/** The page of a tournament started or loaded from a table. It is saved after every match, so leaving it loses nothing. */
+/** The page of a tournament started or loaded from a table. It is saved after every match, so quitting loses nothing. */
 export function TableTourneyPage({ model, actions }: { model: Model; actions: Actions }) {
+  const [quitting, setQuitting] = useState(false);
   const view = model.tourney?.view;
   const trail = [{ label: t('lblStart') }, { label: t('lblConstructed') }, { label: t('lblTournament') }];
   return (
     <div class="limited-page">
-      <PageHeader class="limited-head"><div class="head-right"><HeadControls /></div></PageHeader>
+      <PageHeader class="limited-head"><div class="head-right"><HeadControls /><button onClick={() => setQuitting(true)}>{t('btnSaveQuit')}</button></div></PageHeader>
       <SetupHead trail={trail} title={view ? t('lblWebTourneyTableTitle', view.name) : t('lblTournament')} />
-      {model.error && <p class="limited-error">{model.error}</p>}
-      {view && <Tourney view={view} actions={actions} saved
+      {model.error && <ErrorDialog model={model} />}
+      {view && <Tourney view={view} actions={actions} saved face={model.tourney?.avatar}
         edit={model.tourney?.deckKey ? () => actions.openEditor({ key: model.tourney!.deckKey! }) : undefined} />}
+      {quitting && <Confirm title={t('lblWebTourneyQuitAsk')} text={t('lblWebTourneyQuitSay')} back={() => setQuitting(false)} backLabel={t('lblWebTourneyKeep')}
+        go={() => { setQuitting(false); actions.tourneyEnd(); }} goLabel={t('btnSaveQuit')} />}
     </div>
+  );
+}
+
+/** A refusal from the server, such as a deck change Between rounds does not allow, shown over the tournament until dismissed. */
+export function ErrorDialog({ model }: { model: Model }) {
+  const close = () => {
+    model.error = null;
+    redrawUi();
+  };
+  return (
+    <Backdrop cls="ty-error" dismiss={close}>
+      <div class="dialog" role="alertdialog" aria-label={model.error!}>
+        <p class="hint">{model.error}</p>
+        <div class="actions"><button class="primary" onClick={close}>{t('lblOK')}</button></div>
+      </div>
+    </Backdrop>
   );
 }
 
@@ -71,17 +92,40 @@ function tabsOf(view: TournamentView): Tab[] {
 const openingTab = (view: TournamentView): Tab =>
   view.settings.structure === 'SINGLE_ELIMINATION' ? 'bracket' : view.over ? 'standings' : 'matches';
 
-/** saved leaves the tournament without asking, because it is kept. An unsaved one asks before it is ended. edit opens the player's deck between rounds. */
-export function Tourney({ view, actions, saved, edit }: { view: TournamentView; actions: Actions; saved?: boolean; edit?: () => void }) {
+/** Whether the player had won or was out when each tournament was last drawn, by its key. A match is played off this page, so this outlives it. */
+const seen = new Map<string, { won: boolean; out: boolean }>();
+
+/**
+ * saved is quit from the page header, because it is kept. An unsaved one is ended from the page, which asks first. edit opens the player's deck
+ * between rounds. face is the player's avatar, shown when they win or are eliminated.
+ */
+export function Tourney({ view, actions, saved, edit, face }: { view: TournamentView; actions: Actions; saved?: boolean; edit?: () => void; face?: number }) {
   const [ending, setEnding] = useState(false);
+  const [moment, setMoment] = useState<'won' | 'out' | null>(null);
+  const [fresh, setFresh] = useState(false);
+  const key = `${view.name}/${view.entrants.map(e => e.name).join('/')}`;
+  const won = view.over && view.champion === 0;
+  const out = !!view.entrants[0]?.out;
+  // A moment only for a change seen on this page: a tournament loaded already won or lost shows none
+  useEffect(() => {
+    const before = seen.get(key);
+    seen.set(key, { won, out });
+    if (before && won && !before.won) setMoment('won');
+    else if (before && out && !before.out) setMoment('out');
+  }, [key, won, out]);
+  const lost = lostMatch(view);
   const [tab, setTab] = useState<Tab>(() => openingTab(view));
   useEffect(() => setTab(openingTab(view)), [view.over, view.settings.structure]);
   const gauntlet = view.settings.structure === 'GAUNTLET';
   const teamed = view.settings.shape !== 'ONE_V_ONE';
   const round = view.schedule[view.round - 1] ?? [];
   const mine = round.find(hasYou);
-  const leave = saved
-    ? <button class="ty-end" onClick={() => actions.tourneyEnd()}>{t('lblWebTourneyBackToTable')}</button>
+  // A tab change slides the page in the direction of the new tab, as the campaign pages do (dialogs.css)
+  const pickTab = (to: Tab) => {
+    const order = tabsOf(view);
+    if (to !== tab) easedLocal(() => setTab(to), () => ({ way: order.indexOf(to) > order.indexOf(tab) ? 'on' : 'back' }));
+  };
+  const leave = saved ? null
     : <button class="ty-end" onClick={() => setEnding(true)}><span class="long">{t('lblWebTourneyEnd')}</span><span class="short">{t('lblWebTourneyEndShort')}</span></button>;
   return (
     <div class="tourney">
@@ -93,7 +137,8 @@ export function Tourney({ view, actions, saved, edit }: { view: TournamentView; 
           gauntlet ? null : t(view.settings.ai === 'SIMULATED' ? 'lblWebTourneySimulated' : 'lblWebTourneyWeighted')]
           .filter(Boolean).join(' · ')}</p>
       </div>
-      {view.over ? <Finished view={view} /> : <YourMatch view={view} mine={mine} actions={actions} edit={view.settings.between === 'LOCKED' ? undefined : edit} />}
+      {out && !view.over && lost && <Eliminated view={view} m={lost} fresh={fresh} />}
+      {view.over ? <Finished view={view} fresh={fresh} /> : <YourMatch view={view} mine={mine} actions={actions} edit={view.settings.between === 'LOCKED' ? undefined : edit} />}
       {gauntlet ? (
         <>
           <section class="ty-card" aria-label={structureName(view.settings.structure)}>
@@ -106,19 +151,27 @@ export function Tourney({ view, actions, saved, edit }: { view: TournamentView; 
         <>
           <div class="ty-tabs" role="tablist">
             {tabsOf(view).map(x => (
-              <button key={x} role="tab" aria-selected={x === tab} onClick={() => setTab(x)}>
+              <button key={x} role="tab" aria-selected={x === tab} onClick={() => pickTab(x)}>
                 {x === 'log' ? <><span class="long">{t('lblWebTourneyLog')}</span><span class="short">{t('lblLog')}</span></> : t(TAB_NAMES[x])}
                 {x === 'matches' && !view.over && <span class="ty-tab-sub">{t('lblWebTourneyDoneOf', round.filter(m => m.state === 'DONE').length, round.length)}</span>}
               </button>
             ))}
             {leave}
           </div>
-          {tab === 'matches' && <Matches view={view} actions={actions} />}
-          {tab === 'schedule' && <section class="ty-card"><Columns view={view} /></section>}
-          {tab === 'bracket' && <section class="ty-card"><Bracket view={view} /></section>}
-          {tab === 'standings' && <Standings view={view} />}
-          {tab === 'log' && <Log view={view} />}
+          <div class="ty-panel">
+            {tab === 'matches' && <Matches view={view} actions={actions} />}
+            {tab === 'schedule' && <section class="ty-card"><Columns view={view} /></section>}
+            {tab === 'bracket' && <section class="ty-card"><Bracket view={view} /></section>}
+            {tab === 'standings' && <Standings view={view} />}
+            {tab === 'log' && <Log view={view} />}
+          </div>
         </>
+      )}
+      {moment && (
+        <Moment face={face} won={moment === 'won'} kicker={moment === 'won' ? t('lblWebTourneyOver') : lost ? t('lblWebTourneyYourMatch', lost.round) : ''}
+          title={moment === 'won' ? t('lblWebTourneyChampion', nameOf(view, 0)) : t('lblWebTourneyEliminated')}
+          line={moment === 'won' ? structureLabel(view.settings.structure, view.rounds) : lost ? beatLine(view, lost) : ''}
+          done={() => { setMoment(null); setFresh(true); }} />
       )}
       {ending && <Confirm title={t('lblWebTourneyEnd')} text={t('lblWebTourneyEndAsk')} back={() => setEnding(false)} backLabel={t('lblWebTourneyKeep')}
         go={() => { setEnding(false); actions.tourneyEnd(); }} goLabel={t('lblWebTourneyEnd')} danger />}
@@ -169,16 +222,87 @@ function Matches({ view, actions }: { view: TournamentView; actions: Actions }) 
   );
 }
 
-function Finished({ view }: { view: TournamentView }) {
+/** The player's last lost match, which put them out. */
+function lostMatch(view: TournamentView): Match | undefined {
+  return view.schedule.flat().filter(m => m.state === 'DONE' && hasYou(m) && m.players[m.winner] !== 0).pop();
+}
+
+const beatLine = (view: TournamentView, m: Match) => {
+  const w = m.winner, l = 1 - m.winner;
+  return t('lblWebTourneyBeat', nameOf(view, m.players[w]), nameOf(view, m.players[l]), m.games[w] ?? 0, m.games[l] ?? 0);
+};
+
+/** Tells a player who is out of a tournament that is still being played. fresh drops it in, once the moment that announced it closes. */
+function Eliminated({ view, m, fresh }: { view: TournamentView; m: Match; fresh: boolean }) {
+  return (
+    <div class={fresh ? 'ty-card ty-mine ty-out fresh' : 'ty-card ty-mine ty-out'}>
+      <div class="ty-mine-who">
+        <span class="kicker">{t('lblWebTourneyYourMatch', m.round)}</span>
+        <b>{t('lblWebTourneyEliminated')}</b>
+        <span class="muted">{beatLine(view, m)}</span>
+      </div>
+    </div>
+  );
+}
+
+const MOMENT_MS = { won: 4200, out: 3400 };
+/** How long the moment takes to fade out (limited.css). */
+const MOMENT_OUT_MS = 480;
+const MOTES = 24;
+
+/** The player's portrait over the dimmed page when they win the tournament or are eliminated. It closes by itself, or on a click. */
+function Moment({ face, won, kicker, title, line, done }: { face?: number; won: boolean; kicker: string; title: string; line: string; done: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  const close = () => setLeaving(true);
+  useEffect(() => {
+    const timer = window.setTimeout(close, won ? MOMENT_MS.won : MOMENT_MS.out);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(done, MOMENT_OUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+  return (
+    <div class={['ty-moment', won ? 'won' : 'out', leaving ? 'leaving' : ''].filter(Boolean).join(' ')} onClick={close}>
+      <div class="ty-moment-stage">
+        {won && <span class="ty-rays" />}
+        <div class="ty-moment-face" style={{ backgroundImage: `url("${avatarUrl(face ?? 0)}")` }} />
+        <span class="kicker">{kicker}</span>
+        <h1>{title}</h1>
+        <p>{line}</p>
+        {won && <Motes count={MOTES} spread={200} />}
+      </div>
+      <span class="ty-moment-skip">{t('lblContinue')}</span>
+    </div>
+  );
+}
+
+/** Sparks that rise from the middle of their parent, each from a random place and after a random wait. */
+function Motes({ count, spread }: { count: number; spread: number }) {
+  const [motes] = useState(() => Array.from({ length: count }, () =>
+    `--x: ${((Math.random() - .5) * spread).toFixed(0)}px; --drift: ${((Math.random() - .5) * 80).toFixed(0)}px; --wait: ${(.3 + Math.random() * 1.2).toFixed(2)}s`));
+  return <span class="ty-motes" aria-hidden="true">{motes.map((s, i) => <i key={i} style={s} />)}</span>;
+}
+
+function Finished({ view, fresh }: { view: TournamentView; fresh?: boolean }) {
   const gauntlet = view.settings.structure === 'GAUNTLET';
   const played = view.schedule.filter(r => r.some(m => m.state === 'DONE')).length;
   const line = gauntlet
     ? (view.champion === 0 ? t('lblWebTourneyRunWon', view.rounds) : t('lblWebTourneyRunEnded', played, view.rounds))
     : t('lblWebTourneyChampion', nameOf(view, view.champion));
   return (
-    <div class={view.champion === 0 ? 'ty-over you' : 'ty-over'}>
+    <div class={['ty-over', view.champion === 0 ? 'you' : '', fresh && view.champion === 0 ? 'fresh' : ''].filter(Boolean).join(' ')}>
+      {view.champion === 0 && (
+        <span class="ty-cup">
+          <span class="ty-rays" />
+          <Icon d={ICONS.trophy} cls="ty-cup-icon" />
+          {fresh && <Motes count={14} spread={40} />}
+        </span>
+      )}
       <span class="kicker">{t('lblWebTourneyOver')}</span>
       <b>{line}</b>
+      {fresh && view.champion === 0 && <span class="ty-sweep" />}
     </div>
   );
 }
@@ -291,7 +415,9 @@ function MatchRow({ n, m, view, future, act }: { n: number; m: Match; view: Tour
 /** A match as a box of two lines, the winner in bold and the loser dimmed. */
 function MatchBox({ m, view, dim }: { m?: Match; view: TournamentView; dim?: boolean }) {
   if (!m) return <div class="ty-box empty" />;
-  const cls = ['ty-box', hasYou(m) ? 'you' : '', live(m) ? 'running' : '', dim ? 'future' : ''].filter(Boolean).join(' ');
+  // The player's gold box ends at the match that put them out
+  const yours = hasYou(m) && !(m.state === 'DONE' && m.players[m.winner] !== 0);
+  const cls = ['ty-box', yours ? 'you' : '', live(m) ? 'running' : '', dim ? 'future' : ''].filter(Boolean).join(' ');
   if (m.decided === 'BYE' || m.players.length === 1) {
     return <div class={cls}><div><span>{nameOf(view, m.players[0])}</span><span class="ty-tag">{t('lblWebTourneyBye')}</span></div></div>;
   }
@@ -331,7 +457,7 @@ function Bracket({ view }: { view: TournamentView }) {
   const first = view.schedule[0]?.length ?? 0;
   const champion = view.over && view.champion >= 0 ? nameOf(view, view.champion) : null;
   const ref = useRef<HTMLDivElement>(null);
-  const [links, setLinks] = useState<{ w: number; h: number; paths: { d: string; you: boolean }[] }>({ w: 0, h: 0, paths: [] });
+  const [links, setLinks] = useState<{ d: string; you: boolean }[]>([]);
   // Joins each match to the one its winner plays next: slot k of a round feeds slot k/2 of the next. The player's own path is gold
   useLayoutEffect(() => {
     const el = ref.current;
@@ -349,7 +475,7 @@ function Bracket({ view }: { view: TournamentView }) {
         const mid = (x(a.right) + x(z.left)) / 2;
         paths.push({ d: `M${x(a.right)},${y(a)} H${mid} V${y(z)} H${x(z.left)}`, you: from.classList.contains('you') && to.classList.contains('you') });
       }));
-      setLinks({ w: el.scrollWidth, h: el.scrollHeight, paths });
+      setLinks(paths);
     };
     draw();
     const watch = new ResizeObserver(draw);
@@ -358,7 +484,7 @@ function Bracket({ view }: { view: TournamentView }) {
   }, [view]);
   return (
     <div class="ty-bracket" ref={ref}>
-      <svg class="ty-links" width={links.w} height={links.h} aria-hidden="true">{links.paths.map((p, i) => <path key={i} d={p.d} class={p.you ? 'you' : undefined} />)}</svg>
+      <svg class="ty-links" aria-hidden="true">{links.map((p, i) => <path key={i} d={p.d} class={p.you ? 'you' : undefined} />)}</svg>
       {view.schedule.map((matches, i) => {
         const slots = Math.max(1, first >> i);
         return (
@@ -431,7 +557,6 @@ function Standings({ view }: { view: TournamentView }) {
           ))}
         </tbody>
       </table>
-      <p class="muted ty-note">{t('lblWebTourneyTiebreakNote')}</p>
     </section>
   );
 }
@@ -452,7 +577,7 @@ function Log({ view }: { view: TournamentView }) {
   const lines = [...view.log].reverse();
   return (
     <section class="ty-card ty-log" aria-label={t('lblWebTourneyLog')}>
-      <div class="ty-card-head"><span class="kicker">{t('lblWebTourneyLog')}</span><span class="muted">{t('lblWebTourneyNewestFirst')}</span></div>
+      <div class="ty-card-head"><span class="kicker">{t('lblWebTourneyLog')}</span></div>
       <ol>
         {lines.map((l, i) => <li key={view.log.length - i} class={l.players.includes(0) ? 'you' : undefined}>{logText(view, l)}{l.decided && l.decided !== 'PLAYED' && <Tag decided={l.decided} />}</li>)}
       </ol>

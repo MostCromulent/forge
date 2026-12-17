@@ -631,10 +631,10 @@ public final class OfflineTournament implements IHasForgeLog {
         final Tournament t = tournament;
         final Place p = place;
         if (t == null || p == null) {
-            return new TourneyState(null, null, null, null, false, false);
+            return new TourneyState(null, null, null, null, false, false, 0);
         }
         return new TourneyState(p.pool() == null ? null : p.pool().kind(), p.pool() == null ? null : p.pool().pool(), p.deckKey(), t.view(),
-                hosting != null, hosting != null && watching);
+                hosting != null, hosting != null && watching, session.avatarIndex());
     }
 
     public void send() {

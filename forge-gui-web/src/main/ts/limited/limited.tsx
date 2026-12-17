@@ -13,7 +13,7 @@ import type { Actions } from '../actions';
 import type { Model } from '../model';
 import type { PoolPlayMode, PoolRow, TourneyRules, TourneySave, TourneyState } from '../protocol';
 import { t, tNodes, shortDay } from '../text';
-import { Tourney } from './tourney';
+import { ErrorDialog, Tourney } from './tourney';
 import { structureName, TourneySetup } from './tourneysetup';
 
 /** A limited deck needs at least forty cards, as on desktop. */
@@ -58,9 +58,9 @@ export function Limited({ model, actions }: { model: Model; actions: Actions }) 
         : creating
           ? <SetupHead trail={trail} title={title} />
           : <SetupHead trail={trail} title={title} sub={draft ? t('lblWebLimitedDraftsIntro') : t('lblWebLimitedSealedIntro')} />}
-      {model.error && <p class="limited-error">{model.error}</p>}
+      {model.error && (tourneyHere ? <ErrorDialog model={model} /> : <p class="limited-error">{model.error}</p>)}
       {pool
-        ? tourneyHere ? <Tourney view={tourneyHere} actions={actions} />
+        ? tourneyHere ? <Tourney view={tourneyHere} actions={actions} face={model.tourney?.avatar} />
           : <Opponents pool={pool} draft={draft} actions={actions} rules={model.tourneyRules} />
         : creating
           ? (draft ? <DraftSetup model={model} actions={actions} /> : <SealedSetup model={model} actions={actions} />)

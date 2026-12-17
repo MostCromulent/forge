@@ -24,8 +24,8 @@ export const STRUCTURES: [Structure, TextKey, TextKey][] = [
   ['SWISS', 'lblWebTourneySwiss', 'lblWebTourneySwissSay'],
 ];
 export const AI: [AiMatches, TextKey, TextKey][] = [
-  ['WEIGHTED', 'lblWebTourneyWeighted', 'lblWebTourneyWeightedSay'],
   ['SIMULATED', 'lblWebTourneySimulated', 'lblWebTourneySimulatedSay'],
+  ['WEIGHTED', 'lblWebTourneyWeighted', 'lblWebTourneyWeightedSay'],
 ];
 export const BETWEEN: [BetweenRounds, TextKey, TextKey][] = [
   ['SIDEBOARD', 'lblWebTourneySideboardOnly', 'lblWebTourneySideboardSay'],
@@ -179,7 +179,7 @@ export function TourneySetup({ pool, opponents, rules, close, actions }: {
           }}
           submit={() => {
             actions.tourneyStart({ pool, structure: value.structure!, rounds: value.rounds ?? 0, games: value.games!,
-              ai: value.ai ?? 'WEIGHTED', between: value.between! });
+              ai: value.ai ?? 'SIMULATED', between: value.between! });
             close();
           }} />
       </div>
