@@ -7,8 +7,9 @@ export function pendingAmounts(steps: RewardStep[], from: number): Record<string
   const owed: Record<string, number> = {};
   const add = (icon: string | undefined, n: number) => { if (icon && n) owed[icon] = (owed[icon] ?? 0) + n; };
   for (const step of steps.slice(from)) {
-    // A step with no icon pays nothing itself. Conquest's closing total repeats what the earlier packs paid. A message's icon is its picture, so it names the balance it paid separately
+    // A step with no icon pays nothing itself, so Conquest's closing total does not repeat what the earlier packs paid
     if (step.cards) for (const card of step.cards) add(step.icon, card.shards);
+    // A message's icon is its picture, so it names the balance it paid separately
     else add(step.kind === 'MESSAGE' ? step.balance ?? undefined : step.icon, step.amount);
   }
   return owed;

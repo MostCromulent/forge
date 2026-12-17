@@ -1,5 +1,8 @@
 package forge.web.protocol;
 
+import forge.gamemodes.quest.QuestMode;
+import forge.gamemodes.quest.StartingPoolPreferences.PoolType;
+import forge.gamemodes.quest.StartingPoolType;
 import forge.web.protocol.MessageJson.Command;
 import forge.web.protocol.MessageJson.Message;
 import forge.web.protocol.MessageJson.Nullable;
@@ -40,11 +43,11 @@ public final class QuestProtocol {
     public record QuestOptionsQuery() {
     }
 
-    /** A new quest, as in NewQuestRules.Choices. Enums are sent by name, and the distribution's colours as WUBRGC letters. */
+    /** A new quest, as in NewQuestRules.Choices, with its formats and deck by name. colors are the distribution's colours as WUBRGC letters. */
     @Command("questCreate")
-    public record QuestCreate(String name, int difficulty, boolean fantasy, boolean commander, String world, String pool, @Nullable String format,
-            @Nullable String precon, @Nullable String savedDeck, String poolType, String colors, boolean artifacts, boolean completeSet,
-            boolean duplicates, int boosters, @Nullable String prizes, @Nullable String prizeFormat, boolean allowUnlocks) {
+    public record QuestCreate(String name, int difficulty, QuestMode mode, boolean commander, String world, StartingPoolType pool, @Nullable String format,
+            @Nullable String precon, @Nullable String savedDeck, PoolType poolType, String colors, boolean artifacts, boolean completeSet,
+            boolean duplicates, int boosters, @Nullable StartingPoolType prizes, @Nullable String prizeFormat, boolean allowUnlocks) {
     }
 
     /** Opens a stall of the bazaar. With no name, it opens the first stall. */
@@ -111,7 +114,7 @@ public final class QuestProtocol {
     }
 
     /** A saved quest: its mode, difficulty and rank, its record, cards and credits, its world, and when it was saved. */
-    public record QuestSave(String name, String mode, String difficulty, String rank, int wins, int losses, int cards, long credits,
+    public record QuestSave(String name, @Nullable QuestMode mode, String difficulty, String rank, int wins, int losses, int cards, long credits,
             String world, @Nullable String saved) {
     }
 
@@ -162,7 +165,7 @@ public final class QuestProtocol {
      * why says why it cannot be bought yet, and is null when it can or when it is owned at its highest level. pays is what the stall pays for it, or -1 for an item that is bought.
      */
     public record QuestItemRow(String name, String description, @Nullable String icon, @Nullable String card, int price, int level, int maxLevel,
-            @Nullable String now, @Nullable String next, @Nullable String upgrade, @Nullable String why, int pays) {
+            @Nullable String now, @Nullable String next, @Nullable String upgrade, int pays) {
     }
 
     /** The bazaar: its stalls, the one open, and what that stall sells. */

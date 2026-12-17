@@ -530,7 +530,7 @@ public class ConquestMultiverseScreen extends FScreen {
             protected void onEnd(boolean endingAll) {
                 activeBadgeAnimation = null;
                 if (!endingAll) {
-                    onEnd.run(); //spin Chaos Wheel after badge positioned
+                    onEnd.run();
                 }
             }
         }

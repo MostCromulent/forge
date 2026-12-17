@@ -173,8 +173,7 @@ const shown = new Map<string, Set<string>>();
 /** Whether a tab has a new item it has not shown yet. An open tab shows all of them. */
 function unseen(bar: Bar, tab: string, open: boolean): boolean {
   const fresh = bar.fresh[tab] ?? [];
-  const key = `${bar.name}
-${tab}`;
+  const key = `${bar.name}\n${tab}`;
   const seen = shown.get(key);
   if (!seen || open) {
     shown.set(key, new Set([...(seen ?? []), ...fresh]));
@@ -416,7 +415,6 @@ export function Prefs({ model, actions, close }: { model: Model; actions: Action
         </div>
         <footer>
           <span class={p.problem ? 'camp-warn' : 'muted'}>{p.problem ?? p.note}</span>
-          {p.canReset && <button onClick={() => { setTyped({}); setLast(null); actions.campaignPrefsReset(); }}>{t('lblReset')}</button>}
           <button class="primary" onClick={close}>{t('lblOK')}</button>
         </footer>
       </div>

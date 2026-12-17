@@ -31,7 +31,7 @@ export function Quest({ model, actions }: { model: Model; actions: Actions }) {
     <CampaignShell model={model} actions={actions} icons={[CREDITS, 'ICO_QUEST_LIFE']}
       shelf={(creating, setCreating) => (
         <CampaignShelf model={model} actions={actions} creating={creating} setCreating={setCreating}
-          words={{ mode: t('lblQuestMode'), new: t('lblWebQuestNew'), yours: t('lblWebQuestYours'), reading: t('lblWebQuestReading') }}
+          words={{ mode: t('lblQuestMode'), new: t('lblWebQuestNew'), yours: t('lblWebQuestYours'), reading: t('lblLoadingExistingQuests') }}
           form={<NewQuest model={model} actions={actions} />}
           saves={saves && <Saves saves={saves.saves} current={saves.current ?? null} actions={actions} create={() => setCreating(true)} />} />
       )}
@@ -43,13 +43,13 @@ function Saves({ saves, current, actions, create }: { saves: QuestSave[]; curren
   return (
     <Cards rows={saves} createLast cls={s => (s.name === current ? 'ev qu-save current' : 'ev qu-save')}
       create={{ title: t('lblWebQuestNew'), line: t('lblWebQuestNewLine'), go: create }}
-      rename={{ field: t('lblWebQuestName'), go: (s, to) => actions.campaignRename(s.name, to) }}
-      remove={{ item: t('lblDelete'), ask: s => t('lblAreYouSuerDeleteConquest', s.name), keep: t('lblCancel'), go: s => actions.campaignDelete(s.name) }}
-      sub={s => <span class="sub">{s.difficulty ? `${s.mode} · ${s.difficulty}` : s.mode}</span>}
+      rename={{ field: t('TitQuestNewName'), go: (s, to) => actions.campaignRename(s.name, to) }}
+      remove={{ item: t('lblDelete'), ask: s => `${t('lblConfirmDelete')} '${s.name}'?`, keep: t('lblCancel'), go: s => actions.campaignDelete(s.name) }}
+      sub={s => <span class="sub">{[s.mode, s.difficulty].filter(Boolean).join(' · ')}</span>}
       mid={s => <>
         <span class="ev-line">{s.rank}</span>
         <span class="ev-line dim">
-          <b class="pct">{t('lblWebQuestRecord', s.wins, s.losses)}</b>
+          <b class="pct">{t('lblXWinOfYLost', s.wins, s.losses)}</b>
           <span class="sp" />
           {t('lblWebNCards', s.cards)}
           <Purse icon={CREDITS} n={s.credits} label={t('lblCredits')} />
@@ -64,7 +64,7 @@ function Saves({ saves, current, actions, create }: { saves: QuestSave[]; curren
 }
 
 function Campaign({ model, actions }: { model: Model; actions: Actions }) {
-  if (!model.campaignBar || !model.questDuels || !model.questDecks || !model.questChallenges || !model.questTournaments) return <p class="muted pools-wait">{t('lblWebQuestReading')}</p>;
+  if (!model.campaignBar || !model.questDuels || !model.questDecks || !model.questChallenges || !model.questTournaments) return <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>;
   const fantasy = model.campaignBar.balances.some(b => b.icon === 'ICO_QUEST_LIFE');
   const tabs = fantasy ? TABS : TABS.filter(([id]) => !FANTASY_ONLY.includes(id));
   return (

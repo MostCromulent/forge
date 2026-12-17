@@ -20,8 +20,8 @@ import java.util.function.Supplier;
 /**
  * A campaign mode as a session sees it, over Forge's single model of that mode.
  * Only the host's session opens a campaign. It makes every call on its campaign thread ({@code CampaignSession.run}),
- * so nothing here takes a lock, except in a mode that {@link #runsItself}. {@link #current} reads only a preference and the saves folder,
- * so it may be called from any thread, and so may {@link #handles}, {@link #anywhere}, {@link #becameHost}, {@link #result} and {@link #leavingMatch}.
+ * so nothing here takes a lock, except in a mode that {@link #runsItself}. {@link #handles}, {@link #anywhere}, {@link #becameHost},
+ * {@link #result} and {@link #leavingMatch} may be called from any thread.
  */
 public interface Campaign {
     /** What a mode's own pages need from the session. */
@@ -180,9 +180,6 @@ public interface Campaign {
     /** Sets a preference and saves. Returns why it cannot, or null when it is set. */
     default String setPref(final String key, final String value) {
         return null;
-    }
-
-    default void resetPrefs() {
     }
 
     /** A command of the mode's own. save is null when none is open. */

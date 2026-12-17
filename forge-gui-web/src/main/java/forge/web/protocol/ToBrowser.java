@@ -162,8 +162,8 @@ public final class ToBrowser {
             List<PastEvent> pastEvents) {
     }
 
-    /** An earlier event whose pools the host keeps: its kind, its product, and when it was played (yyyy-MM-dd HH:mm). */
-    public record PastEvent(String id, EventFormat kind, String product, String date) {
+    /** An earlier event whose decks the host keeps: its kind, its product, when it was played (yyyy-MM-dd HH:mm), and the names of its decks, the AI players' included. */
+    public record PastEvent(String id, EventFormat kind, String product, String date, List<String> decks) {
     }
 
     /** Every entry of the lobby's Format menu, in FormatChoices' order. The deck finder and editor offer the same entries. Sent each time a browser connects. */
@@ -177,11 +177,11 @@ public final class ToBrowser {
     }
 
     /**
-     * A format as the lobby offers it: the heading it is listed under, a description, short facts about its deck and life, and what changes in a match.
+     * A format as the lobby offers it: the heading it is listed under, a description, and short facts about its deck and life.
      * heading is FormatChoices' heading, as desktop's Format menu shows it. pool is set for a legality format, which is played as Constructed with that card pool.
      * deckCards is the deck size a player builds to, or null when every deck is dealt. deckAtLeast means the deck may be larger.
      */
-    public record Format(String id, String name, String heading, @Nullable FormatType pool, boolean commander, String desc, List<String> facts, String play, @Nullable Integer deckCards,
+    public record Format(String id, String name, String heading, @Nullable FormatType pool, boolean commander, String desc, List<String> facts, @Nullable Integer deckCards,
             boolean deckAtLeast) {
     }
 
@@ -571,6 +571,11 @@ public final class ToBrowser {
     public record Flash() {
     }
 
+    /** The host reset the join token. The page asks for itself with the new token, so its cookie carries the new one. */
+    @Message("joinToken")
+    public record JoinToken(String token) {
+    }
+
     /** A picture the page was told is missing has been downloaded. key is the key the page asked for, and art says it is sleeve art. */
     @Message("pictureReady")
     public record PictureReady(String key, boolean art) {
@@ -612,10 +617,10 @@ public final class ToBrowser {
     public record OrderAnswer(List<Integer> indices, boolean remember) {
     }
 
-    /** bottom is the label of the other end, for an order with a top and a bottom such as a library. */
+    /** bottom is the label of the other end, for an order with a top and a bottom such as a library. faceDown lists the options that are face-down cards shown by their face. */
     @Request("order")
     public record OrderRequest(@Nullable String title, @Nullable String top, @Nullable String bottom, int min, int max, List<RequestOption> options,
-            List<Integer> selected, boolean remember, @Nullable CardView card, @SerializedName("default") OrderAnswer defaultAnswer) {
+            List<Integer> faceDown, List<Integer> selected, boolean remember, @Nullable CardView card, @SerializedName("default") OrderAnswer defaultAnswer) {
     }
 
     /** Scry and similar effects: the whole library, with only the top cards movable. */

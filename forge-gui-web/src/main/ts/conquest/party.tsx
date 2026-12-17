@@ -28,7 +28,7 @@ export function Party({ model, actions }: { model: Model; actions: Actions }) {
   const walker = chosen?.walker ? party?.planeswalkers.find(w => w.name === chosen.name) : undefined;
   // The panel's curve and list come from the deck's details. They are requested again when the shown commander or its deck size changes
   useEffect(() => { if (commander) actions.conquestViewDeck(commander.name); }, [commander?.name, commander?.deckSize]);
-  if (!party) return <p class="muted pools-wait">{t('lblWebConquestReading')}</p>;
+  if (!party) return <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>;
 
   const words = typed.trim().toLowerCase();
   const shown = (name: string, colors: string, origin?: string): boolean => name.toLowerCase().includes(words)

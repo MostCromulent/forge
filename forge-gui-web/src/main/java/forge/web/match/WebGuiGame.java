@@ -20,6 +20,7 @@ import forge.game.GameLog;
 import forge.game.GameView;
 import forge.game.card.CardFaceView;
 import forge.game.card.CardView;
+import forge.game.card.CardView.CardStateView;
 import forge.game.event.GameEvent;
 import forge.game.event.GameEventGameOutcome;
 import forge.game.event.GameEventZone;
@@ -989,7 +990,17 @@ public class WebGuiGame extends NetworkGuiGame {
         final Localizer loc = Localizer.getInstance();
         final String bottom = loc.getMessage("lblClosestToTop").equals(top) ? loc.getMessage("lblClosestToBottom")
                 : loc.getMessage("lblClosestToBottom").equals(top) ? loc.getMessage("lblClosestToTop") : null;
-        final OrderRequest request = new OrderRequest(title, top, bottom, min, max, options(items, null), preselected,
+        final List<RequestOption> options = options(items, null);
+        final List<Integer> faceDown = new ArrayList<>();
+        // A face-down card the player may look at, such as one Scroll Rack exiled, is shown by its face so the order can be chosen
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i) instanceof CardView card && card.isFaceDown() && mayFlip(card)) {
+                final CardStateView face = card.getAlternateState();
+                options.set(i, new RequestOption(options.get(i).label(), null, face.getName(), Foil.key(card, face), null, null, null, sideways(face.getType())));
+                faceDown.add(i);
+            }
+        }
+        final OrderRequest request = new OrderRequest(title, top, bottom, min, max, options, faceDown, preselected,
                 showRememberCheckbox, referenceCard, new OrderAnswer(preselected, false));
         final Predicate<JsonElement> indicesOk = Answers.indexList(items.size(), min, max);
         final JsonElement reply = ask(request, v -> v.isJsonObject() && v.getAsJsonObject().has("indices") && indicesOk.test(v.getAsJsonObject().get("indices")));
@@ -1016,6 +1027,12 @@ public class WebGuiGame extends NetworkGuiGame {
     @Override
     public boolean confirm(final CardView c, final String question, final boolean defaultIsYes, final List<String> options) {
         return askOption("", question, c, options, defaultIsYes ? 0 : 1) == 0;
+    }
+
+    /** Only a libgdx client is asked this way (InputConfirm). The web is not one, so this asks about the host card as confirm does. */
+    @Override
+    public boolean confirmWithCards(final CardView host, final List<CardView> affected, final String question, final boolean defaultIsYes, final List<String> options) {
+        return confirm(host, question, defaultIsYes, options);
     }
 
     @Override

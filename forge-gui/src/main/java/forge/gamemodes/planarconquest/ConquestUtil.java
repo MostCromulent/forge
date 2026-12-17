@@ -118,10 +118,10 @@ public class ConquestUtil {
 
     /** Why a cleaned name cannot be a new conquest's, or null if it can. */
     public static String nameProblem(String name) {
-        if (name == null || name.trim().isEmpty()) {
+        if (name.isEmpty()) {
             return Localizer.getInstance().getMessage("lblPleaseSpecifyConquestName");
         }
-        if (new File(ForgeConstants.CONQUEST_SAVE_DIR, name.trim().replace(' ', '_')).exists()) {
+        if (new File(ForgeConstants.CONQUEST_SAVE_DIR, name.replace(' ', '_')).exists()) {
             return Localizer.getInstance().getMessage("lblConquestNameExistsPleasePickAnotherName");
         }
         return null;

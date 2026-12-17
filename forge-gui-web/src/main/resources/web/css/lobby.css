@@ -217,8 +217,6 @@ html[data-way] :is(.modes .mode, .kind-card).plaque { animation-duration: 0s; an
 .seat-extra .extra-problem { color: var(--danger); font-size: 11.5px; white-space: nowrap; }
 .facts { display: flex; flex-wrap: wrap; gap: 5px; }
 .fact { font-size: 11.5px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
-.format-play { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
-.format-play b { color: var(--text); font-weight: 600; }
 
 .seats { display: grid; justify-content: center; gap: 18px; grid-template-columns: repeat(2, auto); }
 /* Two-Headed Giant's teams are seats 1 and 2 against 3 and 4, so each team fills a column. A phone lists the seats in one column, already in team order */
@@ -320,9 +318,8 @@ html[data-motion="reduced"] .plate { animation: none; }
 .plate.teamed { padding-top: 24px; }
 .seats:has(.plate.teamed) { row-gap: 26px; }
 .team-tab-slot { position: absolute; top: -10px; left: var(--sleeve-mid); transform: translateX(-50%); z-index: 2; }
-.team-tab { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 4px; background: var(--bg-deep); border: 1px solid var(--line-bright); color: var(--muted);
+.team-tab { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line-bright); color: var(--text);
   font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
-button.team-tab { color: var(--text); }
 .plate.mine .team-tab { border-color: var(--accent-2); }
 button.team-tab:hover, button.team-tab[aria-expanded="true"] { border-color: var(--accent-2); color: var(--accent-2); }
 .team-tab .chevron { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
@@ -334,12 +331,12 @@ button.team-tab:hover, button.team-tab[aria-expanded="true"] { border-color: var
 .menu-list button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-2); }
 
 
-.random-deck { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-color: var(--accent-2); background: var(--accent-soft); color: var(--accent-2); }
+.random-deck { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
 .dice { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
 .dice circle { fill: currentColor; stroke: none; }
 .deck-line { display: flex; gap: 6px; align-items: center; }
 .deck-line .deck-row { flex: 1; min-width: 0; }
-.random-row { justify-content: center; gap: 8px; color: var(--accent-2); border-color: var(--accent-2); background: var(--accent-soft); font-weight: 600; }
+.random-row { justify-content: center; gap: 8px; }
 .deck-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }
 /* A long deck name wraps instead of being cut off, so the full name can be read in the seat */
 .deck-row .deck-name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
@@ -421,7 +418,7 @@ html:not([data-form="portrait"]) .finder:has(.rail) :is(.dk-chosen, .finder-foot
 .net-empty h3 { margin: 0; color: var(--text); font-size: 16px; }
 .net-empty p { margin: 0; max-width: 380px; }
 .find { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; color: var(--text); font: inherit; }
-.random { display: flex; align-items: center; gap: 7px; border-color: var(--accent-2); background: var(--accent-soft); color: var(--accent-2); font-weight: 600; white-space: nowrap; }
+.random { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .random svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
 .random svg circle { fill: currentColor; stroke: none; }
 .dk-hits { overflow: auto; display: grid; align-content: start; }
@@ -942,7 +939,6 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .game-card h5 { margin: 0; font-size: 17px; }
 .game-card .desc { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .game-card .fact { font-size: 12px; padding: 2px 9px; }
-.game-card .format-play { border-top: 1px solid var(--line); padding-top: 10px; }
 .variant-menu { width: min(300px, calc(100vw - 32px)); }
 .variant-menu button:disabled { opacity: .55; }
 /* On a phone the card would sit below the whole list, so only the deck size beside each name is shown */

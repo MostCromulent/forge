@@ -11,6 +11,7 @@ import forge.card.MagicColor;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.game.GameFormat;
+import forge.gamemodes.quest.NewQuestRules;
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.QuestMode;
 import forge.gamemodes.quest.QuestUtil;
@@ -18,16 +19,10 @@ import forge.gamemodes.quest.QuestWorld;
 import forge.gamemodes.quest.StartingPoolPreferences;
 import forge.gamemodes.quest.StartingPoolPreferences.PoolType;
 import forge.gamemodes.quest.StartingPoolType;
-import forge.gamemodes.quest.data.DeckConstructionRules;
-import forge.gamemodes.quest.data.GameFormatQuest;
-import forge.gamemodes.quest.data.QuestPreferences.QPref;
 import forge.gui.FThreads;
 import forge.gui.UiCommand;
 import forge.gui.util.SOptionPane;
-import forge.item.PaperCard;
-import forge.item.PreconDeck;
 import forge.itemmanager.filters.ArchivedFormatSelect;
-import forge.localinstance.properties.ForgeConstants;
 import forge.model.CardCollections;
 import forge.model.FModel;
 import forge.screens.FScreen;
@@ -43,7 +38,6 @@ import forge.toolbox.FOptionPane;
 import forge.toolbox.FRadioButton;
 import forge.toolbox.FRadioButton.RadioButtonGroup;
 import forge.toolbox.FScrollPane;
-import forge.util.FileUtil;
 import forge.util.ThreadUtil;
 import forge.util.Utils;
 
@@ -52,8 +46,8 @@ public class NewQuestScreen extends FScreen {
     private static final float EMBARK_BTN_HEIGHT = 2 * Utils.AVG_FINGER_HEIGHT;
     private static final float PADDING = FOptionPane.PADDING;
 
-    private final List<String> customFormatCodes = new ArrayList<>();
-    private final List<String> customPrizeFormatCodes = new ArrayList<>();
+    private GameFormat customFormat;
+    private GameFormat customPrizeFormat;
 
     private final class FColorCheckBox extends FCheckBox {
         private FColorCheckBox(final String text0) {
@@ -252,35 +246,13 @@ public class NewQuestScreen extends FScreen {
 
         cbAllowUnlocks.setSelected(true);
 
-        for (PreconDeck preconDeck : QuestController.getPrecons()) {
-            if (QuestController.getPreconDeals(preconDeck).getMinWins() > 0) {
-                continue;
-            }
-            String name = preconDeck.getName();
-            cbxPreconDeck.addItem(name);
-        }
-
-        // disable the very powerful sets -- they can be unlocked later for a high price
-        final List<String> unselectableSets = new ArrayList<>();
-        unselectableSets.add("LEA");
-        unselectableSets.add("LEB");
-        unselectableSets.add("MBP");
-        unselectableSets.add("VAN");
-        unselectableSets.add("PMOA");
-        unselectableSets.add("ARC");
-        unselectableSets.add("PC2");
+        NewQuestRules.startingPrecons().forEach(cbxPreconDeck::addItem);
 
         btnSelectFormat.setCommand(event -> {
             ArchivedFormatSelect archivedFormatSelect = new ArchivedFormatSelect();
             archivedFormatSelect.setOnCloseCallBack(() -> {
-                customFormatCodes.clear();
-                btnSelectFormat.setText(archivedFormatSelect.getSelectedFormat().getName());
-                List<String> setsToAdd = archivedFormatSelect.getSelectedFormat().getAllowedSetCodes();
-                for (String setName:setsToAdd){
-                    if(!unselectableSets.contains(setName)){
-                        customFormatCodes.add(setName);
-                    }
-                }
+                customFormat = archivedFormatSelect.getSelectedFormat();
+                btnSelectFormat.setText(customFormat.getName());
             });
             Forge.openScreen(archivedFormatSelect);
         });
@@ -288,14 +260,8 @@ public class NewQuestScreen extends FScreen {
         btnPrizeSelectFormat.setCommand(event -> {
             ArchivedFormatSelect archivedFormatSelect = new ArchivedFormatSelect();
             archivedFormatSelect.setOnCloseCallBack(() -> {
-                customPrizeFormatCodes.clear();
-                btnPrizeSelectFormat.setText(archivedFormatSelect.getSelectedFormat().getName());
-                List<String> setsToAdd = archivedFormatSelect.getSelectedFormat().getAllowedSetCodes();
-                for (String setName:setsToAdd){
-                    if(!unselectableSets.contains(setName)){
-                        customPrizeFormatCodes.add(setName);
-                    }
-                }
+                customPrizeFormat = archivedFormatSelect.getSelectedFormat();
+                btnPrizeSelectFormat.setText(customPrizeFormat.getName());
             });
             Forge.openScreen(archivedFormatSelect);
         });
@@ -307,7 +273,7 @@ public class NewQuestScreen extends FScreen {
         cbCommander.setCommand(event -> {
             if (!isCommander())
                 return;
-            cbxStartingWorld.setSelectedItem(FModel.getWorlds().get("Random Commander"));
+            cbxStartingWorld.setSelectedItem(FModel.getWorlds().get(QuestWorld.RANDOMCOMMANDERWORLDNAME));
         });
 
     }
@@ -490,25 +456,17 @@ public class NewQuestScreen extends FScreen {
      */
     private void newQuest() {
         Deck dckStartPool = null;
-        GameFormat fmtStartPool = null;
         QuestWorld startWorld = FModel.getWorlds().get(getStartingWorldName());
-        GameFormat worldFormat = (startWorld == null ? null : startWorld.getFormat());
-
-        if (worldFormat == null) {
-            switch(getStartingPoolType()) {
-            case Sanctioned:
-                fmtStartPool = getSanctionedFormat();
-                break;
-
+        if (startWorld == null || startWorld.getFormat() == null) {
+            switch (getStartingPoolType()) {
             case Casual:
             case CustomFormat:
-                if (customFormatCodes.isEmpty()) {
+                if (NewQuestRules.casualSets(customFormat).isEmpty()) {
                     if (!SOptionPane.showConfirmDialog(
                             Forge.getLocalizer().getMessage("lblCustomFormatWithoutRestrictionGame"))) {
                         return;
                     }
                 }
-                fmtStartPool = customFormatCodes.isEmpty() ? null : new GameFormatQuest("Custom", customFormatCodes, null); // chosen sets and no banend cards
                 break;
 
             case DraftDeck:
@@ -526,51 +484,17 @@ public class NewQuestScreen extends FScreen {
                 dckStartPool = QuestController.getPrecons().get(getSelectedPrecon()).getDeck();
                 break;
 
-            case Complete:
             default:
-                // leave everything as nulls
                 break;
             }
         }
-        else {
-            fmtStartPool = worldFormat;
-        }
 
-        GameFormat fmtPrizes;
-
-        // The starting QuestWorld format should NOT affect what you get if you travel to a world that doesn't have one...
-        // if (worldFormat == null) {
         StartingPoolType prizedPoolType = getPrizedPoolType();
-        if (null == prizedPoolType) {
-            fmtPrizes = fmtStartPool;
-            if (null == fmtPrizes && dckStartPool != null) { // build it form deck
-                Set<String> sets = new HashSet<>();
-                for(PaperCard card : dckStartPool.getAllCardsInASinglePool().toFlatList()) {
-                    sets.add(card.getEdition());
-                }
-                fmtPrizes = new GameFormat("From deck", sets, null);
-            }
-        }
-        else {
-            switch(prizedPoolType) {
-            case Complete:
-                fmtPrizes = null;
-                break;
-            case Casual:
-            case CustomFormat:
-                if (customPrizeFormatCodes.isEmpty()) {
-                    if (!SOptionPane.showConfirmDialog(
-                            Forge.getLocalizer().getMessage("lblCustomFormatWithoutRestrictionPrized"))) {
-                        return;
-                    }
-                }
-                fmtPrizes = customPrizeFormatCodes.isEmpty() ? null : new GameFormat("Custom Prizes", customPrizeFormatCodes, null); // chosen sets and no banned cards
-                break;
-            case Sanctioned:
-                fmtPrizes = getPrizedRotatingFormat();
-                break;
-            default:
-                throw new RuntimeException("Should not get this result");
+        if ((prizedPoolType == StartingPoolType.Casual || prizedPoolType == StartingPoolType.CustomFormat)
+                && NewQuestRules.casualSets(customPrizeFormat).isEmpty()) {
+            if (!SOptionPane.showConfirmDialog(
+                    Forge.getLocalizer().getMessage("lblCustomFormatWithoutRestrictionPrized"))) {
+                return;
             }
         }
 
@@ -580,36 +504,25 @@ public class NewQuestScreen extends FScreen {
             if (questName == null) { return; }
 
             questName = QuestUtil.cleanString(questName);
-
-            if (questName.isEmpty()) {
-                SOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblQuestNameEmpty"));
-                continue;
-            }
-            if (FileUtil.doesFileExist(ForgeConstants.QUEST_SAVE_DIR + questName + ".dat")) {
-                SOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblQuestExists"));
+            String problem = NewQuestRules.nameProblem(questName);
+            if (problem != null) {
+                SOptionPane.showMessageDialog(problem);
                 continue;
             }
             break;
         }
 
-        startNewQuest(questName, fmtPrizes, dckStartPool, fmtStartPool);
+        final StartingPoolPreferences userPrefs =
+                new StartingPoolPreferences(getPoolType(), getPreferredColors(), cbIncludeArtifacts.isSelected(), startWithCompleteSet(), allowDuplicateCards(), numberOfBoostersField.getValue());
+        startNewQuest(new NewQuestRules.Choices(questName, getSelectedDifficulty(), isFantasy() ? QuestMode.Fantasy : QuestMode.Classic, isCommander(),
+                getStartingWorldName(), getStartingPoolType(), getStartingPoolType() == StartingPoolType.Sanctioned ? getSanctionedFormat() : customFormat,
+                dckStartPool, userPrefs, prizedPoolType, prizedPoolType == StartingPoolType.Sanctioned ? getPrizedRotatingFormat() : customPrizeFormat,
+                isUnlockSetsAllowed()));
     }
 
-    private void startNewQuest(final String questName, final GameFormat fmtPrizes, final Deck dckStartPool, final GameFormat fmtStartPool) {
+    private void startNewQuest(final NewQuestRules.Choices choices) {
         FThreads.invokeInEdtLater(() -> LoadingOverlay.show(Forge.getLocalizer().getMessage("lblCreatingNewQuest"), true, () -> {
-            final QuestMode mode = isFantasy() ? QuestMode.Fantasy : QuestMode.Classic;
-            final StartingPoolPreferences userPrefs =
-                    new StartingPoolPreferences(getPoolType(), getPreferredColors(), cbIncludeArtifacts.isSelected(), startWithCompleteSet(), allowDuplicateCards(), numberOfBoostersField.getValue());
-            QuestController qc = FModel.getQuest();
-
-            DeckConstructionRules dcr = isCommander() ?  DeckConstructionRules.Commander: DeckConstructionRules.Default;
-
-            boolean startingDeckChanged = qc.newGame(questName, getSelectedDifficulty(), mode, fmtPrizes, isUnlockSetsAllowed(), dckStartPool, fmtStartPool, getStartingWorldName(), userPrefs, dcr);
-            qc.save();
-
-            // Save in preferences.
-            FModel.getQuestPreferences().setPref(QPref.CURRENT_QUEST, questName + ".dat");
-            FModel.getQuestPreferences().save();
+            boolean startingDeckChanged = NewQuestRules.start(choices);
 
             QuestMenu.launchQuestMode(LaunchReason.NewQuest, isCommander()); //launch quest mode for new quest
             if (startingDeckChanged)

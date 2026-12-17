@@ -17,8 +17,8 @@ function Item({ item, stall, credits, life, actions }: { item: QuestItemRow; sta
   const [asking, setAsking] = useState(false);
   const owned = item.level > 0;
   const maxed = item.level >= item.maxLevel;
-  const next = item.next && item.next !== 'N/A' ? item.next : null;
-  const short = item.pays < 0 && !maxed && !item.why && item.price > credits ? t('lblWebQuestCreditsShort', formatNumber(item.price - credits)) : null;
+  const next = maxed ? null : item.next;
+  const short = item.pays < 0 && !maxed && item.price > credits ? t('lblWebQuestCreditsShort', formatNumber(item.price - credits)) : null;
   const buy = () => actions.questBuy(stall, item.name);
   const card = useRef<HTMLElement>(null);
   // A sale's credits fly from the Sell button to the bar, which counts them as they land, and the life it cost leaves with a dimmed pulse
@@ -56,7 +56,7 @@ function Item({ item, stall, credits, life, actions }: { item: QuestItemRow; sta
             {next && <><span class="arrow">→</span><span class="k">{t('lblNext')}</span><SymbolText text={next} /></>}
           </p>)}
         {item.upgrade && <p class="qu-item-next">{item.upgrade}</p>}
-        {(item.why ?? short) && <p class="qu-item-why">{item.why ?? short}</p>}
+        {short && <p class="qu-item-why">{short}</p>}
         <div class="qu-item-foot">
           {item.maxLevel > 1 && <>
             {item.maxLevel <= MOST_SQUARES && <span class="camp-owned">{Array.from({ length: item.maxLevel }, (_, i) => <i key={i} class={i < item.level ? 'on' : undefined} />)}</span>}
@@ -67,7 +67,7 @@ function Item({ item, stall, credits, life, actions }: { item: QuestItemRow; sta
             : item.pays >= 0 ? <PricedButton plain label={t('lblSell')} icon={CREDITS} iconLabel={t('lblCredits')} size={16} cost={item.pays} have={item.pays}
               disabled={item.pays === 0} onClick={() => setAsking(true)} />
             : <PricedButton label={t(owned && item.maxLevel > 1 ? 'lblWebQuestUpgrade' : 'lblBuy')} icon={CREDITS} iconLabel={t('lblCredits')} size={16}
-              cost={item.price} have={credits} disabled={!!item.why} onClick={buy} />}
+              cost={item.price} have={credits} onClick={buy} />}
         </div>
       </div>
       {asking && (
@@ -90,7 +90,7 @@ function Item({ item, stall, credits, life, actions }: { item: QuestItemRow; sta
 export function Bazaar({ model, actions }: { model: Model; actions: Actions }) {
   const bazaar = model.questBazaar;
   useEffect(() => { actions.questStall(null); }, []);
-  if (!bazaar) return <p class="muted pools-wait">{t('lblWebQuestReading')}</p>;
+  if (!bazaar) return <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>;
   const stall = bazaar.stalls.find(s => s.name === bazaar.stall);
   const credits = balance(model.campaignBar, CREDITS);
   const life = balance(model.campaignBar, 'ICO_QUEST_LIFE');

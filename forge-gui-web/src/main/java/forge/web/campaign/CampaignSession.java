@@ -173,10 +173,6 @@ public final class CampaignSession implements Campaigns {
             .on(CampaignStatsQuery.class, inOpen((s, ch, campaign, q) -> send(ch, campaign.stats(q.scope()))))
             .on(CampaignPlain.campaignPrefs, inMode((s, ch, campaign, c) -> send(ch, campaign.prefs(null))))
             .on(CampaignPref.class, inMode((s, ch, campaign, p) -> send(ch, campaign.prefs(campaign.setPref(p.key(), p.value())))))
-            .on(CampaignPlain.campaignPrefsReset, inMode((s, ch, campaign, c) -> {
-                campaign.resetPrefs();
-                send(ch, campaign.prefs(null));
-            }))
             .on(CampaignPlain.trading, inOpen((s, ch, campaign, c) -> send(ch, campaign.trading())))
             .on(Trade.class, inOpen((s, ch, campaign, trade) -> {
                 final String problem = campaign.trade(trade.source(), trade.picks());

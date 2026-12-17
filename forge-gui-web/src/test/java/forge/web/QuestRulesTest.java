@@ -110,8 +110,8 @@ public class QuestRulesTest {
         assertEquals(extras.count(forest), Math.max(0, 60 - FModel.getQuestPreferences().getPrefInt(QPref.PLAYSET_ANY_NUMBER_SIZE)));
     }
 
-    private static NewQuestRules.Choices choices(final String name, final StartingPoolType pool, final String format, final String precon) {
-        return new NewQuestRules.Choices(name, 0, QuestMode.Fantasy, false, "Main world", pool, format, precon, null,
+    private static NewQuestRules.Choices choices(final String name, final StartingPoolType pool, final GameFormat format, final Deck deck) {
+        return new NewQuestRules.Choices(name, 0, QuestMode.Fantasy, false, "Main world", pool, format, deck,
                 new StartingPoolPreferences(StartingPoolPreferences.PoolType.BALANCED, new ArrayList<>(), false, false, false, 0), null, null, true);
     }
 
@@ -120,7 +120,7 @@ public class QuestRulesTest {
     public void aSanctionedQuestStartsFromItsFormat() {
         final String name = QuestFixture.expected();
         final GameFormat format = FModel.getFormats().getSanctionedList().iterator().next();
-        NewQuestRules.start(choices(name, StartingPoolType.Sanctioned, format.getName(), null));
+        NewQuestRules.start(choices(name, StartingPoolType.Sanctioned, format, null));
         final QuestController quest = FModel.getQuest();
         assertEquals(quest.getName(), name);
         assertEquals(quest.getAssets().getCredits(), FModel.getQuestPreferences().getPrefInt(DifficultyPrefs.STARTING_CREDITS, 0));
@@ -145,8 +145,8 @@ public class QuestRulesTest {
             }
         }
         assertNotNull(precon, "no precon is offered at the start");
-        NewQuestRules.start(choices(name, StartingPoolType.Precon, null, precon));
         final Deck deck = QuestController.getPrecons().get(precon).getDeck();
+        NewQuestRules.start(choices(name, StartingPoolType.Precon, null, deck));
         final QuestController quest = FModel.getQuest();
         assertEquals(quest.getMyDecks().size(), 1);
         for (final PaperCard card : quest.getCards().getCardpool().toFlatList()) {
@@ -161,11 +161,11 @@ public class QuestRulesTest {
     @Test
     public void aQuestsNameIsCleanAndFree() throws IOException {
         final QuestData data = QuestFixture.install();
-        assertNotNull(NewQuestRules.problem(choices(data.getName(), StartingPoolType.Complete, null, null)));
-        assertNotNull(NewQuestRules.problem(choices("../", StartingPoolType.Complete, null, null)));
+        assertNotNull(NewQuestRules.nameProblem(data.getName()));
+        assertNotNull(NewQuestRules.nameProblem(QuestUtil.cleanString("../")));
         final String name = QuestFixture.expected();
-        assertNull(NewQuestRules.problem(choices("../" + name + "/", StartingPoolType.Complete, null, null)));
-        assertEquals(NewQuestRules.cleanName("../" + name + "/"), name);
+        assertEquals(QuestUtil.cleanString("../" + name + "/"), name);
+        assertNull(NewQuestRules.nameProblem(name));
         assertFalse(new File(ForgeConstants.QUEST_SAVE_DIR, name + ".dat").exists());
     }
 

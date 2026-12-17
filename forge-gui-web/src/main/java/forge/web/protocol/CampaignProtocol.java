@@ -1,5 +1,7 @@
 package forge.web.protocol;
 
+import forge.card.CardRarity;
+import forge.gamemodes.planarconquest.ConquestEvent.ChaosWheelOutcome;
 import forge.web.protocol.ToBrowser.CatalogueRow;
 import forge.web.protocol.MessageJson.Command;
 import forge.web.protocol.MessageJson.Message;
@@ -14,7 +16,7 @@ public final class CampaignProtocol {
     }
 
     /** Campaign commands that are only their name. */
-    public enum CampaignPlain { campaignLeave, rewardClaim, trading, campaignPrefs, campaignPrefsReset }
+    public enum CampaignPlain { campaignLeave, rewardClaim, trading, campaignPrefs }
 
     @Command
     public record CampaignBare(CampaignPlain t) {
@@ -100,7 +102,7 @@ public final class CampaignProtocol {
 
     /** A mode's preferences. Each is saved when it changes. note says whose they are. problem says why the last change was refused. */
     @Message("campaignPrefs")
-    public record CampaignPrefs(String title, List<PrefRow> rows, String note, @Nullable String problem, boolean canReset) {
+    public record CampaignPrefs(String title, List<PrefRow> rows, String note, @Nullable String problem) {
     }
 
     /** One of a campaign's lists of cards: the source used to ask for its cards, and how many cards it holds. */
@@ -118,12 +120,12 @@ public final class CampaignProtocol {
     }
 
     /** A card from a booster. shards is what a duplicate was turned into, or 0 for a new card. */
-    public record PackCard(String name, String image, String rarity, int shards) {
+    public record PackCard(String name, String image, CardRarity rarity, int shards) {
     }
 
-    /** One step a reward shows. kind is the mode's name for it, and icon is the balance it pays into. MESSAGE and CARDS steps carry their own text. outcome "lost" marks cards lost to ante.
+    /** One step a reward shows. kind is the mode's name for it, and icon is the balance it pays into. MESSAGE, CARDS and LOST_CARDS steps carry their own text. LOST_CARDS are cards lost to ante.
      *  packImage is a BOOSTER step's booster picture, for a pack from one set. */
-    public record RewardStep(String kind, int amount, @Nullable String outcome, @Nullable List<PackCard> cards,
+    public record RewardStep(String kind, int amount, @Nullable ChaosWheelOutcome outcome, @Nullable List<PackCard> cards,
             int number, int total, boolean chaos, @Nullable String pack, @Nullable String art, @Nullable String icon,
             @Nullable String title, @Nullable String text, @Nullable List<String> lines, @Nullable String packImage, @Nullable String balance) {
     }

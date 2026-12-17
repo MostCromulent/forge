@@ -317,14 +317,6 @@ public class ConquestEvent {
         };
         private static final float ANGLE_PER_SPOT = 360f / wheelSpots.length;
 
-        public static ChaosWheelOutcome getWheelOutcome(float wheelRotation) {
-            if (wheelRotation < 0) {
-                wheelRotation += 360f;
-            }
-            int spot = (int)(wheelRotation / ANGLE_PER_SPOT);
-            return wheelSpots[spot];
-        }
-
         public static ChaosWheelOutcome random() {
             return wheelSpots[Aggregates.randomInt(0, wheelSpots.length - 1)];
         }

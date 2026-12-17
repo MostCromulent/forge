@@ -3,7 +3,7 @@ import { Pick, StepForm, anyOf, useRoll, type Step, type Ticket } from '../stepf
 import { ColourToggles, toggled } from '../symbols';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { QuestOptions } from '../protocol';
+import type { PoolType, QuestOptions, StartingPoolType } from '../protocol';
 import { ICONS, Icon } from '../icons';
 import { GeneratedBadge, generated } from './duels';
 import type { ComponentChildren } from 'preact';
@@ -11,33 +11,34 @@ import { artUrl } from '../images';
 import { t, formatNumber, type TextKey } from '../text';
 
 /** How the starting pool's cards are chosen, matching mobile's four buttons. */
-interface Distribution { poolType: string; colors: string; artifacts: boolean; completeSet: boolean; duplicates: boolean; boosters: number }
+interface Distribution { poolType: PoolType; colors: string; artifacts: boolean; completeSet: boolean; duplicates: boolean; boosters: number }
 
 interface NewValue {
   difficulty?: number;
   fantasy?: boolean;
   commander?: boolean;
   world?: string;
-  pool?: string;
+  pool?: StartingPoolType;
   /** The pool's own choice: a format, a precon or a saved deck, by name. */
   choice?: string;
   distribution?: Distribution;
   /** "same" to match the starting pool, otherwise a pool type. */
-  prizes?: string;
+  prizes?: StartingPoolType | 'same';
   prizeFormat?: string;
   allowUnlocks?: boolean;
 }
 
 /** Mobile's pool types, without its custom set chooser. */
-const POOLS: [string, TextKey][] = [['Complete', 'lblUnrestricted'], ['Sanctioned', 'lblSanctionedFormat'], ['Casual', 'lblCasualOrArchivedFormat'],
+type FormPool = Exclude<StartingPoolType, 'CustomFormat'>;
+const POOLS: [FormPool, TextKey][] = [['Complete', 'lblUnrestricted'], ['Sanctioned', 'lblSanctionedFormat'], ['Casual', 'lblCasualOrArchivedFormat'],
   ['Precon', 'lblEventOrStartDeck'], ['SealedDeck', 'lblMySealedDeck'], ['DraftDeck', 'lblMyDraftDeck'], ['Cube', 'lblPredefinedCube']];
-const PRIZES: [string, TextKey][] = [['same', 'lblSameAsStartingPool'], ['Complete', 'lblUnrestricted'], ['Sanctioned', 'lblSanctionedFormat'],
+const PRIZES: [StartingPoolType | 'same', TextKey][] = [['same', 'lblSameAsStartingPool'], ['Complete', 'lblUnrestricted'], ['Sanctioned', 'lblSanctionedFormat'],
   ['Casual', 'lblCasualOrArchivedFormat']];
-const DISTRIBUTIONS: [string, TextKey][] = [['BALANCED', 'lblBalanced'], ['RANDOM', 'lblTrueRandom'], ['RANDOM_BALANCED', 'lblSurpriseMe'],
+const DISTRIBUTIONS: [PoolType, TextKey][] = [['BALANCED', 'lblBalanced'], ['RANDOM', 'lblTrueRandom'], ['RANDOM_BALANCED', 'lblSurpriseMe'],
   ['BOOSTERS', 'lblBoosters']];
-const DISTRIBUTION_LINES: Record<string, TextKey> = { BALANCED: 'lblradBalanced', RANDOM: 'lblradRandom', RANDOM_BALANCED: 'lblradSurpriseMe',
+const DISTRIBUTION_LINES: Record<PoolType, TextKey> = { BALANCED: 'lblradBalanced', RANDOM: 'lblradRandom', RANDOM_BALANCED: 'lblradSurpriseMe',
   BOOSTERS: 'lblradBoosters' };
-const POOL_LINES: Record<string, TextKey> = { Complete: 'lblWebQuestPoolCompleteLine', Sanctioned: 'lblWebQuestPoolSanctionedLine',
+const POOL_LINES: Record<FormPool, TextKey> = { Complete: 'lblWebQuestPoolCompleteLine', Sanctioned: 'lblWebQuestPoolSanctionedLine',
   Casual: 'lblWebQuestPoolCasualLine', Precon: 'lblWebQuestPoolPreconLine', SealedDeck: 'lblWebQuestPoolSealedLine', DraftDeck: 'lblWebQuestPoolDraftLine',
   Cube: 'lblWebQuestPoolCubeLine' };
 const COMMANDER_WORLD = 'Random Commander';
@@ -122,15 +123,14 @@ function DistributionStep({ set }: { set: (d: Distribution) => void }) {
 
 export function NewQuest({ model, actions }: { model: Model; actions: Actions }) {
   const [value, setValue] = useState<NewValue>({});
-  // The name is asked last and is typed, not picked. Embark uses it as typed
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
-  // An error from before the form opened belongs to the shelf. This form only shows errors after it sends
+  // An error from before the form opened belongs to the saves list, so this form does not show it
   const [sent, setSent] = useState(false);
   useEffect(() => { actions.questOptions(); }, []);
   useEffect(() => setBusy(false), [model.error]);
   const options = model.questOptions;
-  if (!options) return <p class="muted pools-wait">{t('lblWebQuestReading')}</p>;
+  if (!options) return <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>;
   const difficulty = value.difficulty === undefined ? null : options.difficulties[value.difficulty];
   const worldOf = (v: NewValue) => (v.commander ? COMMANDER_WORLD : v.world);
   // A world with its own sets builds the pool from them. Mobile's screen greys out the pool choices in this case
@@ -164,7 +164,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
     const d = value.distribution;
     const pool = ownSets(value) ? 'Complete' : value.pool!;
     actions.questCreate({
-      name: name.trim(), difficulty: value.difficulty!, fantasy: !!value.fantasy, commander: !!value.commander,
+      name: name.trim(), difficulty: value.difficulty!, mode: value.fantasy ? 'Fantasy' : 'Classic', commander: !!value.commander,
       world: worldOf(value)!, pool,
       format: pool === 'Sanctioned' || pool === 'Casual' ? value.choice : undefined, precon: pool === 'Precon' ? value.choice : undefined,
       savedDeck: fromDeck(pool) && pool !== 'Precon' ? value.choice : undefined,
@@ -255,11 +255,11 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       render: (v, set) => <Names names={prizesFrom(v) ?? []} pick={prizeFormat => set({ prizeFormat })} />,
     },
     {
-      id: 'name', label: t('MsgQuestNewName'), short: t('lblWebQuestName'), hint: t('lblWebQuestNameHint'), fields: [],
+      id: 'name', label: t('MsgQuestNewName'), short: t('TitQuestNewName'), hint: t('lblWebQuestNameHint'), fields: [],
       answer: () => null,
       render: () => (
         <form class="rows" onSubmit={e => { e.preventDefault(); start(); }}>
-          <input type="text" placeholder={t('lblWebQuestName')} aria-label={t('lblWebQuestName')} maxLength={60} autoFocus value={name} onInput={e => setName(e.currentTarget.value)} />
+          <input type="text" placeholder={t('TitQuestNewName')} aria-label={t('TitQuestNewName')} maxLength={60} autoFocus value={name} onInput={e => setName(e.currentTarget.value)} />
         </form>
       ),
     },
@@ -278,7 +278,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
       [t('lblWebQuestStartingCards'), difficulty ? t('lblWebQuestStartingCardsLine', difficulty.commons, difficulty.uncommons, difficulty.rares) : null],
     ],
     note: '',
-    extra: <button class="ticket-prefs" onClick={randomAll}><Icon d={ICONS.dice} />{t('lblWebQuestRandomAll')}</button>,
+    extra: <button class="ticket-prefs" onClick={randomAll}><Icon d={ICONS.dice} />{t('lblWebCampaignRandomAll')}</button>,
   };
   return (
     <div class="setup qu-new-quest">

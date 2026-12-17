@@ -30,6 +30,7 @@ import forge.screens.settings.SettingsScreen;
 import forge.toolbox.FButton;
 import forge.toolbox.FList;
 import forge.toolbox.FTextArea;
+import forge.util.FileUtil;
 import forge.util.ThreadUtil;
 import forge.util.Utils;
 
@@ -190,7 +191,7 @@ public class LoadConquestScreen extends LaunchScreen {
             }
 
             FThreads.invokeInEdtLater(() -> {
-                ConquestController.delete(conquest);
+                FileUtil.deleteDirectory(conquest.getDirectory());
 
                 lstConquests.removeConquest(conquest);
                 updateEnabledButtons();

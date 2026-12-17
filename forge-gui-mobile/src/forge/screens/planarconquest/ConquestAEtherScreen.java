@@ -5,7 +5,6 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import com.badlogic.gdx.graphics.Color;
@@ -282,7 +281,7 @@ public class ConquestAEtherScreen extends FScreen {
         }
     }
 
-    private abstract class AbstractFilterButton<T> extends FLabel implements Predicate<PaperCard> {
+    private abstract class AbstractFilterButton<T> extends FLabel {
         private final String caption;
         private final List<T> options;
         protected T selectedOption;
@@ -331,11 +330,6 @@ public class ConquestAEtherScreen extends FScreen {
             setIcon(new ColorSetImage(selectedOption));
         }
 
-        @Override
-        public boolean test(PaperCard card) {
-            return card.getRules().getColorIdentity().hasNoColorsExcept(selectedOption);
-        }
-
         private record ColorSetImage(ColorSet colorSet, int shardCount) implements FImage {
             public ColorSetImage(ColorSet colorSet0) {
                 this(colorSet0, colorSet0.getOrderedColors().size());
@@ -365,7 +359,7 @@ public class ConquestAEtherScreen extends FScreen {
         }
     }
 
-    private class FilterButton<T extends Enum<T> & IHasSkinProp & Predicate<PaperCard>> extends AbstractFilterButton<T> {
+    private class FilterButton<T extends Enum<T> & IHasSkinProp> extends AbstractFilterButton<T> {
         private FilterButton(String caption0, T[] options0) {
             super(caption0, options0, null);
         }
@@ -375,11 +369,6 @@ public class ConquestAEtherScreen extends FScreen {
             super.setSelectedOption(selectedOption0);
 
             setIcon(FSkin.getImages().get(selectedOption.getSkinProp()));
-        }
-
-        @Override
-        public boolean test(PaperCard card) {
-            return selectedOption.test(card);
         }
     }
 }

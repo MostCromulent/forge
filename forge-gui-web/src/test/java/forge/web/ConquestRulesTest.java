@@ -56,7 +56,7 @@ public class ConquestRulesTest {
         assertNull(ConquestUtil.nameProblem(name));
         ConquestFixture.create("Zendikar", name);
         assertNotNull(ConquestUtil.nameProblem(name));
-        assertNotNull(ConquestUtil.nameProblem("  "));
+        assertNotNull(ConquestUtil.nameProblem(""));
     }
 
     // Fails if a created conquest is missing from the list, or reads back with a different place, balance or commander deck
@@ -119,16 +119,6 @@ public class ConquestRulesTest {
         assertNull(conquest.getActiveBattle());
         final ConquestLocation loc = new ConquestLocation(data.getCurrentPlane(), 0, 0, 0);
         assertNotNull(conquest.prepareBattle(loc.getEvent().createBattle(loc, 0), null));
-    }
-
-    // Fails if the wheel, given an outcome, can stop on a spot that pays a different outcome
-    @Test
-    public void theWheelRestsOnTheOutcomeItWasGiven() {
-        for (final ChaosWheelOutcome outcome : ChaosWheelOutcome.values()) {
-            for (int i = 0; i < 20; i++) {
-                assertEquals(ChaosWheelOutcome.getWheelOutcome(ChaosWheelOutcome.restingRotation(outcome)), outcome);
-            }
-        }
     }
 
     // Fails if a first win does not give its emblem before the wheel, a second win gives one, or the shards spot does not pay the wheel's shards
@@ -358,7 +348,7 @@ public class ConquestRulesTest {
         assertEquals(value, ConquestUtil.getShardValue(pulled, CQPref.AETHER_BASE_EXILE_VALUE));
         assertTrue(value > 0);
         final int shards = data.getAEtherShards();
-        data.exile(cards);
+        data.exile(cards, data.getExileValue(cards));
         assertTrue(data.isInExile(pulled));
         assertEquals(data.getAEtherShards(), shards + value);
         assertFalse(ConquestUtil.getAvailablePool().contains(pulled));
@@ -366,10 +356,10 @@ public class ConquestRulesTest {
         final int cost = data.getRetrieveCost(cards);
         assertEquals(cost, ConquestUtil.getShardValue(pulled, CQPref.AETHER_BASE_RETRIEVE_COST));
         assertNull(data.getRetrieveProblem(cards));
-        data.retrieve(cards);
+        data.retrieve(cards, data.getRetrieveCost(cards));
         assertFalse(data.isInExile(pulled));
         assertEquals(data.getAEtherShards(), shards + value - cost);
-        data.exile(cards);
+        data.exile(cards, data.getExileValue(cards));
         data.spendAEtherShards(data.getAEtherShards());
         assertNotNull(data.getRetrieveProblem(cards));
     }
@@ -484,7 +474,7 @@ public class ConquestRulesTest {
         }
         data.setSelectedCommander(third);
         assertNull(data.getExileProblem(List.of(more.get(0))));
-        data.exile(List.of(more.get(0)));
+        data.exile(List.of(more.get(0)), 0);
         assertSame(data.getSelectedCommander(), third);
     }
 

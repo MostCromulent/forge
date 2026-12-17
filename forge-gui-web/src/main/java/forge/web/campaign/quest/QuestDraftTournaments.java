@@ -1,12 +1,11 @@
 package forge.web.campaign.quest;
 
 import forge.card.CardEdition;
-import forge.deck.DeckGroup;
-import forge.game.GameType;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.quest.QuestEventDraft;
 import forge.gamemodes.quest.QuestEventDraft.QuestDraftFormat;
 import forge.gamemodes.quest.QuestEventDraft.QuestDraftPrizes;
+import forge.gamemodes.quest.QuestDraftUtils;
 import forge.gamemodes.quest.QuestUtil;
 import forge.gamemodes.quest.data.QuestAchievements;
 import forge.gui.GuiBase;
@@ -14,7 +13,6 @@ import forge.gui.util.SGuiChoose;
 import forge.gui.util.SOptionPane;
 import forge.item.BoosterPack;
 import forge.item.PaperCard;
-import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
 import forge.util.Localizer;
@@ -126,7 +124,11 @@ final class QuestDraftTournaments {
         }
         // Created only to show its fee, as desktop does. The token creates the tournament itself
         final QuestEventDraft shown = QuestEventDraft.getDraftOrNull(QuestGame.quest(), format);
-        if (shown != null && SOptionPane.showConfirmDialog(text.getMessage("lblEntryFeeOfDraftTournament") + shown.getEntryFee()
+        if (shown == null) {
+            SOptionPane.showErrorDialog(text.getMessage("lblUnexpectedCreatingDraftTournament") + format.getName() + text.getMessage("lblPleaseReportBug"));
+            return;
+        }
+        if (SOptionPane.showConfirmDialog(text.getMessage("lblEntryFeeOfDraftTournament") + shown.getEntryFee()
                 + text.getMessage("lblWouldLikeCreateTournament"), text.getMessage("lblCreatingDraftTournament"))) {
             record.spendDraftToken(format);
         }
@@ -135,22 +137,21 @@ final class QuestDraftTournaments {
     /** Starts the entered tournament once its deck is legal, as desktop's Start Tournament does. Returns why it cannot, or null. */
     static String startTournament() {
         final QuestEventDraft draft = QuestGame.quest().getAchievements().getCurrentDraft();
-        final DeckGroup decks = QuestGame.quest().getDraftDecks().get(QuestEventDraft.DECK_NAME);
         if (draft == null || draft.isStarted()) {
             return null;
         }
-        if (decks == null) {
+        if (QuestGame.quest().getDraftDecks().get(QuestEventDraft.DECK_NAME) == null) {
             return Localizer.getInstance().getMessage("lblWebQuestDraftLost");
         }
-        final String problem = GameType.QuestDraft.getDeckFormat().getDeckConformanceProblem(decks.getHumanDeck());
-        if (problem != null && FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)) {
+        final String problem = QuestDraftUtils.getDeckLegality();
+        if (problem != null) {
             return Localizer.getInstance().getMessage("lblDeck") + " " + problem;
         }
         draft.start();
         return null;
     }
 
-    /** Gives the prizes for the player's placing, as desktop's endTournamentAndAwardPrizes does, and shows them as reward steps. */
+    /** Gives the prizes for the player's placing, as QuestTournamentController.endTournamentAndAwardPrizes does, and shows them as reward steps. */
     static void prizes(final QuestEventDraft draft, final RecordedWinLoseView shown) {
         final Localizer text = Localizer.getInstance();
         final String placing = text.getMessage("lblForPlacing") + draft.getPlacementString();
@@ -175,6 +176,7 @@ final class QuestDraftTournaments {
             }
         }
         if (prizes.selectRareFromSets()) {
+            shown.showMessage(placing + text.getMessage("lblSelectRareAwarded"), text.getMessage("lblRareAwarded"), FSkinProp.ICO_QUEST_STAKES);
             final PaperCard card = GuiBase.getInterface().chooseCard(text.getMessage("lblSelectACard"), text.getMessage("lblSelectKeepCard"), prizes.selectRareCards);
             if (card != null) {
                 prizes.addSelectedCard(card);
@@ -183,7 +185,6 @@ final class QuestDraftTournaments {
         }
         if (draft.getPlayerPlacement() == 1) {
             shown.showMessage(placing + text.getMessage("lblHaveBeAwardToken"), text.getMessage("lblBonusToken"), FSkinProp.ICO_QUEST_NOTES);
-            QuestGame.quest().getAchievements().addDraftToken();
         }
         QuestGame.quest().save();
     }

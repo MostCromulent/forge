@@ -4,6 +4,7 @@ import type {
   AutoDecisionAction, CatalogueQuery, DeckOp, DeckQuery, DevAction, DeviceDeckText, EditorEdit, EventSetup, ImportCommit, PhaseType, SealedCreate, DraftStart, Send, SetSeat,
   EventFormat, GameType, MatchAction, PoolPlayMode, TourneyStart, YieldAction,
 } from './protocol';
+import { openedDeck } from './route';
 
 /** The seat fields its owner can change. */
 type SeatChange = Omit<SetSeat, 't' | 'index'>;
@@ -277,8 +278,14 @@ export function createActions(send: Send): PageActions {
     searchCards: query => send({ t: 'cardSearch', query }),
     askPrintings: (name, cardPool) => send(cardPool ? { t: 'printings', name, cardPool } : { t: 'printings', name }),
     browseFormat: format => send({ t: 'browseFormat', format }),
-    openEditor: o => send({ t: 'editorOpen', ...o, copy: !!o.copy }),
-    closeEditor: () => send({ t: 'editorClose' }),
+    openEditor: o => {
+      openedDeck(o.key);
+      send({ t: 'editorOpen', ...o, copy: !!o.copy });
+    },
+    closeEditor: () => {
+      openedDeck(undefined);
+      send({ t: 'editorClose' });
+    },
     editorUndo: () => send({ t: 'editorUndo' }),
     edit: e => send({ t: 'editorEdit', ...e }),
     renameDeck: name => send({ t: 'editorRename', name }),

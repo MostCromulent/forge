@@ -2,12 +2,12 @@
 
 import { skinIconUrl } from '../images';
 import { reducedMotion } from '../dom';
+import type { ChaosWheelOutcome } from '../protocol';
 
 /** The wheel's eight spots, clockwise from the needle, in the order of wheelSpots in ConquestEvent.ChaosWheelOutcome. */
-const WHEEL_SPOTS = ['CHAOS', 'BOOSTER', 'SHARDS', 'DOUBLE_BOOSTER', 'PLANESWALK', 'BOOSTER', 'DOUBLE_SHARDS', 'BOOSTER'] as const;
-export type WheelOutcome = typeof WHEEL_SPOTS[number];
+const WHEEL_SPOTS: ChaosWheelOutcome[] = ['CHAOS', 'BOOSTER', 'SHARDS', 'DOUBLE_BOOSTER', 'PLANESWALK', 'BOOSTER', 'DOUBLE_SHARDS', 'BOOSTER'];
 
-const TONES: Record<WheelOutcome, string> = {
+const TONES: Record<ChaosWheelOutcome, string> = {
   CHAOS: '#2a1420', BOOSTER: '#121827', SHARDS: '#10232a', DOUBLE_BOOSTER: '#1c2744', PLANESWALK: '#232833', DOUBLE_SHARDS: '#163843',
 };
 const LINES = {
@@ -16,7 +16,7 @@ const LINES = {
   shard: '<svg class="ln" viewBox="0 0 24 34"><path d="M12 2l7 10-7 20-7-20z"/><path d="M5 12h14M12 2l-3 10 3 20 3-20z"/></svg>',
 };
 const emblem = `<img alt="" src="${skinIconUrl('IMG_PW_BADGE_COMMON')}">`;
-const ICONS: Record<WheelOutcome, string> = {
+const ICONS: Record<ChaosWheelOutcome, string> = {
   CHAOS: LINES.chaos, BOOSTER: LINES.pack, SHARDS: LINES.shard, DOUBLE_BOOSTER: LINES.pack + LINES.pack, PLANESWALK: emblem, DOUBLE_SHARDS: LINES.shard + LINES.shard,
 };
 /** The chaos symbol, shown on the dial's hub and on the chaos pack. */
@@ -37,7 +37,7 @@ function turned(x: number, to: number): number {
 }
 
 /** A spot that holds the outcome. Three spots hold a booster, so one of them is picked at random. */
-export function spotFor(outcome: string): number {
+export function spotFor(outcome: ChaosWheelOutcome): number {
   const spots = WHEEL_SPOTS.map((o, i) => (o === outcome ? i : -1)).filter(i => i >= 0);
   return spots.length ? spots[Math.floor(Math.random() * spots.length)] : 0;
 }
@@ -50,7 +50,7 @@ export interface Wheel {
 }
 
 /** Draws the dial into host. labels names each outcome, in the player's language. */
-export function mountWheel(host: HTMLElement, labels: Record<WheelOutcome, string>): Wheel {
+export function mountWheel(host: HTMLElement, labels: Record<ChaosWheelOutcome, string>): Wheel {
   const stops = WHEEL_SPOTS.map((o, i) => `${TONES[o]} ${i * 45}deg ${(i + 1) * 45}deg`).join(', ');
   host.innerHTML = `<div class="camp-dl">
     <div class="camp-dl-glow"></div><div class="camp-dl-rim"></div>
