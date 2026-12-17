@@ -10,11 +10,10 @@ import type { Actions } from '../actions';
 import type { Model } from '../model';
 import { Dropdown } from '../dialog';
 import { FormatMenu, gameOf, groupsOf, isCardPool } from '../formatmenu';
-import { changeUi, ui, type TableTourney } from '../ui';
-import { AI, BETWEEN, SHAPES, shapeProblem, STRUCTURES, structureName, structureProblem, swissRounds, teamSize, tourneyRounds } from '../limited/tourneysetup';
+import { AI, BETWEEN, SHAPES, STRUCTURES, structureChoice, structureName } from '../limited/tourneysetup';
 import { NameForm } from '../shelf';
 import { shortDay, type TextKey } from '../text';
-import type { Address, EventFormat, Format, LobbyTable, MatchShape, TourneyRules, TourneySave } from '../protocol';
+import type { Address, EventFormat, Format, LobbyTable, TableTourney, TableTourneyState, TourneySave } from '../protocol';
 
 /** name is the button's accessible name, for a label with no words. cls replaces the button's classes. */
 function Popup({ label, name, cls, disabled, children, wide, onOpen }: {
@@ -191,21 +190,13 @@ function MatchLength({ lobby, actions }: { lobby: LobbyTable; actions: Actions }
 
 const NEW_TOURNEY: TableTourney = { structure: 'GAUNTLET', rounds: 0, ai: 'SIMULATED', between: 'SIDEBOARD', shape: 'ONE_V_ONE' };
 
-/**
- * A match, or a tournament between the table's seats. Only a table the host plays alone offers a tournament. A tournament
- * plays its format without variants, so picking one switches the table's variants off.
- */
+/** A match, or a tournament between the table's seats. Only a table the host plays alone offers a tournament. */
 function PlayMode({ lobby, actions }: { lobby: LobbyTable; actions: Actions }) {
-  const on = !!ui.tableTourney;
-  const pickTourney = () => {
-    if (on) return;
-    lobby.casualVariants.filter(v => lobby.variantsOn.includes(gameOf(v))).forEach(v => actions.setVariant(gameOf(v), false));
-    changeUi(u => { u.tableTourney = { ...NEW_TOURNEY }; });
-  };
+  const on = !!lobby.tourney;
   return (
     <span class="count" role="group" aria-label={t('lblPlay')}>
-      <button aria-pressed={!on} onClick={() => changeUi(u => { u.tableTourney = null; })}>{t('lblMatch')}</button>
-      <button aria-pressed={on} disabled={!lobby.host} onClick={pickTourney}>
+      <button aria-pressed={!on} onClick={() => on && actions.setTableTourney(null)}>{t('lblMatch')}</button>
+      <button aria-pressed={on} disabled={!lobby.host} onClick={() => !on && actions.setTableTourney(NEW_TOURNEY)}>
         {t('lblTournament')}</button>
     </span>
   );
@@ -238,26 +229,9 @@ function ChoiceMenu<T extends string>({ label, choices, value, pick, blocked }: 
 }
 
 /** The tournament the table starts in place of a match: its own settings, under the table's, and the saved ones it can load instead. */
-function TourneyBar({ lobby, tourney, saves, rules, actions }: {
-  lobby: LobbyTable; tourney: TableTourney; saves: TourneySave[]; rules: TourneyRules; actions: Actions;
-}) {
-  const seats = lobby.seats.length;
-  const size = teamSize(rules, tourney.shape);
-  // A field of teams counts each team once
-  const entrants = Math.floor(seats / size);
-  const set = (change: Partial<TableTourney>) => changeUi(u => { u.tableTourney = { ...tourney, ...change }; });
-  const rounds = tourneyRounds(rules, tourney, entrants);
-  // A team shape deals the seats into teams, which each seat's team tab can then change. Seats added later make more teams
-  const dealTeams = (shape: MatchShape) => {
-    const per = teamSize(rules, shape);
-    const teams = per > 1 && seats % per === 0 ? seats / per : 0;
-    if (teams !== lobby.teams) actions.setTeams(teams);
-  };
-  useEffect(() => { if (size > 1) dealTeams(tourney.shape); }, [seats]);
-  const pickShape = (shape: MatchShape) => {
-    set({ shape, rounds: 0 });
-    dealTeams(shape);
-  };
+function TourneyBar({ state, saves, actions }: { state: TableTourneyState; saves: TourneySave[]; actions: Actions }) {
+  const { pick: tourney, choices, rounds } = state;
+  const set = (change: Partial<TableTourney>) => actions.setTableTourney({ ...tourney, ...change });
   return (
     <div class="ty-table-bar">
       <h3 class="ty-table-head"><Icon d={ICONS.trophy} cls="ty-trophy" />{t('lblTournament')}
@@ -265,17 +239,17 @@ function TourneyBar({ lobby, tourney, saves, rules, actions }: {
       <div class="match-bar"><div class="fields">
         <Field name={t('lblWebTourneyStructure')}>
           <ChoiceMenu label={t('lblWebTourneyStructure')} choices={STRUCTURES} value={tourney.structure} pick={s => set({ structure: s, rounds: 0 })}
-            blocked={s => structureProblem(rules, s, entrants, size > 1)} />
+            blocked={s => structureChoice(choices, s).blocked ?? null} />
         </Field>
         <Field name={t('lblWebTourneyEachMatch')}>
-          <ChoiceMenu label={t('lblWebTourneyEachMatch')} choices={SHAPES} value={tourney.shape} pick={pickShape}
-            blocked={s => shapeProblem(rules, s, seats)} />
+          <ChoiceMenu label={t('lblWebTourneyEachMatch')} choices={SHAPES} value={tourney.shape} pick={shape => set({ shape, rounds: 0 })}
+            blocked={s => choices.shapes.find(c => c.shape === s)!.blocked ?? null} />
         </Field>
         <Field name={t('lblWebTourneyRounds')}>
           {tourney.structure === 'SWISS'
             ? (
               <span class="count" role="group" aria-label={t('lblWebTourneyRounds')}>
-                {swissRounds(entrants).map(n => <button key={n} aria-pressed={n === rounds} onClick={() => set({ rounds: n })}>{n}</button>)}
+                {choices.swissRounds.map(n => <button key={n} aria-pressed={n === rounds} onClick={() => set({ rounds: n })}>{n}</button>)}
               </span>
             )
             : <span class="field-value">{rounds}</span>}
@@ -341,11 +315,11 @@ function LoadMenu({ saves, actions }: { saves: TourneySave[]; actions: Actions }
 }
 
 /** The field names follow the tournament rules. A format says which cards are allowed. A match is the games played between decks. */
-export function MatchBar({ lobby, formats, actions, preview, saves, rules }: {
-  lobby: LobbyTable; formats: Format[]; actions: Actions; preview: (count: number | null) => void; saves: TourneySave[]; rules: TourneyRules | null;
+export function MatchBar({ lobby, formats, actions, preview, saves }: {
+  lobby: LobbyTable; formats: Format[]; actions: Actions; preview: (count: number | null) => void; saves: TourneySave[];
 }) {
-  const solo = lobby.host && !lobby.shareable && !!rules;
-  const tourney = solo ? ui.tableTourney : null;
+  const solo = lobby.host && !lobby.shareable;
+  const tourney = lobby.tourney;
   const on = !!tourney;
   useEffect(() => { if (on) actions.tourneySaves(); }, [on]);
   const unused = on ? t('lblWebTourneyNotUsed') : undefined;
@@ -364,7 +338,7 @@ export function MatchBar({ lobby, formats, actions, preview, saves, rules }: {
           <Field name={t('lblVariants')} grow off={on} note={unused}><VariantsMenu lobby={lobby} formats={formats} actions={actions} off={on} /></Field>
         </div>
       </div>
-      {tourney && rules && <TourneyBar lobby={lobby} tourney={tourney} saves={saves.filter(s => !s.pool)} rules={rules} actions={actions} />}
+      {tourney && <TourneyBar state={tourney} saves={saves.filter(s => !s.pool)} actions={actions} />}
     </>
   );
 }

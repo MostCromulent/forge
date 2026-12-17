@@ -3,20 +3,10 @@
 
 import { storeJson, storedJson } from './storage';
 import { reducedMotion } from './dom';
-import type { AiMatches, BetweenRounds, GameType, MatchShape, Structure } from './protocol';
+import type { GameType } from './protocol';
 
 /** The card or player under the pointer. src is empty when the viewer may not see the card. at is the hovered element. */
 type Hover = { card: number | null; src: string; from?: string; at?: HTMLElement } | { player: number };
-
-/** A table tournament's settings. The table's own Match field sets how many games each match has. */
-export interface TableTourney {
-  structure: Structure;
-  /** Swiss only. 0 is the field's default. */
-  rounds: number;
-  ai: AiMatches;
-  between: BetweenRounds;
-  shape: MatchShape;
-}
 
 /** A picker open over match setup, for one seat. */
 export interface Picker {
@@ -61,8 +51,6 @@ export interface UiState {
   renaming: boolean;
   /** The play choice whose game kinds the start page shows. It is kept so that going back from a table returns there. */
   menuChoice: 'play' | 'friends' | null;
-  /** The table plays a tournament between its seats, with these settings, instead of one match. Null plays one match. */
-  tableTourney: TableTourney | null;
   picker: Picker | null;
   /** The seat whose planar deck the editor was opened for. */
   planarSeat: number | null;
@@ -117,7 +105,6 @@ export const ui: UiState = {
   volumeOpen: false,
   renaming: false,
   menuChoice: null,
-  tableTourney: null,
   picker: null,
   planarSeat: null,
   browse: null,

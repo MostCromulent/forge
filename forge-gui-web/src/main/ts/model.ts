@@ -1,6 +1,6 @@
 // The browser's copy of the game. Server messages update it here, and everything on the page is drawn from it
 
-import type { EventFormat, Screen, Format, DeckGenOptions, Edition, DeckMatches, DevState, MatchScore, Address, CataloguePage, EditorState, ImportResult, CardStateView, AutoDecisions, ChoicesRequest, CardView, Controls, DeckDetails, DrawOffer, DeckSummary, Detail, GameEvent, GameView, HostChoice, LobbyTable, Notice, Person, PlayerDetail, Playable, PlayerView, PlayerZone, Printing, Prompt, Ref, Refs, Request, SavedSleeveArt, ShownZone, StackMenu, StateMessage, TrackedObject, ZoneType, ExtraChoices, LimitedOptions, LimitedPools, DraftState, LimitedResult, ExcludedSets, TourneyState, TourneySave, TourneyRules } from './protocol';
+import type { EventFormat, Screen, Format, DeckGenOptions, Edition, DeckMatches, DevState, MatchScore, Address, CataloguePage, EditorState, ImportResult, CardStateView, AutoDecisions, ChoicesRequest, CardView, Controls, DeckDetails, DrawOffer, DeckSummary, Detail, GameEvent, GameView, HostChoice, LobbyTable, Notice, Person, PlayerDetail, Playable, PlayerView, PlayerZone, Printing, Prompt, Ref, Refs, Request, SavedSleeveArt, ShownZone, StackMenu, StateMessage, TrackedObject, ZoneType, ExtraChoices, LimitedOptions, LimitedPools, DraftState, LimitedResult, ExcludedSets, TourneyState, TourneySave } from './protocol';
 import { campaigns } from './campaigns';
 
 /** How many avatars and sleeves the skin's sprite sheets hold. */
@@ -99,7 +99,6 @@ export interface Model {
   /** The saved tournaments, pools' and tables', as the server last listed them. */
   tourneySaves: TourneySave[];
   /** The rules a tournament's setup is checked by. They do not change while the server runs, so they are sent once per connection. */
-  tourneyRules: TourneyRules | null;
   limitedOptions: LimitedOptions | null;
   /** Every entry of the Format menu, in its order. They do not change while the server runs, so they are sent once per connection. */
   formats: Format[];
@@ -169,7 +168,6 @@ export function createModel(): Model {
     limitedResult: null,
     tourney: null,
     tourneySaves: [],
-    tourneyRules: null,
     limitedOptions: null,
     formats: [],
     cardSets: null,

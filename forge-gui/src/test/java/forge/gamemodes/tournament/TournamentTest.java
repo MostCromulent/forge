@@ -1,6 +1,8 @@
 package forge.gamemodes.tournament;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertNotNull;
+import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -24,6 +26,7 @@ import forge.gamemodes.tournament.TournamentView.MatchState;
 import forge.gamemodes.tournament.TournamentView.Standing;
 import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.item.PaperCard;
+import forge.util.Localizer;
 import forge.util.MyRandom;
 
 public class TournamentTest {
@@ -205,6 +208,17 @@ public class TournamentTest {
         Tournament t = new Tournament("Test", new Settings(Structure.SWISS, 10, 3, AiMatches.WEIGHTED, BetweenRounds.SIDEBOARD, MatchShape.ONE_V_ONE),
                 List.of("P0", "P1", "P2"), List.of(new Deck("D0"), new Deck("D1"), new Deck("D2")));
         assertEquals(t.settings().rounds(), 3);
+        assertEquals(Tournament.roundChoices(Structure.SWISS, 5), List.of(2, 3, 4, 5));
+    }
+
+    @Test
+    public void fieldsThatCannotPlayAreBlocked() {
+        Localizer.getInstance().initialize("en-US", "res/languages/");
+        assertNull(Tournament.problem(Structure.SWISS, MatchShape.ONE_V_ONE, List.of(0, 1, 2)));
+        assertNotNull(Tournament.problem(Structure.SWISS, MatchShape.ONE_V_ONE, List.of(0, 1)), "Swiss needs three entrants");
+        assertNull(Tournament.problem(Structure.SINGLE_ELIMINATION, MatchShape.TWO_V_TWO, List.of(0, 0, 1, 1)));
+        assertNotNull(Tournament.problem(Structure.SINGLE_ELIMINATION, MatchShape.TWO_V_TWO, List.of(0, 0, 0, 1)), "a team of three");
+        assertNotNull(Tournament.problem(Structure.SINGLE_ELIMINATION, MatchShape.TWO_V_TWO, List.of(0, 0, 1, 1, 2)), "an odd seat");
     }
 
     @Test

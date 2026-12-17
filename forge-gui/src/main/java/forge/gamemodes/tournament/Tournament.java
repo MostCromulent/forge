@@ -35,6 +35,7 @@ import forge.gamemodes.tournament.system.TournamentPlayer;
 import forge.gamemodes.tournament.system.TournamentRoundRobin;
 import forge.gamemodes.tournament.system.TournamentSwiss;
 import forge.util.FileSection;
+import forge.util.Localizer;
 import forge.util.MyRandom;
 
 /**
@@ -50,6 +51,12 @@ public final class Tournament {
         public int minEntrants() {
             return this == SWISS ? 3 : 2;
         }
+
+        /** Why a field of this many entrants cannot play the structure, or null. teams says whether each entrant is a team. */
+        public String problem(final int entrants, final boolean teams) {
+            return entrants >= minEntrants() ? null
+                    : Localizer.getInstance().getMessage(teams ? "lblTourneyNeedsTeams" : "lblTourneyNeedsPlayers", minEntrants());
+        }
     }
     /** Who plays each match: one player against another, or one team of two against another, under Two-Headed Giant's rules or not. */
     public enum MatchShape {
@@ -57,6 +64,12 @@ public final class Tournament {
 
         public int teamSize() {
             return this == ONE_V_ONE ? 1 : 2;
+        }
+
+        /** Why this many seats cannot be split into two or more whole teams of the shape, or null. */
+        public String problem(final int seats) {
+            final int size = teamSize();
+            return size == 1 || seats % size == 0 && seats >= 2 * size ? null : Localizer.getInstance().getMessage("lblTourneyEvenSeats");
         }
     }
     public enum AiMatches { WEIGHTED, SIMULATED }
@@ -119,8 +132,10 @@ public final class Tournament {
     /** seed decides the pairings, so the same seed and the same results pair the same matches. */
     private Tournament(final String name, final Settings settings, final List<String> seatNames, final List<Deck> decks, final long seed) {
         final int size = settings.shape().teamSize();
-        if (seatNames.size() % size != 0) {
-            throw new IllegalArgumentException(seatNames.size() + " seats do not make teams of " + size);
+        final List<Integer> teamOf = IntStream.range(0, seatNames.size()).mapToObj(i -> i / size).collect(Collectors.toList());
+        final String problem = problem(settings.structure(), settings.shape(), teamOf);
+        if (problem != null) {
+            throw new IllegalArgumentException(problem);
         }
         this.name = name;
         this.seed = seed;
@@ -138,9 +153,7 @@ public final class Tournament {
             case GAUNTLET -> new TournamentGauntlet(players);
         };
         engine.setRandom(new Random(seed));
-        // Swiss past a round robin's length could only pair rematches
-        final int rounds = settings.structure() == Structure.SWISS && settings.rounds() > 0
-                ? Math.min(settings.rounds(), defaultRounds(Structure.ROUND_ROBIN, players.size())) : engine.getTotalRounds();
+        final int rounds = rounds(settings.structure(), players.size(), settings.rounds());
         engine.setTotalRounds(rounds);
         this.settings = new Settings(settings.structure(), rounds, settings.games(), settings.ai(), settings.between(), settings.shape());
         engine.initializeTournament();
@@ -168,6 +181,41 @@ public final class Tournament {
             case ROUND_ROBIN -> entrants % 2 == 0 ? entrants - 1 : entrants;
             case GAUNTLET -> entrants - 1;
         };
+    }
+
+    /** The round counts a player may choose for a field. Only Swiss offers a choice, and past a round robin's length it could only pair rematches. */
+    public static List<Integer> roundChoices(final Structure structure, final int entrants) {
+        return structure == Structure.SWISS ? IntStream.rangeClosed(2, defaultRounds(Structure.ROUND_ROBIN, entrants)).boxed().collect(Collectors.toList())
+                : List.of(defaultRounds(structure, entrants));
+    }
+
+    /**
+     * The rounds a field plays: wanted if it is one of the choices, the most there are if it is more, such as after seats were
+     * removed, and otherwise the structure's own.
+     */
+    public static int rounds(final Structure structure, final int entrants, final int wanted) {
+        final List<Integer> choices = roundChoices(structure, entrants);
+        if (choices.contains(wanted)) {
+            return wanted;
+        }
+        final int most = choices.isEmpty() ? 0 : choices.get(choices.size() - 1);
+        return wanted > most && most > 0 ? most : defaultRounds(structure, entrants);
+    }
+
+    /**
+     * Why seats on these teams cannot play a tournament of this structure and shape, or null. teamOf holds each seat's team. In a
+     * shape with teams, each team must hold a team's seats. Otherwise the teams are not used.
+     */
+    public static String problem(final Structure structure, final MatchShape shape, final List<Integer> teamOf) {
+        final int size = shape.teamSize();
+        final String seats = shape.problem(teamOf.size());
+        if (seats != null) {
+            return seats;
+        }
+        if (size > 1 && teamOf.stream().collect(Collectors.groupingBy(t -> t, Collectors.counting())).values().stream().anyMatch(n -> n != size)) {
+            return Localizer.getInstance().getMessage("lblTourneyTeamsOfTwo");
+        }
+        return structure.problem(teamOf.size() / size, size > 1);
     }
 
     /** Rebuilds a saved tournament by reporting its results again, from the same seed. */

@@ -14,6 +14,7 @@ import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.limited.SealedCardPoolGenerator;
 import forge.gamemodes.limited.ThemedChaosDraft;
 import forge.gamemodes.net.EventFormat;
+import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
@@ -98,7 +99,8 @@ public final class OfflinePools {
                 }
                 final long changed = changed(new File(dir, group.getName()));
                 rows.add(new PoolRow(group.getName(), size > 0, size, size > 0 ? colours(human) : "",
-                        changed > 0 ? DAY.format(Instant.ofEpochMilli(changed)) : null, opponents));
+                        changed > 0 ? DAY.format(Instant.ofEpochMilli(changed)) : null, opponents,
+                        OfflineTournament.choices(opponents.size() + 1, MatchShape.ONE_V_ONE)));
             }
         }
         return rows;

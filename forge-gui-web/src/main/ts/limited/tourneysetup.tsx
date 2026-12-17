@@ -4,8 +4,7 @@ import { useState } from 'preact/hooks';
 import { Backdrop, CloseButton } from '../dialog';
 import { StepForm, type Step } from '../stepform';
 import type { Actions } from '../actions';
-import type { AiMatches, BetweenRounds, MatchShape, Structure, TourneyRules } from '../protocol';
-import type { TableTourney } from '../ui';
+import type { AiMatches, BetweenRounds, MatchShape, Structure, StructureChoice, TourneyChoices } from '../protocol';
 import { t, type TextKey } from '../text';
 
 interface TourneyValue {
@@ -39,11 +38,7 @@ export const SHAPES: [MatchShape, TextKey, TextKey][] = [
 ];
 const GAMES = [1, 3, 5];
 
-export const teamSize = (rules: TourneyRules, shape: MatchShape): number => rules.shapes.find(s => s.shape === shape)!.teamSize;
-
-/** The rounds a structure plays for a field, as the server counts them. */
-export const defaultRounds = (rules: TourneyRules, structure: Structure, entrants: number): number =>
-  rules.structures.find(s => s.structure === structure)!.rounds[entrants] ?? 0;
+export const structureChoice = (choices: TourneyChoices, s: Structure): StructureChoice => choices.structures.find(c => c.structure === s)!;
 
 export const structureName = (s: Structure): string => t(STRUCTURES.find(([id]) => id === s)![1]);
 
@@ -54,42 +49,8 @@ export function structureLabel(s: Structure, rounds: number): string {
 
 export const gamesLabel = (n: number) => (n === 1 ? t('lblWebLimitedOneGame') : t('lblWebLimitedBestOf', n));
 
-/** Why a structure cannot run with this many entrants, or null. */
-export const structureProblem = (rules: TourneyRules, s: Structure, entrants: number, teams = false): string | null => {
-  const least = rules.structures.find(x => x.structure === s)!.minEntrants;
-  return entrants < least ? t(teams ? 'lblWebTourneyNeedsTeams' : 'lblWebTourneyNeedsPlayers', least) : null;
-};
-
-/** Why a table of this many seats cannot play a match shape, or null: a team shape needs two whole teams or more. */
-export const shapeProblem = (rules: TourneyRules, shape: MatchShape, seats: number): string | null => {
-  const size = teamSize(rules, shape);
-  return size > 1 && (seats % size !== 0 || seats < 2 * size) ? t('lblWebTourneyEvenSeats') : null;
-};
-
-/** Why the table cannot start its tournament, or null. With teams, each of the table's teams must hold a team's seats. */
-export function tableTourneyProblem(rules: TourneyRules, seats: { team?: number }[], teams: number, shape: MatchShape, structure: Structure): string | null {
-  const size = teamSize(rules, shape);
-  const wrong = shapeProblem(rules, shape, seats.length);
-  if (wrong) return wrong;
-  if (size > 1) {
-    const counts = new Map<number, number>();
-    seats.forEach(s => counts.set(s.team ?? -1, (counts.get(s.team ?? -1) ?? 0) + 1));
-    if (teams === 0 || [...counts.values()].some(n => n !== size)) return t('lblWebTourneyTeamsOfTwo');
-  }
-  return structureProblem(rules, structure, seats.length / size, size > 1);
-}
-
-/** The Swiss round counts a field can choose from. */
-export const swissRounds = (entrants: number): number[] => Array.from({ length: Math.max(1, entrants - 2) }, (_, i) => i + 2);
-
-/** The rounds a table's tournament plays: a Swiss count still open to its field, or else the structure's own. */
-export function tourneyRounds(rules: TourneyRules, tourney: TableTourney, entrants: number): number {
-  return tourney.structure === 'SWISS' && swissRounds(entrants).includes(tourney.rounds) ? tourney.rounds
-    : defaultRounds(rules, tourney.structure, entrants);
-}
-
-function steps(rules: TourneyRules, entrants: number): Step<TourneyValue>[] {
-  const roundsOf = (v: TourneyValue) => v.rounds ?? defaultRounds(rules, v.structure!, entrants);
+function steps(choices: TourneyChoices): Step<TourneyValue>[] {
+  const roundsOf = (v: TourneyValue) => v.rounds ?? structureChoice(choices, v.structure!).rounds;
   return [
     {
       id: 'structure', label: t('lblWebTourneyStructure'), hint: t('lblWebTourneyHintStructure'), fields: ['structure'],
@@ -97,10 +58,10 @@ function steps(rules: TourneyRules, entrants: number): Step<TourneyValue>[] {
       render: (_, set) => (
         <div class="tiles">
           {STRUCTURES.map(([id, , say]) => {
-            const why = structureProblem(rules, id, entrants);
+            const { rounds, blocked } = structureChoice(choices, id);
             return (
-              <button key={id} class="tile-choice ty-structure" disabled={!!why} onClick={() => set({ structure: id })}>
-                <b>{structureLabel(id, defaultRounds(rules, id, entrants))}</b><span>{why ?? t(say)}</span>
+              <button key={id} class="tile-choice ty-structure" disabled={!!blocked} onClick={() => set({ structure: id })}>
+                <b>{structureLabel(id, rounds)}</b><span>{blocked ?? t(say)}</span>
               </button>
             );
           })}
@@ -113,7 +74,7 @@ function steps(rules: TourneyRules, entrants: number): Step<TourneyValue>[] {
       answer: v => (v.rounds ? t('lblWebTourneyRoundsCount', v.rounds) : null),
       render: (_, set) => (
         <div class="tiles ty-tiles">
-          {swissRounds(entrants).map(n => (
+          {choices.swissRounds.map(n => (
             <button key={n} class="tile-choice" onClick={() => set({ rounds: n })}><b>{t('lblWebTourneyRoundsCount', n)}</b></button>
           ))}
         </div>
@@ -152,14 +113,13 @@ function steps(rules: TourneyRules, entrants: number): Step<TourneyValue>[] {
 }
 
 
-/** Sets up a tournament between a saved pool's deck and its opponents. */
-export function TourneySetup({ pool, opponents, rules, close, actions }: {
-  pool: string; opponents: number; rules: TourneyRules; close: () => void; actions: Actions;
+/** Sets up a tournament between a saved pool's deck and its opponents. choices are the tournaments the pool's field can play. */
+export function TourneySetup({ pool, opponents, choices, close, actions }: {
+  pool: string; opponents: number; choices: TourneyChoices; close: () => void; actions: Actions;
 }) {
   const [value, setValue] = useState<TourneyValue>({});
-  const entrants = opponents + 1;
-  const all = steps(rules, entrants);
-  const rounds = (v: TourneyValue) => (v.structure ? v.rounds ?? defaultRounds(rules, v.structure, entrants) : null);
+  const all = steps(choices);
+  const rounds = (v: TourneyValue) => (v.structure ? v.rounds ?? structureChoice(choices, v.structure).rounds : null);
   return (
     <Backdrop dismiss={close}>
       <div class="dialog event-setup tourney-setup" role="dialog" aria-label={t('lblWebTourneySetUpTitle')}>

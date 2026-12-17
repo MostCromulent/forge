@@ -2,7 +2,7 @@
 
 import type {
   AutoDecisionAction, CatalogueQuery, DeckOp, DeckQuery, DevAction, DeviceDeckText, EditorEdit, EventSetup, ImportCommit, PhaseType, SealedCreate, DraftStart, Send, SetSeat,
-  EventFormat, GameType, MatchAction, PoolPlayMode, TourneyStart, YieldAction,
+  EventFormat, GameType, MatchAction, PoolPlayMode, TableTourney, TourneyStart, YieldAction,
 } from './protocol';
 import { openedDeck } from './route';
 
@@ -120,6 +120,8 @@ export interface PageActions {
   setVariant(variant: GameType, on: boolean): void;
   setArchenemy(index: number): void;
   setTeams(count: number): void;
+  /** Makes the table play a tournament between its seats, or with null, one match. */
+  setTableTourney(tourney: TableTourney | null): void;
   setTeam(index: number, team: number): void;
   setSeatExtra(index: number, section: string, choice: string): void;
   askExtraChoices(index: number, section: string): void;
@@ -254,6 +256,7 @@ export function createActions(send: Send): PageActions {
     setVariant: (variant, on) => send({ t: 'setVariant', variant, on }),
     setArchenemy: index => send({ t: 'setArchenemy', index }),
     setTeams: count => send({ t: 'setTeams', count }),
+    setTableTourney: tourney => send({ t: 'setTableTourney', tourney: tourney ?? undefined }),
     setTeam: (index, team) => send({ t: 'setTeam', index, team }),
     setSeatExtra: (index, section, choice) => send({ t: 'setSeatExtra', index, section, choice }),
     askExtraChoices: (index, section) => send({ t: 'extraChoices', index, section }),

@@ -121,6 +121,15 @@ public final class FromBrowser {
     public record SetTeam(int index, int team) {
     }
 
+    /** The tournament a table plays in place of one match. rounds is used only by Swiss; 0 means the field's default. */
+    public record TableTourney(Structure structure, int rounds, AiMatches ai, BetweenRounds between, MatchShape shape) {
+    }
+
+    /** Makes the table play a tournament between its seats, or with null, one match. */
+    @Command("setTableTourney")
+    public record SetTableTourney(@Nullable TableTourney tourney) {
+    }
+
     /** A seat's planar deck, scheme deck or avatar: the section's name and a choice key from its list. */
     @Command("setSeatExtra")
     public record SetSeatExtra(int index, String section, String choice) {
@@ -416,12 +425,11 @@ public final class FromBrowser {
     }
 
     /**
-     * Starts a tournament between a pool's deck and its AI decks, or with no pool, between the seats of the table the browser is at.
-     * rounds is used only by Swiss; 0 means the field's default. shape is the table's; a pool's tournament is one against one.
+     * Starts a tournament between a pool's deck and its AI decks, one against one. rounds is used only by Swiss; 0 means the field's
+     * default. A table's tournament starts from the table's Play instead.
      */
     @Command("tourneyStart")
-    public record TourneyStart(@Nullable String pool, Structure structure, int rounds, int games, AiMatches ai, BetweenRounds between,
-            @Nullable MatchShape shape) {
+    public record TourneyStart(String pool, Structure structure, int rounds, int games, AiMatches ai, BetweenRounds between) {
     }
 
     /** Opens a saved tournament: a table's from the table the browser is at, which is set up again when the player leaves, or a pool's from its pool page. */

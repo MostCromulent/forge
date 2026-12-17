@@ -15,6 +15,8 @@ import forge.gamemodes.match.LobbySlot;
 import forge.gamemodes.match.LobbySlotType;
 import forge.gamemodes.net.event.UpdateLobbyPlayerEvent;
 import forge.gamemodes.net.server.ServerGameLobby;
+import forge.gamemodes.tournament.Tournament;
+import forge.gamemodes.tournament.Tournament.Settings;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
@@ -27,6 +29,7 @@ import forge.web.deck.DeckFacts;
 import forge.web.deck.ExtraSections;
 import forge.web.deck.ExtraSections.Extra;
 import forge.web.images.SkinSprites;
+import forge.web.limited.OfflineTournament;
 import forge.web.match.NetplaySeat;
 import forge.web.protocol.BrowserChannel;
 import forge.web.protocol.FromBrowser.*;
@@ -86,6 +89,8 @@ public final class Lobby {
     private String seenRules;
     /** Whether another player had a seat when the deck list was last built, so their arrival is noticed only once. */
     private volatile boolean othersSeated;
+    /** The tournament the host's own table plays in place of one match, or null. It stays picked from one table to the next. */
+    private volatile TableTourney tourney;
 
     public Lobby(final NetplaySeat local, final BooleanSupplier guest, final Map<String, DeckCatalog.OnDevice> device, final WebGuiBase ui) {
         this.local = local;
@@ -517,6 +522,79 @@ public final class Lobby {
         return out;
     }
 
+    /** The tournament the table plays in place of one match, or null. Only a table no one else can join, and not a draft or sealed one, plays one. */
+    public TableTourney tourney() {
+        final ServerGameLobby lobby = host();
+        return shareable || lobby == null || limited(lobby) ? null : tourney;
+    }
+
+    /**
+     * Makes the host's own table play a tournament, or with null one match. A tournament plays its format without variants, so
+     * picking one switches them off. A new shape deals the seats into its teams.
+     */
+    public void setTourney(final TableTourney pick, final boolean open) {
+        final ServerGameLobby lobby = host();
+        if (lobby == null || shareable || limited(lobby) || pick != null && (pick.structure() == null || pick.ai() == null || pick.between() == null || pick.shape() == null)) {
+            return;
+        }
+        if (pick != null && tourney == null) {
+            for (final GameType v : variantsOn(lobby)) {
+                setVariant(v, false, open);
+            }
+        }
+        final boolean reshaped = pick != null && tourney != null && pick.shape() != tourney.shape();
+        tourney = pick;
+        if (reshaped) {
+            dealTeams();
+        }
+        local.pushLobby();
+    }
+
+    /** Deals the seats into the tournament's teams, which each seat's team tab can then change. One-seat teams leave a free-for-all. */
+    private void dealTeams() {
+        final ServerGameLobby lobby = host();
+        final TableTourney t = tourney();
+        if (lobby == null || t == null) {
+            return;
+        }
+        final int per = t.shape().teamSize();
+        final int seats = lobby.getNumberOfSlots();
+        final int count = per > 1 && seats % per == 0 ? seats / per : 0;
+        if (count != teams(lobby)) {
+            setTeams(count);
+        }
+    }
+
+    /** Seats added or removed under a tournament of teams make more or fewer teams. */
+    private void seatsChanged() {
+        final TableTourney t = tourney();
+        if (t != null && t.shape().teamSize() > 1) {
+            dealTeams();
+        }
+    }
+
+    /** The settings the table's tournament starts with, or null when it plays one match. */
+    public Settings tourneySettings() {
+        final GameLobby lobby = view();
+        final TableTourney t = tourney();
+        if (lobby == null || t == null) {
+            return null;
+        }
+        final int entrants = lobby.getNumberOfSlots() / t.shape().teamSize();
+        return new Settings(t.structure(), Tournament.rounds(t.structure(), entrants, t.rounds()),
+                FModel.getPreferences().getPrefInt(FPref.UI_MATCHES_PER_GAME), t.ai(), t.between(), t.shape());
+    }
+
+    private TableTourneyState tourneyState(final GameLobby lobby) {
+        final TableTourney t = tourney();
+        if (t == null) {
+            return null;
+        }
+        final int seats = lobby.getNumberOfSlots();
+        final int entrants = seats / t.shape().teamSize();
+        return new TableTourneyState(t, entrants, Tournament.rounds(t.structure(), entrants, t.rounds()), OfflineTournament.choices(seats, t.shape()));
+    }
+
     /** Deals the seats into that many teams in turn. With 0, every seat goes back to a team of its own. */
     public void setTeams(final int count) {
         final ServerGameLobby lobby = host();
@@ -614,7 +692,7 @@ public final class Lobby {
                     local.isHost() && problems.isEmpty(), illegal, FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY),
                     events.limitedTable(lobby), maxBracket(), overBracket(lobby), teams(lobby), fixedPairs(lobby),
                     local.isHost() ? teamChoices(lobby) : List.of(),
-                    local.isHost() ? AiProfileUtil.getAvailableProfiles() : List.of()));
+                    local.isHost() ? AiProfileUtil.getAvailableProfiles() : List.of(), tourneyState(lobby)));
         }
     }
 
@@ -750,40 +828,24 @@ public final class Lobby {
     public record Field(List<String> names, List<Deck> decks, Set<GameType> variants, String yourKey) { }
 
     /**
-     * The table's seats as a tournament's field, a team's seats in turn with the player's first. Every other seat must be an AI's,
-     * no variant may be on beyond the format's own, and with teams of two each of the table's teams must hold two seats.
-     * Throws with the reason when the table cannot be one.
+     * The table's seats as a tournament's field, a team's seats in turn with the player's first. {@link #problems()} has checked
+     * that the table can play its tournament. Throws when there is no table.
      */
-    public Field tournamentField(final int teamSize) {
+    public Field tournamentField() {
         final ServerGameLobby lobby = host();
         if (lobby == null) {
             throw new IllegalStateException(Localizer.getInstance().getMessage("lblWebSessionNoLobby"));
         }
-        final GameType format = format();
         final Set<GameType> variants = new HashSet<>();
-        for (final GameType variant : lobby.getAppliedVariants()) {
-            if (variant != format || format.isAutoGenerated()) {
-                throw new IllegalStateException(Localizer.getInstance().getMessage("lblWebTourneyNoVariants"));
-            }
-            variants.add(variant);
-        }
+        lobby.getAppliedVariants().forEach(variants::add);
         final int mine = local.webSeat();
         final List<Integer> order = new ArrayList<>();
         for (int i = 0; i < lobby.getNumberOfSlots(); i++) {
-            if (i != mine && lobby.getSlot(i).getType() != LobbySlotType.AI) {
-                throw new IllegalStateException(Localizer.getInstance().getMessage("lblWebTourneyAiSeatsOnly"));
-            }
             order.add(i);
         }
         final int myTeam = lobby.getSlot(mine).getTeam();
         order.sort(Comparator.comparing((Integer i) -> i != mine).thenComparing(i -> lobby.getSlot(i).getTeam() != myTeam)
                 .thenComparingInt(i -> lobby.getSlot(i).getTeam()));
-        if (teamSize > 1) {
-            final Map<Integer, Long> sizes = order.stream().collect(Collectors.groupingBy(i -> lobby.getSlot(i).getTeam(), Collectors.counting()));
-            if (teams(lobby) == 0 || sizes.values().stream().anyMatch(n -> n != teamSize)) {
-                throw new IllegalStateException(Localizer.getInstance().getMessage("lblWebTourneyTeamsOfTwo"));
-            }
-        }
         final List<String> names = order.stream().map(i -> lobby.getSlot(i).getName()).collect(Collectors.toList());
         final List<Deck> decks = order.stream().map(this::deckAt).collect(Collectors.toList());
         return new Field(names, decks, variants, key(mine));
@@ -802,6 +864,11 @@ public final class Lobby {
                 return new ArrayList<>();
             }
             final List<String> out = new ArrayList<>(lobby.startProblems(this::deckAt));
+            final TableTourney t = tourney();
+            final String unfit = t == null ? null : lobby.tournamentProblem(local.webSeat(), t.structure(), t.shape());
+            if (unfit != null) {
+                out.add(0, unfit);
+            }
             illegal.addAll(lobby.legalityProblems(this::deckAt));
             for (int i = 0; i < lobby.getNumberOfSlots(); i++) {
                 final LobbySlot slot = lobby.getSlot(i);
@@ -985,6 +1052,7 @@ public final class Lobby {
             }
             removeSeat(seat);
         }
+        seatsChanged();
         local.pushLobby();
     }
 
@@ -1062,6 +1130,7 @@ public final class Lobby {
             });
             choices.clear();
             choices.putAll(moved);
+            seatsChanged();
         }
     }
 

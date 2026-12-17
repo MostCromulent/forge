@@ -26,6 +26,7 @@ import forge.gamemodes.tournament.Tournament.Structure;
 import forge.gamemodes.tournament.TournamentView;
 import forge.player.AutoYieldStore.TriggerDecision;
 import forge.web.protocol.FromBrowser.DeckQueryKind;
+import forge.web.protocol.FromBrowser.TableTourney;
 import forge.web.protocol.MessageJson.Event;
 import forge.web.protocol.MessageJson.Message;
 import forge.web.protocol.MessageJson.Nullable;
@@ -149,11 +150,13 @@ public final class ToBrowser {
     public record LobbyMessage(@Nullable LobbyTable table) {
     }
 
+    /** tourney is set while the host's own table, which no one else can join, plays a tournament in place of one match. */
     public record LobbyTable(boolean host, int mySeat, boolean shareable, GameType format,
             @Nullable String cardPool, List<Format> casualVariants, List<GameType> variantsOn,
             int maxSeats, int gamesPerMatch, List<Seat> seats, List<String> problems, boolean canStart,
             List<String> illegalDecks, boolean legalityEnforced, @Nullable LimitedTable limited, int maxBracket,
-            List<String> overBracket, int teams, boolean fixedPairs, List<Integer> teamChoices, List<String> aiProfiles) {
+            List<String> overBracket, int teams, boolean fixedPairs, List<Integer> teamChoices, List<String> aiProfiles,
+            @Nullable TableTourneyState tourney) {
     }
 
     /** A Limited table's event. */
@@ -686,7 +689,8 @@ public final class ToBrowser {
     }
 
     /** One saved pool. changed is the day it was last saved or played, as yyyy-MM-dd. */
-    public record PoolRow(String name, boolean built, int deckSize, String colors, @Nullable String changed, List<Opponent> opponents) {
+    public record PoolRow(String name, boolean built, int deckSize, String colors, @Nullable String changed, List<Opponent> opponents,
+            TourneyChoices tourney) {
     }
 
     public record Opponent(String name, String colors) {
@@ -737,16 +741,20 @@ public final class ToBrowser {
             boolean inMatch, boolean watching, int avatar) {
     }
 
-    /** A structure's least field, and its rounds for each field size, by index. */
-    public record StructureRule(Structure structure, int minEntrants, List<Integer> rounds) {
+    /** A structure, the rounds a field plays it in, and why the field cannot play it, or null. */
+    public record StructureChoice(Structure structure, int rounds, @Nullable String blocked) {
     }
 
-    public record ShapeRule(MatchShape shape, int teamSize) {
+    /** A match shape, and why the table's seats cannot be split into its teams, or null. */
+    public record ShapeChoice(MatchShape shape, @Nullable String blocked) {
     }
 
-    /** The rules a tournament's setup is checked by, so the browser can block a setup the server would refuse. */
-    @Message("tourneyRules")
-    public record TourneyRules(List<StructureRule> structures, List<ShapeRule> shapes) {
+    /** The tournaments a field can play: each structure and shape, and the Swiss round counts open to it. */
+    public record TourneyChoices(List<StructureChoice> structures, List<ShapeChoice> shapes, List<Integer> swissRounds) {
+    }
+
+    /** The tournament a table plays in place of one match: the host's pick, its entrants, the rounds it plays, and the choices open to the table. */
+    public record TableTourneyState(TableTourney pick, int entrants, int rounds, TourneyChoices choices) {
     }
 
     /**

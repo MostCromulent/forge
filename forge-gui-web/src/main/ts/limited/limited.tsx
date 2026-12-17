@@ -11,7 +11,7 @@ import { COLOUR_NAMES, Pips } from '../symbols';
 import { changeUi } from '../ui';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { PoolPlayMode, PoolRow, TourneyRules, TourneySave, TourneyState } from '../protocol';
+import type { PoolPlayMode, PoolRow, TourneySave, TourneyState } from '../protocol';
 import { t, tNodes, shortDay } from '../text';
 import { ErrorDialog, Tourney } from './tourney';
 import { structureName, TourneySetup } from './tourneysetup';
@@ -61,7 +61,7 @@ export function Limited({ model, actions }: { model: Model; actions: Actions }) 
       {model.error && (tourneyHere ? <ErrorDialog model={model} /> : <p class="limited-error">{model.error}</p>)}
       {pool
         ? tourneyHere ? <Tourney view={tourneyHere} actions={actions} face={model.tourney?.avatar} />
-          : <Opponents pool={pool} draft={draft} actions={actions} rules={model.tourneyRules} />
+          : <Opponents pool={pool} draft={draft} actions={actions} />
         : creating
           ? (draft ? <DraftSetup model={model} actions={actions} /> : <SealedSetup model={model} actions={actions} />)
           : <Events pools={pools} draft={draft} actions={actions} create={() => setCreating(true)} tourney={tourney}
@@ -177,7 +177,7 @@ function YourDeck({ pool, actions }: { pool: PoolRow; actions: Actions }) {
 
 /** The opponents as one numbered list in gauntlet order. A draft's free-for-all picks its opponents from this list at random. */
 /** A tournament started here takes the place of one open elsewhere, which stays saved. */
-function Opponents({ pool, draft, actions, rules }: { pool: PoolRow; draft: boolean; actions: Actions; rules: TourneyRules | null }) {
+function Opponents({ pool, draft, actions }: { pool: PoolRow; draft: boolean; actions: Actions }) {
   const [settingUp, setSettingUp] = useState(false);
   const cap = severalCap(pool.opponents.length);
   const [count, setCount] = useState(Math.min(3, cap));
@@ -223,9 +223,9 @@ function Opponents({ pool, draft, actions, rules }: { pool: PoolRow; draft: bool
       )}
       <div class="opp-foot">
         <span class="say">{tNodes('lblWebTourneySay', <b>{t('lblTournament')}</b>, pool.opponents.length + 1)}</span>
-        <button class="outline" disabled={!rules || short} onClick={() => setSettingUp(true)}>{t('lblWebTourneySetUpButton')}</button>
+        <button class="outline" disabled={short} onClick={() => setSettingUp(true)}>{t('lblWebTourneySetUpButton')}</button>
       </div>
-      {settingUp && rules && <TourneySetup pool={pool.name} opponents={pool.opponents.length} rules={rules} close={() => setSettingUp(false)} actions={actions} />}
+      {settingUp && <TourneySetup pool={pool.name} opponents={pool.opponents.length} choices={pool.tourney} close={() => setSettingUp(false)} actions={actions} />}
     </div>
   );
 }

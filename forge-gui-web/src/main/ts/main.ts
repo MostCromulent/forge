@@ -10,7 +10,6 @@ import './rogue/register';
 import { campaigns } from './campaigns';
 import { asked, createActions, type Actions } from './actions';
 import { changeUi, initUi, resetMatchUi, transition, ui } from './ui';
-import { startTableTourney, tableTourneyBlocked } from './lobby/lobby';
 import { initForm, isPortrait } from './form';
 import { initPress } from './press';
 import { initSheets, matchHistory } from './sheet';
@@ -253,11 +252,8 @@ function runKey(command: KeyCommand): void {
     case 'cardText': changeUi(u => { u.cardText = !u.cardText; }); break;
     case 'startMatch': {
       // With Tournament picked, Enter starts the tournament, as the Play button does
-      const table = model.lobby;
-      const rules = model.tourneyRules;
-      const tourney = table && !table.shareable && rules ? ui.tableTourney : null;
-      if (!tourney) dimIntoMatch(byId('lobby'), () => actions.startMatch(ui.spectate));
-      else if (!tableTourneyBlocked(table!, rules!, tourney)) startTableTourney(table!, rules, actions)(tourney);
+      if (model.lobby?.tourney) actions.startMatch(false);
+      else dimIntoMatch(byId('lobby'), () => actions.startMatch(ui.spectate));
       break;
     }
     case 'castWithoutCost':
@@ -368,7 +364,6 @@ function apply(msg: ServerMessage): void {
     case 'limitedResult': model.limitedResult = msg; break;
     case 'tourney': model.tourney = msg.view ? msg : null; break;
     case 'tourneySaves': model.tourneySaves = msg.saves; break;
-    case 'tourneyRules': model.tourneyRules = msg; break;
     case 'draft':
       model.draft = msg;
       model.error = null;

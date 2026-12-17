@@ -41,9 +41,9 @@ import forge.web.protocol.FromBrowser.TourneyLoad;
 import forge.web.protocol.FromBrowser.TourneyMatch;
 import forge.web.protocol.FromBrowser.TourneyRename;
 import forge.web.protocol.FromBrowser.TourneyStart;
-import forge.web.protocol.ToBrowser.ShapeRule;
-import forge.web.protocol.ToBrowser.StructureRule;
-import forge.web.protocol.ToBrowser.TourneyRules;
+import forge.web.protocol.ToBrowser.ShapeChoice;
+import forge.web.protocol.ToBrowser.StructureChoice;
+import forge.web.protocol.ToBrowser.TourneyChoices;
 import forge.web.protocol.ToBrowser.TourneySave;
 import forge.web.protocol.ToBrowser.TourneySaves;
 import forge.web.protocol.ToBrowser.TourneyState;
@@ -64,9 +64,6 @@ import java.util.stream.Stream;
  * player asks for, simulated or watched. Nothing runs until the player asks.
  */
 public final class OfflineTournament implements IHasForgeLog {
-    /** More entrants than any table or pool brings, for the rules the browser is sent. */
-    private static final int MOST_ENTRANTS = 16;
-
     private final WebSession session;
     private final WebGuiBase ui;
     private final OfflineLimited limited;
@@ -179,25 +176,20 @@ public final class OfflineTournament implements IHasForgeLog {
     }
 
     private void start(final BrowserChannel channel, final TourneyStart start) {
-        if (!session.hosting() || hosting != null || start.structure() == null || start.ai() == null || start.between() == null) {
+        if (!session.hosting() || hosting != null || start.pool() == null || start.structure() == null || start.ai() == null || start.between() == null
+                || !(session.stage() instanceof Event e)) {
             return;
         }
         // A pool's tournament is one against one: its decks are built for that
-        final Settings settings = new Settings(start.structure(), Math.max(0, start.rounds()), start.games() == 1 || start.games() == 5
-                ? start.games() : 3, start.ai(), start.between(), start.pool() == null ? start.shape() : MatchShape.ONE_V_ONE);
-        if (start.pool() == null) {
-            ui.invokeInEdtLater(() -> startAtTable(channel, settings));
-            return;
-        }
-        if (!(session.stage() instanceof Event e)) {
-            return;
-        }
+        final Settings settings = new Settings(start.structure(), start.rounds(), start.games() == 1 || start.games() == 5
+                ? start.games() : 3, start.ai(), start.between(), MatchShape.ONE_V_ONE);
         final DeckGroup group = e.storage().get(start.pool());
         if (group == null) {
             return;
         }
-        if (group.getAiDecks().size() + 1 < settings.structure().minEntrants()) {
-            channel.send(WebSession.error(Localizer.getInstance().getMessage("lblWebTourneyNeedsPlayers", settings.structure().minEntrants())));
+        final String problem = settings.structure().problem(group.getAiDecks().size() + 1, false);
+        if (problem != null) {
+            channel.send(WebSession.error(problem));
             return;
         }
         final List<String> names = new ArrayList<>();
@@ -212,9 +204,10 @@ public final class OfflineTournament implements IHasForgeLog {
         begin(new Tournament(start.pool(), settings, names, decks), new Place(back, back, back.type(), Set.of(), null), TournamentSaves.newId(), true);
     }
 
-    /** Starts a tournament between the table's seats, then leaves the table for the tournament's page. Runs on the host UI thread. */
-    private void startAtTable(final BrowserChannel channel, final Settings settings) {
-        if (!(session.stage() instanceof Setup setup) || hosting != null) {
+    /** Starts the table's tournament between its seats, then leaves the table for the tournament's page. Runs on the host UI thread. */
+    public void startAtTable(final BrowserChannel channel) {
+        final Settings settings = lobby.tourneySettings();
+        if (!(session.stage() instanceof Setup setup) || hosting != null || settings == null) {
             return;
         }
         final List<String> problems = lobby.problems();
@@ -223,11 +216,7 @@ public final class OfflineTournament implements IHasForgeLog {
             if (!problems.isEmpty()) {
                 throw new IllegalStateException(problems.get(0));
             }
-            field = lobby.tournamentField(settings.shape().teamSize());
-            if (field.names().size() / settings.shape().teamSize() < settings.structure().minEntrants()) {
-                throw new IllegalStateException(Localizer.getInstance().getMessage(settings.shape().teamSize() > 1
-                        ? "lblWebTourneyNeedsTeams" : "lblWebTourneyNeedsPlayers", settings.structure().minEntrants()));
-            }
+            field = lobby.tournamentField();
         } catch (final IllegalStateException ex) {
             channel.send(WebSession.error(ex.getMessage()));
             return;
@@ -610,21 +599,19 @@ public final class OfflineTournament implements IHasForgeLog {
         return out;
     }
 
-    /** What the browser checks a setup by: each structure's least field and its rounds for each field size, and each shape's team size. */
-    public static TourneyRules rules() {
-        final List<StructureRule> structures = new ArrayList<>();
+    /** The tournaments this many seats can play with teams of the shape's size: what the browser offers and greys out. */
+    public static TourneyChoices choices(final int seats, final MatchShape shape) {
+        final int size = shape.teamSize();
+        final int entrants = seats / size;
+        final List<StructureChoice> structures = new ArrayList<>();
         for (final Tournament.Structure s : Tournament.Structure.values()) {
-            final List<Integer> rounds = new ArrayList<>();
-            for (int n = 0; n <= MOST_ENTRANTS; n++) {
-                rounds.add(n < 2 ? 0 : Tournament.defaultRounds(s, n));
-            }
-            structures.add(new StructureRule(s, s.minEntrants(), rounds));
+            structures.add(new StructureChoice(s, Tournament.defaultRounds(s, entrants), s.problem(entrants, size > 1)));
         }
-        final List<ShapeRule> shapes = new ArrayList<>();
+        final List<ShapeChoice> shapes = new ArrayList<>();
         for (final MatchShape m : MatchShape.values()) {
-            shapes.add(new ShapeRule(m, m.teamSize()));
+            shapes.add(new ShapeChoice(m, m.problem(seats)));
         }
-        return new TourneyRules(structures, shapes);
+        return new TourneyChoices(structures, shapes, Tournament.roundChoices(Tournament.Structure.SWISS, entrants));
     }
 
     public TourneyState state() {

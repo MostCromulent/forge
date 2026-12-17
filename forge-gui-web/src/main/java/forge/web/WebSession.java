@@ -397,7 +397,6 @@ public final class WebSession implements IHasForgeLog {
         channel.send(hello());
         // These are the same for the whole run, so a browser gets them once instead of with every table change
         channel.send(new Formats(LobbyFormats.choices()));
-        channel.send(OfflineTournament.rules());
         if (isHost) {
             ui.hostQuestions().replay(channel::send);
         }
@@ -877,6 +876,10 @@ public final class WebSession implements IHasForgeLog {
         final Stage from = stage;
         if (!(from instanceof Setup setup)) {
             channel.send(error(Localizer.getInstance().getMessage("lblWebSessionNoLobby")));
+            return;
+        }
+        if (lobby.tourney() != null) {
+            limited.tournament().startAtTable(channel);
             return;
         }
         final List<String> problems = lobby.problems();
