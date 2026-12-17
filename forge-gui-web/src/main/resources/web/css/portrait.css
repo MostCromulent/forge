@@ -328,7 +328,7 @@ html[data-form="portrait"] {
 
   /* Match setup on a phone: the options as rows, the seats one under another, and Play along the bottom edge */
   .lobby-main { justify-items: stretch; padding: 20px 12px calc(140px + env(safe-area-inset-bottom)); }
-  .lobby-main > :is(.setup-head, .match-bar, .event-head) { width: auto; min-width: 0; }
+  .lobby-main > :is(.setup-head, .match-bar, .event-head, .ty-table-bar) { width: auto; min-width: 0; }
   .setup-head { margin-bottom: 12px; }
   .setup-head .crumb { flex-wrap: wrap; }
   .match-bar .fields { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -763,6 +763,19 @@ html[data-form="portrait"] {
   .ph .camp-tab:last-child { margin-right: 28px; }
   /* Under a phone header the setup pages start near the top */
   .limited-page > .setup-head { margin-top: 12px; }
+  .tourney .long { display: none; }
+  .tourney .short { display: inline; }
+  .ty-tab-sub { display: none; }
+  .ty-tabs [role="tab"] { padding: 8px 10px 7px; }
+  .ty-round-row { display: none; }
+  .ty-round-step { display: flex; }
+  .ty-row { grid-template-columns: 22px minmax(0, 1fr); row-gap: 4px; }
+  .ty-row .st { grid-column: 2; }
+  .ty-row .act { grid-column: 2; justify-content: flex-start; }
+  .ty-row .act:empty { display: none; }
+  .ty-standings .tb { display: none; }
+  .ty-tb { display: block; font-size: 11.5px; margin-top: 3px; }
+  .ty-mine-act { width: 100%; }
   .menu-shell:has(> .ph) .menu-page { align-content: start; padding-top: 12px; }
   #lobby:has(> .ph) .lobby-main { padding-top: 12px; }
 

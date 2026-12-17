@@ -11,8 +11,10 @@ import { COLOUR_NAMES, Pips } from '../symbols';
 import { changeUi } from '../ui';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { PoolPlayMode, PoolRow } from '../protocol';
+import type { PoolPlayMode, PoolRow, TourneyRules, TourneySave, TourneyState } from '../protocol';
 import { t, tNodes, shortDay } from '../text';
+import { Tourney } from './tourney';
+import { structureName, TourneySetup } from './tourneysetup';
 
 /** A limited deck needs at least forty cards, as on desktop. */
 const DECK_SIZE = 40;
@@ -23,6 +25,8 @@ export function Limited({ model, actions }: { model: Model; actions: Actions }) 
   const draft = model.eventKind === 'BOOSTER_DRAFT';
   const pools = (draft ? model.limitedPools?.draft : model.limitedPools?.sealed) ?? [];
   const pool = model.eventPool ? pools.find(p => p.name === model.eventPool) : undefined;
+  const tourney = model.tourney?.kind === model.eventKind ? model.tourney : null;
+  const tourneyHere = pool && tourney?.pool === pool.name ? tourney.view : undefined;
   const kind = draft ? t('lblDraft') : t('lblSealed');
   const toEvents = pool ? () => actions.poolClose() : creating ? () => setCreating(false) : undefined;
   const trail = [
@@ -56,16 +60,29 @@ export function Limited({ model, actions }: { model: Model; actions: Actions }) 
           : <SetupHead trail={trail} title={title} sub={draft ? t('lblWebLimitedDraftsIntro') : t('lblWebLimitedSealedIntro')} />}
       {model.error && <p class="limited-error">{model.error}</p>}
       {pool
-        ? <Opponents pool={pool} draft={draft} actions={actions} />
+        ? tourneyHere ? <Tourney view={tourneyHere} actions={actions} />
+          : <Opponents pool={pool} draft={draft} actions={actions} rules={model.tourneyRules} />
         : creating
           ? (draft ? <DraftSetup model={model} actions={actions} /> : <SealedSetup model={model} actions={actions} />)
-          : <Events pools={pools} draft={draft} actions={actions} create={() => setCreating(true)} />}
+          : <Events pools={pools} draft={draft} actions={actions} create={() => setCreating(true)} tourney={tourney}
+              saves={model.tourneySaves.filter(s => s.kind === model.eventKind)} />}
     </div>
   );
 }
 
 /** The saved pools on the shelf. A pool with a deck can be played. A pool without one must be built first. */
-function Events({ pools, draft, actions, create }: { pools: PoolRow[]; draft: boolean; actions: Actions; create: () => void }) {
+/** A pool's tournament is the one running, or the one saved for it, which opening the pool loads. */
+function Events({ pools, draft, actions, create, tourney, saves }: {
+  pools: PoolRow[]; draft: boolean; actions: Actions; create: () => void; tourney: TourneyState | null; saves: TourneySave[];
+}) {
+  const underway = (p: PoolRow) => (tourney?.pool === p.name && tourney.view
+    ? { structure: tourney.view.settings.structure, round: tourney.view.round, rounds: tourney.view.rounds, id: null }
+    : saves.find(s => s.pool === p.name && !s.over) ?? null);
+  const open = (p: PoolRow) => {
+    const u = underway(p);
+    actions.poolOpen(p.name);
+    if (u?.id) actions.tourneyLoad(u.id);
+  };
   return (
     <Shelf rows={pools} cls={p => (p.built ? 'ev' : 'ev unbuilt')}
       create={{ title: draft ? t('lblWebEventNewDraft') : t('lblWebEventNewSealedEvent'), line: draft ? t('lblWebLimitedNewDraftLine') : t('lblWebLimitedNewSealedLine'), go: create }}
@@ -75,9 +92,12 @@ function Events({ pools, draft, actions, create }: { pools: PoolRow[]; draft: bo
           {p.built ? <><span class="pips"><Pips colors={p.colors} /></span>{t('lblWebLimitedDeckBuilt', p.deckSize)}</> : t('lblWebLimitedNoDeckYet')}
         </span>
         <span class="ev-line dim">{t(draft ? 'lblWebLimitedOpponentsDraft' : 'lblWebLimitedOpponentsPacks', p.opponents.length)}</span>
+        {underway(p) && (
+          <span class="ev-line ty-underway">{t('lblWebTourneyUnderway', structureName(underway(p)!.structure), underway(p)!.round, underway(p)!.rounds)}</span>
+        )}
       </>}
       foot={p => (p.built
-        ? <><button class="primary" onClick={() => actions.poolOpen(p.name)}>{t('lblPlay')}</button>
+        ? <><button class="primary" onClick={() => open(p)}>{underway(p) ? t('lblWebTourneyOpen') : t('lblPlay')}</button>
             <button onClick={() => actions.poolEdit(p.name)}>{t('btnEditDeck')}</button></>
         : <button class="primary" onClick={() => actions.poolEdit(p.name)}>{t('lblWebLimitedBuildDeck')}</button>)}
       remove={{ item: t('lblWebLimitedDeletePool'), ask: () => t('lblWebLimitedDeletePoolAsk'), keep: t('lblKeep'), go: p => actions.poolDelete(p.name) }} />
@@ -156,7 +176,9 @@ function YourDeck({ pool, actions }: { pool: PoolRow; actions: Actions }) {
 }
 
 /** The opponents as one numbered list in gauntlet order. A draft's free-for-all picks its opponents from this list at random. */
-function Opponents({ pool, draft, actions }: { pool: PoolRow; draft: boolean; actions: Actions }) {
+/** A tournament started here takes the place of one open elsewhere, which stays saved. */
+function Opponents({ pool, draft, actions, rules }: { pool: PoolRow; draft: boolean; actions: Actions; rules: TourneyRules | null }) {
+  const [settingUp, setSettingUp] = useState(false);
   const cap = severalCap(pool.opponents.length);
   const [count, setCount] = useState(Math.min(3, cap));
   const [games, setGames] = useState(3);
@@ -199,6 +221,11 @@ function Opponents({ pool, draft, actions }: { pool: PoolRow; draft: boolean; ac
           <button class="outline" onClick={() => play('several')}>{t('lblWebLimitedPlayNOpponents', count)}</button>
         </div>
       )}
+      <div class="opp-foot">
+        <span class="say">{tNodes('lblWebTourneySay', <b>{t('lblTournament')}</b>, pool.opponents.length + 1)}</span>
+        <button class="outline" disabled={!rules || short} onClick={() => setSettingUp(true)}>{t('lblWebTourneySetUpButton')}</button>
+      </div>
+      {settingUp && rules && <TourneySetup pool={pool.name} opponents={pool.opponents.length} rules={rules} close={() => setSettingUp(false)} actions={actions} />}
     </div>
   );
 }

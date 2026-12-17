@@ -132,10 +132,12 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   }
   // A gauntlet's result and the match's score arrive after the game's end. So a panel drawn before they arrive is drawn again
   const limited = model.limitedResult;
+  // A tournament match's result reaches the tournament after the game's end, so its log length is part of what the panel was drawn for
+  const tourney = model.tourney?.inMatch ? model.tourney.view ?? null : null;
   // A campaign's mode decides how its match ends. The panel waits until the mode has answered
   const ending = campaigns()?.ending(model, actions) ?? null;
   if (ending && ending.key === null) return;
-  const drawnFor = `${!!limited}/${ending?.key ?? ''}/${model.matchScore.map(s => `${s.player.ref}:${s.won}`).join(',')}`;
+  const drawnFor = `${!!limited}/${tourney?.log.length ?? ''}/${ending?.key ?? ''}/${model.matchScore.map(s => `${s.player.ref}:${s.won}`).join(',')}`;
   if (!root.hidden && root.dataset.drawnFor === drawnFor) return;
   root.dataset.drawnFor = drawnFor;
   root.hidden = false;
@@ -197,9 +199,13 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   if (winner) face.style.backgroundImage = cssUrl(playerAvatarUrl(winner));
   face.hidden = !winner;
   q(root, '.word').textContent = word;
+  const mine = tourney?.standings.find(s => s.entrant === 0);
+  const tourneyRound = tourney ? Math.max(0, ...tourney.schedule.flat().filter(m => m.players.includes(0) && m.state === 'DONE').map(m => m.round)) : 0;
   q(root, '.sub').textContent = limited
     ? t('lblWebBoardGauntletResult', sub, limited.round, limited.rounds, limited.wins, limited.losses)
-    : ending?.line ?? sub;
+    : tourney && !model.tourney?.watching && matchOver && mine && tourneyRound > 0
+      ? t('lblWebTourneyGameOverLine', sub, tourneyRound, tourney.rounds, mine.wins + mine.byes, mine.losses)
+      : ending?.line ?? sub;
   if (ending?.detail) {
     const detail = make('p', 'stage');
     detail.textContent = ending.detail;
@@ -229,6 +235,14 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
       clear: () => buttons.replaceChildren(),
       view: () => view(true),
     });
+    return;
+  }
+  // A tournament match cannot be restarted, and leaving one before it is over loses it
+  if (tourney) {
+    if (matchOver) add(t('lblWebTourneyBackTo'), true, () => actions.leave());
+    else add(t('btnNextGame'), true, () => actions.nextGame());
+    add(t('lblReconnectViewBattlefield'), false, () => view(true));
+    if (!matchOver) add(t('btnQuitMatch'), false, () => { actions.quitMatch(); actions.leave(); });
     return;
   }
   if (limited?.nextRound) add(t('lblWebBoardNextRound', limited.round + 1, limited.rounds), true, () => actions.gauntletNext());

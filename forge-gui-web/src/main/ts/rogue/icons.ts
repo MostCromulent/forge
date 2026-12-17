@@ -1,5 +1,7 @@
 // Rogue Commander's icons by name: the shapes inside a 24-unit svg, drawn with Icon and the class rg-ic
 
+import { ICONS } from '../icons';
+
 export const ROGUE_ICONS = {
   trait: '<path d="M12 3l2.200 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z"/>',
   item: '<path d="M20 4l-1 4.500-8.500 8.500-3-3L16 5.500zM6 12.500l5.500 5.500M8.500 15.500L4 20"/>',
@@ -24,7 +26,7 @@ export const ROGUE_ICONS = {
   reroll: '<path d="M4 12a8 8 0 0 1 13.700-5.600L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 0 1-13.700 5.600L4 15.500M4 20v-4.500h4.500"/>',
   skull: '<path d="M5 11a7 7 0 0 1 14 0c0 2.500-1 4-2.500 5v3.500h-9V16C6 15 5 13.500 5 11z"/><path d="M9 11.500v1M15 11.500v1M11 19.500v-2M13.500 19.500v-2"/>',
   flag: '<path d="M6 21V4M6 4h11l-2.500 4L17 12H6"/>',
-  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5.500H4.500c0 3 1.500 4.500 3.600 4.500M16 5.500h3.500c0 3-1.500 4.500-3.600 4.500M12 13v4M8.500 20h7M10 17h4"/>',
+  trophy: ICONS.trophy,
   rest: '<path d="M4 18v-7M4 15h16v3M20 15v-1.500a3 3 0 0 0-3-3H10V15M7 12.500v.1"/>',
   pot: '<path d="M5 10h14v5a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5zM3 10h18M9 6.500c0-1.500 1.500-1.500 1.500-3M14 6.500c0-1.500 1.500-1.500 1.500-3"/>',
   gem: '<path d="M7 4h10l4 5-9 11L3 9zM3 9h18M9.500 9L12 20M14.500 9L12 20"/>',

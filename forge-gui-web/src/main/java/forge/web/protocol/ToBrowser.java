@@ -21,6 +21,9 @@ import forge.gamemodes.match.DeclineScope;
 import forge.gamemodes.match.LobbySlotType;
 import forge.gamemodes.net.EventPhase;
 import forge.gamemodes.net.EventFormat;
+import forge.gamemodes.tournament.Tournament.MatchShape;
+import forge.gamemodes.tournament.Tournament.Structure;
+import forge.gamemodes.tournament.TournamentView;
 import forge.player.AutoYieldStore.TriggerDecision;
 import forge.web.protocol.FromBrowser.DeckQueryKind;
 import forge.web.protocol.MessageJson.Event;
@@ -42,7 +45,7 @@ public final class ToBrowser {
     }
 
     /** The page the browser shows: the start page, a seat being taken, match setup, the Limited pages, a campaign page, or a match. */
-    public enum Screen { menu, opening, setup, event, campaign, playing }
+    public enum Screen { menu, opening, setup, event, campaign, tourney, playing }
 
     /**
      * eventKind is set on the event screen, and campaign on the campaign screen.
@@ -716,6 +719,41 @@ public final class ToBrowser {
     /** A gauntlet game's result. nextRound means the match was won and rounds are still left to play. */
     @Message("limitedResult")
     public record LimitedResult(int round, int rounds, int wins, int losses, boolean matchOver, boolean nextRound) {
+    }
+
+    /**
+     * The session's tournament, or a null view when it has none. kind and pool name the saved pool it is played with, and are null
+     * for a tournament started from a table. deckKey finds a table tournament's deck for the editor between rounds. inMatch is true
+     * while one of its matches is open, the player's own or one they watch, so its game-over panel leads back to the tournament.
+     */
+    @Message("tourney")
+    public record TourneyState(@Nullable EventFormat kind, @Nullable String pool, @Nullable String deckKey, @Nullable TournamentView view,
+            boolean inMatch, boolean watching) {
+    }
+
+    /** A structure's least field, and its rounds for each field size, by index. */
+    public record StructureRule(Structure structure, int minEntrants, List<Integer> rounds) {
+    }
+
+    public record ShapeRule(MatchShape shape, int teamSize) {
+    }
+
+    /** The rules a tournament's setup is checked by, so the browser can block a setup the server would refuse. */
+    @Message("tourneyRules")
+    public record TourneyRules(List<StructureRule> structures, List<ShapeRule> shapes) {
+    }
+
+    /**
+     * A saved tournament as a Load menu or a pool's card shows it. kind and pool name a pool's, and are null for a table's. place is the
+     * player's finishing place, or 0 while it runs. saved is an ISO date.
+     */
+    public record TourneySave(String id, @Nullable EventFormat kind, @Nullable String pool, String name, Structure structure, int round, int rounds,
+            boolean over, int wins, int losses, int place, String saved) {
+    }
+
+    /** The saved tournaments, running ones first, then the most recently saved. */
+    @Message("tourneySaves")
+    public record TourneySaves(List<TourneySave> saves) {
     }
 
     /** Every message record. The TypeScript is generated from these. */

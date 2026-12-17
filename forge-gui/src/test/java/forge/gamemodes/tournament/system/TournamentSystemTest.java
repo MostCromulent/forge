@@ -1,0 +1,125 @@
+package forge.gamemodes.tournament.system;
+
+import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertTrue;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.testng.annotations.Test;
+
+import forge.ai.LobbyPlayerAi;
+
+public class TournamentSystemTest {
+    private static List<TournamentPlayer> players(int count) {
+        List<TournamentPlayer> players = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            players.add(new TournamentPlayer(new LobbyPlayerAi("P" + i, null), i));
+        }
+        return players;
+    }
+
+    /** Reports every active pairing, the player listed first winning 2–1. A bye is reported as won by its player. */
+    private static void playRound(AbstractTournament t) {
+        for (TournamentPairing p : new ArrayList<>(t.getActivePairings())) {
+            TournamentPlayer first = p.getPairedPlayers().get(0);
+            p.setResult(first, p.isBye() ? new int[] {0} : new int[] {2, 1});
+            t.reportMatchCompletion(p);
+        }
+    }
+
+    @Test
+    public void swissPairsWithinScoreGroups() {
+        TournamentSwiss swiss = new TournamentSwiss(players(8), 2);
+        swiss.initializeTournament();
+        playRound(swiss);
+        assertEquals(swiss.getActiveRound(), 2);
+        for (TournamentPairing p : swiss.getActivePairings()) {
+            assertEquals(p.getPairedPlayers().get(0).getWins(), p.getPairedPlayers().get(1).getWins());
+        }
+    }
+
+    @Test
+    public void swissOddFieldGivesOneByePerRound() {
+        TournamentSwiss swiss = new TournamentSwiss(players(5), 2);
+        swiss.setTotalRounds(3);
+        swiss.initializeTournament();
+        Set<TournamentPlayer> byes = new HashSet<>();
+        for (int round = 1; round <= 3; round++) {
+            List<TournamentPairing> bye = swiss.getActivePairings().stream().filter(TournamentPairing::isBye).toList();
+            assertEquals(bye.size(), 1);
+            assertTrue(byes.add(bye.get(0).getPairedPlayers().get(0)), "a player had a second bye");
+            playRound(swiss);
+        }
+        assertTrue(swiss.isTournamentOver());
+    }
+
+    @Test
+    public void roundRobinScheduleCoversEveryPairOnce() {
+        TournamentRoundRobin rr = new TournamentRoundRobin(players(6), 2);
+        rr.initializeTournament();
+        assertEquals(rr.getTotalRounds(), 5);
+        Set<String> pairs = new HashSet<>();
+        for (int round = 1; round <= 5; round++) {
+            Set<TournamentPlayer> seen = new HashSet<>();
+            for (TournamentPairing p : rr.pairingsForRound(round)) {
+                assertFalse(p.isBye());
+                for (TournamentPlayer tp : p.getPairedPlayers()) {
+                    assertTrue(seen.add(tp), "a player twice in round " + round);
+                }
+                int a = p.getPairedPlayers().get(0).getIndex();
+                int b = p.getPairedPlayers().get(1).getIndex();
+                assertTrue(pairs.add(Math.min(a, b) + "-" + Math.max(a, b)), "a pair met twice");
+            }
+        }
+        assertEquals(pairs.size(), 15);
+    }
+
+    @Test
+    public void roundRobinOddFieldByeCountsAsBye() {
+        TournamentRoundRobin rr = new TournamentRoundRobin(players(5), 2);
+        rr.initializeTournament();
+        for (int round = 1; round <= rr.getTotalRounds(); round++) {
+            playRound(rr);
+        }
+        assertTrue(rr.isTournamentOver());
+        for (TournamentPlayer tp : rr.getAllPlayers()) {
+            assertEquals(tp.getByes(), 1);
+            assertEquals(tp.getWins() + tp.getLosses(), 4);
+        }
+    }
+
+    @Test
+    public void bracketByesAdvance() {
+        TournamentBracket bracket = new TournamentBracket(players(6), 2);
+        bracket.initializeTournament();
+        List<TournamentPlayer> byePlayers = bracket.getActivePairings().stream().filter(TournamentPairing::isBye)
+                .map(p -> p.getPairedPlayers().get(0)).toList();
+        assertEquals(byePlayers.size(), 2);
+        playRound(bracket);
+        assertEquals(bracket.getActiveRound(), 2);
+        List<TournamentPlayer> round2 = bracket.getActivePairings().stream().flatMap(p -> p.getPairedPlayers().stream()).toList();
+        assertEquals(round2.size(), 4);
+        assertTrue(round2.containsAll(byePlayers));
+    }
+
+    @Test
+    public void gauntletEndsOnFirstLoss() {
+        List<TournamentPlayer> field = players(4);
+        TournamentGauntlet gauntlet = new TournamentGauntlet(field);
+        gauntlet.initializeTournament();
+        TournamentPairing first = gauntlet.getActivePairings().get(0);
+        assertEquals(first.getPairedPlayers(), List.of(field.get(0), field.get(1)));
+        first.setResult(field.get(0), new int[] {2, 0});
+        gauntlet.reportMatchCompletion(first);
+        TournamentPairing second = gauntlet.getActivePairings().get(0);
+        assertEquals(second.getPairedPlayers().get(1), field.get(2));
+        second.setResult(field.get(2), new int[] {1, 2});
+        gauntlet.reportMatchCompletion(second);
+        assertTrue(gauntlet.isTournamentOver());
+        assertEquals(gauntlet.getActiveRound(), 2);
+    }
+}

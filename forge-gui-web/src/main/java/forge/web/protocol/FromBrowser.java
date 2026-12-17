@@ -9,6 +9,10 @@ import forge.gamemodes.match.DrawOfferMessage;
 import forge.gamemodes.match.NextGameDecision;
 import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.net.EventFormat;
+import forge.gamemodes.tournament.Tournament.AiMatches;
+import forge.gamemodes.tournament.Tournament.BetweenRounds;
+import forge.gamemodes.tournament.Tournament.MatchShape;
+import forge.gamemodes.tournament.Tournament.Structure;
 import forge.web.protocol.MessageJson.Command;
 import forge.web.protocol.MessageJson.Nullable;
 import forge.web.protocol.MessageJson.Ts;
@@ -21,7 +25,7 @@ public final class FromBrowser {
     }
 
     /** Messages that are only a name. */
-    public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, excludedSets, netDecks, limitedLeave, poolClose, draftDiscard, gauntletNext, gauntletRestart, eventStart, eventNew,
+    public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, excludedSets, netDecks, limitedLeave, poolClose, draftDiscard, gauntletNext, gauntletRestart, tourneyReady, tourneyWeighted, tourneySimulateAll, tourneyEnd, tourneySaves, eventStart, eventNew,
         ok, cancel, endTurn, stopYield, autoPass, undo, concede, macroRepeat,
         editorClose, editorUndo }
 
@@ -391,12 +395,41 @@ public final class FromBrowser {
     public record PoolDelete(String name) {
     }
 
+    public enum MatchAction { SIMULATE, WATCH, STOP }
+
+    /** Simulates, watches or stops one AI match of a tournament. round is from 1; match is its place in the round's list, from 0. */
+    @Command("tourneyMatch")
+    public record TourneyMatch(int round, int match, MatchAction action) {
+    }
+
     /** Against one opponent, against count opponents at once, or against each in turn. */
     public enum PoolPlayMode { one, several, gauntlet }
 
     /** Plays a pool's deck against one of its opponents. opponent is 0-based. games is the number of games in the match. */
     @Command("poolPlay")
     public record PoolPlay(String name, @Nullable PoolPlayMode mode, int opponent, int count, int games) {
+    }
+
+    /**
+     * Starts a tournament between a pool's deck and its AI decks, or with no pool, between the seats of the table the browser is at.
+     * rounds is used only by Swiss; 0 means the field's default. shape is the table's; a pool's tournament is one against one.
+     */
+    @Command("tourneyStart")
+    public record TourneyStart(@Nullable String pool, Structure structure, int rounds, int games, AiMatches ai, BetweenRounds between,
+            @Nullable MatchShape shape) {
+    }
+
+    /** Opens a saved tournament: a table's from the table the browser is at, which is set up again when the player leaves, or a pool's from its pool page. */
+    @Command("tourneyLoad")
+    public record TourneyLoad(String id) {
+    }
+
+    @Command("tourneyRename")
+    public record TourneyRename(String id, String name) {
+    }
+
+    @Command("tourneyDelete")
+    public record TourneyDelete(String id) {
     }
 
     /** The table's Limited switch, which only the host sets. It is the kind of event, or null for Constructed. */

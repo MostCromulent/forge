@@ -2,7 +2,7 @@
 
 import type {
   AutoDecisionAction, CatalogueQuery, DeckOp, DeckQuery, DevAction, DeviceDeckText, EditorEdit, EventSetup, ImportCommit, PhaseType, SealedCreate, DraftStart, Send, SetSeat,
-  EventFormat, GameType, PoolPlayMode, YieldAction,
+  EventFormat, GameType, MatchAction, PoolPlayMode, TourneyStart, YieldAction,
 } from './protocol';
 
 /** The seat fields its owner can change. */
@@ -79,6 +79,16 @@ export interface PageActions {
   poolPlay(name: string, mode: PoolPlayMode, opponent: number, count: number, games: number): void;
   gauntletNext(): void;
   gauntletRestart(): void;
+  tourneyStart(start: Omit<TourneyStart, 't'>): void;
+  tourneyReady(): void;
+  tourneyWeighted(): void;
+  tourneySimulateAll(): void;
+  tourneyMatch(round: number, match: number, action: MatchAction): void;
+  tourneyEnd(): void;
+  tourneySaves(): void;
+  tourneyLoad(id: string): void;
+  tourneyRename(id: string, name: string): void;
+  tourneyDelete(id: string): void;
 
   /** Starts a finished match again from its first game. */
   restartGame(): void;
@@ -228,6 +238,16 @@ export function createActions(send: Send): PageActions {
     poolPlay: (name, mode, opponent, count, games) => send({ t: 'poolPlay', name, mode, opponent, count, games }),
     gauntletNext: () => send({ t: 'gauntletNext' }),
     gauntletRestart: () => send({ t: 'gauntletRestart' }),
+    tourneyStart: start => send({ t: 'tourneyStart', ...start }),
+    tourneyReady: () => send({ t: 'tourneyReady' }),
+    tourneyWeighted: () => send({ t: 'tourneyWeighted' }),
+    tourneySimulateAll: () => send({ t: 'tourneySimulateAll' }),
+    tourneyMatch: (round, match, action) => send({ t: 'tourneyMatch', round, match, action }),
+    tourneyEnd: () => send({ t: 'tourneyEnd' }),
+    tourneySaves: () => send({ t: 'tourneySaves' }),
+    tourneyLoad: id => send({ t: 'tourneyLoad', id }),
+    tourneyRename: (id, name) => send({ t: 'tourneyRename', id, name }),
+    tourneyDelete: id => send({ t: 'tourneyDelete', id }),
     restartGame: () => send({ t: 'nextGame', decision: 'NEW' }),
     setFormat: format => send({ t: 'setFormat', format }),
     setVariant: (variant, on) => send({ t: 'setVariant', variant, on }),

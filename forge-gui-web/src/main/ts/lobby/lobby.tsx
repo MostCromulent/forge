@@ -2,7 +2,8 @@
 // through a client even when it hosts, so your own seat arrives as REMOTE and the page finds it by its "mine" flag
 
 import { useEffect, useState } from 'preact/hooks';
-import { changeUi, ui, type Picker } from '../ui';
+import { changeUi, ui, type Picker, type TableTourney } from '../ui';
+import { structureLabel, tableTourneyProblem, teamSize, tourneyRounds } from '../limited/tourneysetup';
 import { sleeveUrl, avatarUrl } from '../avatarsleeves';
 import { AvatarPicker } from '../avatarpicker';
 import { rememberAvatar, rememberSleeve } from '../identity';
@@ -18,7 +19,7 @@ import { isPortrait } from '../form';
 import { t, tCap, type TextKey } from '../text';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { CommanderChoice, DeckSummary, Format, LobbyTable, Seat, SeatExtra } from '../protocol';
+import type { CommanderChoice, DeckSummary, Format, LobbyTable, Seat, SeatExtra, TourneyRules } from '../protocol';
 import { Backdrop, Dropdown } from '../dialog';
 import { ICONS, Icon } from '../icons';
 import { byId } from '../dom';
@@ -60,7 +61,7 @@ export function Lobby({ model, actions }: { model: Model; actions: Actions }) {
         {/* A new kind of event needs a fresh setup. The key remounts the event head so its dialog opens again */}
         {lim
           ? <EventHead key={lim.kind} model={model} lobby={lobby} actions={actions} preview={setPreview} start={() => dimIntoMatch(byId('lobby'), () => actions.startMatch(ui.spectate))} />
-          : <MatchBar lobby={lobby} formats={model.formats} actions={actions} preview={setPreview} />}
+          : <MatchBar lobby={lobby} formats={model.formats} actions={actions} preview={setPreview} saves={model.tourneySaves} rules={model.tourneyRules} />}
         <div class={`seats${lobby.fixedPairs ? ' by-team' : ''}`} id="seats">
           {/* The key includes who sits there, so an added or newly taken seat mounts again and plays its entry animation (lobby.css) */}
           {lobby.seats.map((s, i) => <Plate key={`${i} ${s.type} ${s.name ?? ''}`} seat={s} index={i} lobby={lobby} format={format} actions={actions} leaving={leaving.has(i)} joinable={model.networked}
@@ -74,7 +75,10 @@ export function Lobby({ model, actions }: { model: Model; actions: Actions }) {
           )}
         </div>
         {/* An event's Play button is on its rail, which also says what the match waits on. Only the illegal decks warning is shown here */}
-        {lim ? lim.activeEventId && <IllegalDecks lobby={lobby} /> : <Verdict lobby={lobby} start={() => dimIntoMatch(byId('lobby'), () => actions.startMatch(ui.spectate))} />}
+        {lim ? lim.activeEventId && <IllegalDecks lobby={lobby} />
+          : <Verdict lobby={lobby} tourney={lobby.host && !lobby.shareable && model.tourneyRules ? ui.tableTourney : null} rules={model.tourneyRules}
+            start={() => dimIntoMatch(byId('lobby'), () => actions.startMatch(ui.spectate))}
+            startTourney={startTableTourney(lobby, model.tourneyRules, actions)} />}
       </div>
       {seat && picker?.kind === 'deck' && <DeckFinder model={model} actions={actions} seat={{ index: picker.seat, seat }} close={close} />}
       {seat && picker && (picker.kind === 'planes' || picker.kind === 'schemes' || picker.kind === 'vanguard') && (
@@ -378,13 +382,37 @@ function SeatName({ seat, rename }: { seat: Seat; rename: (name: string) => void
   );
 }
 
-function Verdict({ lobby, start }: { lobby: LobbyTable; start: () => void }) {
+/** Starts the table's tournament, from Play or from Enter. */
+export const startTableTourney = (lobby: LobbyTable, rules: TourneyRules | null, actions: Actions) => (s: TableTourney) => {
+  if (!rules) return;
+  const entrants = lobby.seats.length / teamSize(rules, s.shape);
+  actions.tourneyStart({ structure: s.structure, rounds: tourneyRounds(rules, s, entrants), games: lobby.gamesPerMatch, ai: s.ai, between: s.between, shape: s.shape });
+};
+
+/** Why the table cannot start the tournament picked, or null. */
+export const tableTourneyBlocked = (lobby: LobbyTable, rules: TourneyRules, tourney: TableTourney): string | null =>
+  tableTourneyProblem(rules, lobby.seats, lobby.teams, tourney.shape, tourney.structure);
+
+/** "6 players in 3 teams of 2 · Round robin · 3 rounds · Best of 1", or without teams "4 players · …". */
+function tourneyLine(lobby: LobbyTable, rules: TourneyRules, tourney: TableTourney): string {
+  const seats = lobby.seats.length;
+  const entrants = seats / teamSize(rules, tourney.shape);
+  const structure = structureLabel(tourney.structure, tourneyRounds(rules, tourney, entrants));
+  const games = t('lblWebLimitedBestOf', lobby.gamesPerMatch);
+  return entrants === seats ? t('lblWebTourneyTableLine', seats, structure, games) : t('lblWebTourneyTeamsLine', seats, entrants, structure, games);
+}
+
+/** tourney, when set, makes Play start a tournament between the seats instead of one match. */
+function Verdict({ lobby, start, tourney, rules, startTourney }: {
+  lobby: LobbyTable; start: () => void; tourney: TableTourney | null; rules: TourneyRules | null; startTourney: (s: TableTourney) => void;
+}) {
   const problems = lobby.problems ?? [];
   const over = lobby.overBracket;
   // The host must allow a deck above the table's bracket. The first press asks and the second starts
   const [asking, setAsking] = useState(false);
   useEffect(() => setAsking(false), [over.join('\n')]);
-  const play = () => (over.length && !asking ? setAsking(true) : start());
+  const play = () => (over.length && !asking ? setAsking(true) : tourney ? startTourney(tourney) : start());
+  const tourneyProblem = tourney && rules ? tableTourneyBlocked(lobby, rules, tourney) : null;
   // Only the host can start. So a joined client sees what it is waiting for instead of a disabled button
   if (!lobby.host) {
     return (
@@ -395,9 +423,11 @@ function Verdict({ lobby, start }: { lobby: LobbyTable; start: () => void }) {
   }
   return (
     <div class="play-row">
-      <button id="play" class="primary play" disabled={!lobby.canStart} onClick={play} title={over.length ? '' : t('ttWebEventEnterStarts')}>
-        {t(asking ? 'lblWebLobbyPlayAnyway' : 'lblPlay')}
+      <button id="play" class="primary play" disabled={!lobby.canStart || !!tourneyProblem} onClick={play} title={over.length ? '' : t('ttWebEventEnterStarts')}>
+        {asking ? t('lblWebLobbyPlayAnyway') : tourney ? t('lblWebTourneyStart') : t('lblPlay')}
       </button>
+      {tourneyProblem && <p class="match-line">{tourneyProblem}</p>}
+      {tourney && rules && !tourneyProblem && <p class="match-line">{tourneyLine(lobby, rules, tourney)}</p>}
       {ui.spectate && <p class="match-line">{t('lblWebLobbyYouSpectate')}</p>}
       <div class="not-yet" hidden={lobby.canStart}>
         <b>{t('lblWebLobbyNotPlayableYet')}</b>

@@ -31,6 +31,7 @@ import forge.web.limited.EventSeat;
 import forge.web.limited.OfflineDraft;
 import forge.web.limited.OfflinePools;
 import forge.web.limited.OfflineLimited;
+import forge.web.limited.OfflineTournament;
 import forge.web.lobby.Lobby;
 import forge.web.lobby.LobbyFormats;
 import forge.web.match.NetplaySeat;
@@ -171,7 +172,7 @@ public final class WebSession implements IHasForgeLog {
     private volatile long leftAt;
 
     /** Where the browser is. Each stage holds only what exists at that stage. */
-    public sealed interface Stage permits Menu, Opening, Setup, Event, InCampaign, Playing { }
+    public sealed interface Stage permits Menu, Opening, Setup, Event, InCampaign, Tourney, Playing { }
 
     /** The start page. For a guest, this is waiting for the host to open a game. */
     public record Menu() implements Stage { }
@@ -195,6 +196,9 @@ public final class WebSession implements IHasForgeLog {
 
     /** A campaign mode's pages. While save is null they list its saved games, otherwise they show the open save. */
     public record InCampaign(String mode, String save) implements Stage { }
+
+    /** A tournament started from a table. table is that table, which ending the tournament sets up again. */
+    public record Tourney(Lobby.Kept table) implements Stage { }
 
     /** In a match, playing it or watching the computer play it. back is where leaving returns to: a pool, a campaign, or null for the table. */
     public record Playing(WebGuiGame gui, boolean invited, boolean spectating, Stage back) implements Stage { }
@@ -266,13 +270,17 @@ public final class WebSession implements IHasForgeLog {
     /** Whether this session is holding a game open. This keeps the host's seat reserved. */
     boolean hasGame() {
         final Stage now = stage;
-        return now instanceof Setup || now instanceof Event || now instanceof InCampaign || now instanceof Playing;
+        return now instanceof Setup || now instanceof Event || now instanceof InCampaign || now instanceof Tourney || now instanceof Playing;
     }
 
     /** Moves to the next stage only if the browser is still at the stage the caller saw. The old GUI is closed unless the new stage keeps it. */
     public synchronized boolean move(final Stage from, final Stage next) {
         if (stage != from) {
             return false;
+        }
+        // A tournament match left by any route is reported, before its match closes
+        if (from instanceof Playing && !(next instanceof Playing)) {
+            limited.leftMatch();
         }
         stage = next;
         netLog.info("{}: {} to {}", label(), from.getClass().getSimpleName(), next.getClass().getSimpleName());
@@ -390,6 +398,7 @@ public final class WebSession implements IHasForgeLog {
         channel.send(hello());
         // These are the same for the whole run, so a browser gets them once instead of with every table change
         channel.send(new Formats(LobbyFormats.choices()));
+        channel.send(OfflineTournament.rules());
         if (isHost) {
             ui.hostQuestions().replay(channel::send);
         }
@@ -397,6 +406,7 @@ public final class WebSession implements IHasForgeLog {
         if (now instanceof Playing p) {
             p.gui().attach(channel);
             limited.resendResult(channel);
+            limited.tournament().resend(channel);
             campaigns.reconnected(channel, now);
         } else if (now instanceof Setup) {
             // Match setup is drawn from the table, and only these messages describe the table
@@ -406,6 +416,8 @@ public final class WebSession implements IHasForgeLog {
                 table.sendEventOptions(channel);
             }
             eventSeat.reconnected(channel);
+        } else if (now instanceof Tourney) {
+            limited.tournament().resend(channel);
         } else if (now instanceof Event) {
             limited.sendLimited(channel);
             final OfflineDraft draft = limited.draft();
@@ -450,7 +462,8 @@ public final class WebSession implements IHasForgeLog {
         if (command == null) {
             netLog.warn("Unknown browser message {}", LogSafe.forLog(msg.toString(), 200));
         } else if (COMMANDS.run(this, channel, command) || TableCommands.COMMANDS.run(table, channel, command)
-                || OfflineLimited.COMMANDS.run(limited, channel, command)) {
+                || OfflineLimited.COMMANDS.run(limited, channel, command)
+                || OfflineTournament.COMMANDS.run(limited.tournament(), channel, command)) {
             return;
         } else if (DeckWorkspace.COMMANDS.handles(command)) {
             deckCommand(channel, command);
@@ -568,6 +581,32 @@ public final class WebSession implements IHasForgeLog {
         lobby.queueDecks(channel, decks::inTurn);
         lobby.sendState(channel);
         sessions.hostGameOpened();
+    }
+
+    /** Leaves the table for its tournament's page. The table closes, and each match of the tournament gets a table of its own. */
+    public boolean tableToTourney(final Setup from, final Tourney next) {
+        if (!move(from, next)) {
+            return false;
+        }
+        local.endMatch();
+        sessions.hostGameClosed();
+        return true;
+    }
+
+    /** Sets up the table a tournament was started from again, as leaving a match sets up its table again. */
+    public void tourneyToTable(final Tourney from) {
+        final BrowserChannel b = browser;
+        if (stage != from || b == null) {
+            return;
+        }
+        openLobby(b, false, null);
+        restoreTable(b, from.table());
+    }
+
+    private void restoreTable(final BrowserChannel b, final Lobby.Kept kept) {
+        lobby.restore(kept);
+        lobby.relistDecks(b, decks::inTurn);
+        lobby.sendState(b);
     }
 
     /** Takes a seat in the host's game. Runs off the host UI thread, because taking a seat waits for the server. */
@@ -776,6 +815,9 @@ public final class WebSession implements IHasForgeLog {
         if (stage instanceof InCampaign) {
             return Screen.campaign;
         }
+        if (stage instanceof Tourney) {
+            return Screen.tourney;
+        }
         return stage instanceof Playing ? Screen.playing : Screen.menu;
     }
 
@@ -886,6 +928,7 @@ public final class WebSession implements IHasForgeLog {
         final BrowserChannel b = browser;
         if (playing.back() != null) {
             limited.stopGauntlet();
+            limited.leftMatch();
             if (playing.back() instanceof InCampaign c) {
                 campaigns.leavingMatch(c);
             }
@@ -912,9 +955,7 @@ public final class WebSession implements IHasForgeLog {
                 lobby.events().playEvent(event, type, decksOnly);
                 lobby.relistDecks(b, decks::inTurn);
             } else if (kept != null) {
-                lobby.restore(kept);
-                lobby.relistDecks(b, decks::inTurn);
-                lobby.sendState(b);
+                restoreTable(b, kept);
             }
         } else if (move(from, new Menu())) {
             local.endMatch();

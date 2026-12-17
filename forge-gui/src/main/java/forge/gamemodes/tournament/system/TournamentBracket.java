@@ -66,7 +66,9 @@ public class TournamentBracket extends AbstractTournament {
         // Returns whether there are more matches left in this round
         finishMatch(pairing);
 
-        if (!pairing.isBye()) {
+        if (pairing.isBye()) {
+            pairing.getPairedPlayers().forEach(TournamentPlayer::addBye);
+        } else {
             for (TournamentPlayer tp : pairing.getPairedPlayers()) {
                 if (!tp.equals(pairing.getWinner())) {
                     tp.addLoss();

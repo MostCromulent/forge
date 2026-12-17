@@ -9,6 +9,7 @@ import forge.web.campaign.quest.QuestGame;
 import forge.web.campaign.rogue.RogueGame;
 import forge.web.deck.DeckWorkspace;
 import forge.web.limited.OfflineLimited;
+import forge.web.limited.OfflineTournament;
 import forge.web.match.WebGuiGame;
 import org.testng.Assert;
 import org.testng.annotations.Test;
@@ -18,7 +19,7 @@ import java.util.List;
 
 /** The session passes each command to the one of these that owns it, so each command must have exactly one owner. */
 public class CommandRoutingTest {
-    private static final List<Commands<?>> OWNERS = List.of(WebSession.COMMANDS, TableCommands.COMMANDS, DeckWorkspace.COMMANDS, OfflineLimited.COMMANDS,
+    private static final List<Commands<?>> OWNERS = List.of(WebSession.COMMANDS, TableCommands.COMMANDS, DeckWorkspace.COMMANDS, OfflineLimited.COMMANDS, OfflineTournament.COMMANDS,
             WebGuiGame.COMMANDS, CampaignSession.COMMANDS, ConquestGame.COMMANDS, QuestGame.COMMANDS,
             RogueGame.COMMANDS);
 

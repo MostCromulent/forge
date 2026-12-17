@@ -35,17 +35,21 @@ public class TournamentSwiss extends AbstractTournament {
         activeRound++;
 
         // Randomize players, then sort by scores
-        Collections.shuffle(allPlayers);
+        Collections.shuffle(allPlayers, random);
         sortAllPlayers("swiss");
 
         if (allPlayers.size() % 2 == 1) {
             int i = allPlayers.size() - 1;
-            while (byePlayer == null) {
+            while (byePlayer == null && i >= 0) {
                 TournamentPlayer pl = allPlayers.get(i);
                 if (pl.getByes() == 0) {
                     byePlayer = pl;
                 }
                 i--;
+            }
+            // Once everyone has had a bye, the lowest player takes another, so the rest can still be paired
+            if (byePlayer == null) {
+                byePlayer = allPlayers.get(allPlayers.size() - 1);
             }
         }
 
@@ -66,10 +70,10 @@ public class TournamentSwiss extends AbstractTournament {
             return;
         }
 
-        int score = groupPlayers.get(frontOfGroup).getScore();
+        int score = groupPlayers.get(frontOfGroup).getSwissScore();
         while (pairing) {
             for (backOfGroup = frontOfGroup+1; backOfGroup < groupPlayers.size(); backOfGroup++) {
-                if (allPlayers.get(backOfGroup).getScore() < score) {
+                if (groupPlayers.get(backOfGroup).getSwissScore() < score) {
                     break;
                 }
             }

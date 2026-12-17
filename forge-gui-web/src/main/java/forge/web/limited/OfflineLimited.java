@@ -41,6 +41,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 /** One session's Limited play against the computer: its sealed pools, its draft and its gauntlet. */
@@ -56,15 +57,25 @@ public final class OfflineLimited implements IHasForgeLog {
     private static final int MOST_OPPONENTS = 7;
     private volatile boolean gauntletRunning;
     private volatile LimitedResult lastResult;
-    /** The pool the last match returns to, and the game type it is played as, which a gauntlet keeps for its later rounds. */
-    private volatile Event matchBack;
+    /**
+     * The page the last match returns to, a pool's or a tournament's, and the Limited game type it is played as, which a gauntlet
+     * keeps for its later rounds. A Constructed tournament's match has no Limited type.
+     */
+    private volatile Stage matchBack;
     private volatile GameType matchType;
     /** The pool numbers of a match's opponents in seat order, except in a gauntlet, whose round names its opponent. */
     private volatile List<Integer> opponentNumbers = List.of();
+    /** A tournament match's other players in seat order, by the names the tournament gives them, or null for any other match. */
+    private volatile List<String> tournamentNames;
+    /** The name the screen's own seat goes by while the player watches a tournament's AI match from it, or null. */
+    private volatile String watchAs;
     private volatile LobbyPlayer matchPlayer;
     private volatile OfflineDraft draft;
     /** What the draft is played for when the Limited pages did not start it, or null. */
     private volatile DraftOwner owner;
+    private final OfflineTournament tournament;
+    /** Told about every game of a tournament match, or null when the match is not a tournament's. */
+    private volatile BiConsumer<Match, LobbyPlayer> tournamentGame;
 
     public OfflineLimited(final WebSession session, final WebGuiBase ui, final Lobby lobby, final DeckWorkspace decks, final NetplaySeat local) {
         this.session = session;
@@ -72,6 +83,11 @@ public final class OfflineLimited implements IHasForgeLog {
         this.lobby = lobby;
         this.decks = decks;
         this.local = local;
+        this.tournament = new OfflineTournament(session, ui, this, lobby);
+    }
+
+    public OfflineTournament tournament() {
+        return tournament;
     }
 
     public static final Commands<OfflineLimited> COMMANDS = new Commands<OfflineLimited>()
@@ -87,7 +103,7 @@ public final class OfflineLimited implements IHasForgeLog {
                 final LimitedResult result = l.lastResult;
                 if (l.gauntletRunning && result != null && result.nextRound()) {
                     l.lastResult = null;
-                    l.playRound(() -> FModel.getLimitedMatch().nextRound());
+                    l.playRound(() -> FModel.getLimitedMatch().nextRound(), false);
                 }
             }))
             .on(Plain.gauntletRestart, (l, ch, c) -> l.ui.invokeInEdtLater(() -> {
@@ -107,6 +123,7 @@ public final class OfflineLimited implements IHasForgeLog {
         ui.runBackgroundTask("Limited", () -> {
             channel.send(OfflinePools.pools());
             channel.send(OfflinePools.options());
+            tournament.resend(channel);
         });
     }
 
@@ -134,6 +151,7 @@ public final class OfflineLimited implements IHasForgeLog {
                 e.storage().delete(name);
             }
         }
+        tournament.forgetPool(e.kind(), name);
         if (name.equals(e.pool())) {
             session.move(now, new Event(e.kind(), null));
         }
@@ -307,7 +325,7 @@ public final class OfflineLimited implements IHasForgeLog {
     }
 
     /** A drafted pool is a Commander Draft by the same test LimitedMatch uses. */
-    private static GameType poolType(final GameType type, final Deck human) {
+    static GameType poolType(final GameType type, final Deck human) {
         return type == GameType.Draft && CommanderDraftUtil.isCommanderDraftDeck(human)
                 ? GameType.CommanderDraft : type;
     }
@@ -357,26 +375,64 @@ public final class OfflineLimited implements IHasForgeLog {
         matchType = limitedType;
         opponentNumbers = List.copyOf(numbers);
         gauntletRunning = mode == PoolPlayMode.gauntlet;
+        tournamentGame = null;
+        tournamentNames = null;
+        watchAs = null;
         lastResult = null;
         if (gauntletRunning) {
             // If the first round did not start, the pool stays on screen and there is no gauntlet to continue
-            if (!playRound(() -> limited.launchGauntlet(event.type(), human, ai.size()))) {
+            if (!playRound(() -> limited.launchGauntlet(event.type(), human, ai.size()), false)) {
                 stopGauntlet();
             }
         } else {
             final List<Deck> opponents = numbers.stream().map(n -> ai.get(n - 1)).toList();
-            playRound(() -> limited.startMatch(event.type(), human, opponents));
+            playRound(() -> limited.startMatch(event.type(), human, opponents), false);
         }
     }
 
     /**
-     * Opens a table where the browser sits alone, then runs start, which has LimitedMatch start the match there, as desktop's
-     * Limited screens do. False when the match did not start.
+     * Plays a tournament match, returning to back afterwards. start hosts the match, and type is its Limited game type, or null for
+     * Constructed. names are the match's other players in seat order. watching names the seat the player watches from, which the
+     * AI plays, or is null for the player's own match. afterGame is told the host's match and the player's own lobby player after every game. False when the match did
+     * not start.
      */
-    private boolean playRound(final Runnable start) {
-        final Event back = matchBack;
+    boolean playTournamentMatch(final Stage back, final GameType type, final Runnable start, final List<String> names, final String watching, final int games,
+            final BiConsumer<Match, LobbyPlayer> afterGame) {
+        FModel.getPreferences().setPref(FPref.UI_MATCHES_PER_GAME, String.valueOf(games));
+        matchBack = back;
+        matchType = type;
+        opponentNumbers = List.of();
+        tournamentNames = List.copyOf(names);
+        watchAs = watching;
+        gauntletRunning = false;
+        lastResult = null;
+        tournamentGame = afterGame;
+        final boolean started = playRound(start, watching != null);
+        if (!started) {
+            tournamentGame = null;
+        }
+        return started;
+    }
+
+    /** The player left a match. A tournament match is reported, before the host's match closes. */
+    public void leftMatch() {
+        if (tournamentGame == null) {
+            return;
+        }
+        tournamentGame = null;
+        final HostedMatch hosted = local.hostedMatch();
+        tournament.leftMatch(hosted == null ? null : hosted.getMatch(), matchPlayer);
+    }
+
+    /**
+     * Opens a table where the browser sits alone, then runs start, which has LimitedMatch start the match there, as desktop's
+     * Limited screens do. spectate hands the player's seat to the AI once the match starts, so they watch it. False when the match
+     * did not start.
+     */
+    private boolean playRound(final Runnable start, final boolean spectate) {
+        final Stage back = matchBack;
         final Stage from = session.stage();
-        final Playing playing = new Playing(new WebGuiGame(session.settings()), false, false, back);
+        final Playing playing = new Playing(new WebGuiGame(session.settings()), false, spectate, back);
         if (back == null || !session.move(from, playing)) {
             playing.gui().close();
             return false;
@@ -385,7 +441,9 @@ public final class OfflineLimited implements IHasForgeLog {
         playing.gui().onGameOver(this::recordGauntletGame);
         try {
             final ServerGameLobby table = local.openAlone(session.playerName(), playing.gui());
-            table.setLimitedType(matchType);
+            if (matchType != null) {
+                table.setLimitedType(matchType);
+            }
             final int seat = local.webSeat();
             ui.playSolo(new WebGuiBase.SoloTable(() -> FServerManager.getInstance().getGui(seat), (match, rules, players, human, begin) -> {
                 dressRound(players, human);
@@ -393,9 +451,14 @@ public final class OfflineLimited implements IHasForgeLog {
                 table.adopt(match, Map.of(human, table.getSlot(seat)));
             }));
             start.run();
+            if (spectate) {
+                local.spectate();
+            }
             return true;
         } catch (final RuntimeException ex) {
             netLog.error(ex, "Could not start the match");
+            // A match that never started is not one the player left
+            tournamentGame = null;
             local.endMatch();
             session.move(playing, back);
             session.tell(WebSession.error(Localizer.getInstance().getMessage("lblWebSessionMatchFailed", String.valueOf(ex.getMessage()))));
@@ -414,12 +477,15 @@ public final class OfflineLimited implements IHasForgeLog {
         for (final RegisteredPlayer player : players) {
             final LobbyPlayer dressed;
             if (player == me) {
-                dressed = GamePlayerUtil.getGuiPlayer(session.playerName(), session.avatarIndex(), NetplaySeat.storedIndex(FPref.UI_SLEEVES, 0), false);
+                final String watched = watchAs;
+                dressed = GamePlayerUtil.getGuiPlayer(watched != null ? watched : session.playerName(),
+                        watched != null ? NetplaySeat.storedIndex(FPref.UI_AVATARS, 0) : session.avatarIndex(), NetplaySeat.storedIndex(FPref.UI_SLEEVES, 0), false);
                 matchPlayer = dressed;
             } else {
-                final int number = gauntletRunning ? FModel.getLimitedMatch().getCurrentRound() : opponentNumbers.get(seat);
+                final String name = tournamentNames != null ? tournamentNames.get(seat) : Localizer.getInstance().getMessage("lblWebSessionOpponent",
+                        gauntletRunning ? FModel.getLimitedMatch().getCurrentRound() : opponentNumbers.get(seat));
                 seat++;
-                dressed = GamePlayerUtil.createAiPlayer(Localizer.getInstance().getMessage("lblWebSessionOpponent", number),
+                dressed = GamePlayerUtil.createAiPlayer(name,
                         NetplaySeat.storedIndex(FPref.UI_AVATARS, seat), NetplaySeat.storedIndex(FPref.UI_SLEEVES, seat));
             }
             dressed.setSleeveArtKey(player.getDeck().getSleeveArtKey());
@@ -434,6 +500,11 @@ public final class OfflineLimited implements IHasForgeLog {
     private void recordGauntletGame() {
         final HostedMatch hosted = local.hostedMatch();
         final LobbyPlayer me = matchPlayer;
+        final BiConsumer<Match, LobbyPlayer> forTournament = tournamentGame;
+        if (forTournament != null && hosted != null) {
+            forTournament.accept(hosted.getMatch(), me);
+            return;
+        }
         if (!gauntletRunning || hosted == null) {
             return;
         }
