@@ -16,7 +16,7 @@ import { setting } from '../settings';
 import { Dropdown } from '../dialog';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { ConquestSave } from '../protocol';
+import type { ChaosWheelOutcome, ConquestSave } from '../protocol';
 import { t, shortDay, type TextKey } from '../text';
 import { hideBroken } from '../images';
 import { Select } from '../select';
@@ -68,7 +68,7 @@ function Saves({ saves, current, actions, create }: { saves: ConquestSave[]; cur
   );
 }
 
-const DEV_WHEEL = ['BOOSTER', 'DOUBLE_BOOSTER', 'SHARDS', 'DOUBLE_SHARDS', 'PLANESWALK', 'CHAOS'] as const;
+const DEV_WHEEL: ChaosWheelOutcome[] = ['BOOSTER', 'DOUBLE_BOOSTER', 'SHARDS', 'DOUBLE_SHARDS', 'PLANESWALK', 'CHAOS'];
 const TABS: [ConquestTab, TextKey][] = [['map', 'lblTheMultiverse'], ['aether', 'lblTheAether'], ['party', 'lblCommanders'],
   ['collection', 'lblCollection'], ['planes', 'lblPlaneswalk'], ['stats', 'lblStatistics']];
 
@@ -81,7 +81,7 @@ function DevWheel({ actions }: { actions: Actions }) {
   const name = (o: string) => (o ? labels[o] : t('lblRandom'));
   const choose = (o: string) => {
     changeUi(u => { u.conquestWheel = o; });
-    actions.devConquestWheel(o);
+    actions.devConquestWheel((o || undefined) as ChaosWheelOutcome | undefined);
   };
   const tool = `${t('lblDevMode')} · ${t('lblWebConquestDevWheel')}`;
   if (isPortrait()) {

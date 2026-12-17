@@ -1,5 +1,8 @@
 package forge.web.protocol;
 
+import forge.gamemodes.quest.QuestMode;
+import forge.gamemodes.quest.StartingPoolPreferences.PoolType;
+import forge.gamemodes.quest.StartingPoolType;
 import forge.web.protocol.MessageJson.Command;
 import forge.web.protocol.MessageJson.Message;
 import forge.web.protocol.MessageJson.Nullable;
@@ -40,11 +43,11 @@ public final class QuestProtocol {
     public record QuestOptionsQuery() {
     }
 
-    /** A new quest, as in NewQuestRules.Choices. Enums are sent by name, and the distribution's colours as WUBRGC letters. */
+    /** A new quest, as in NewQuestRules.Choices, with its formats and deck by name. colors are the distribution's colours as WUBRGC letters. */
     @Command("questCreate")
-    public record QuestCreate(String name, int difficulty, boolean fantasy, boolean commander, String world, String pool, @Nullable String format,
-            @Nullable String precon, @Nullable String savedDeck, String poolType, String colors, boolean artifacts, boolean completeSet,
-            boolean duplicates, int boosters, @Nullable String prizes, @Nullable String prizeFormat, boolean allowUnlocks) {
+    public record QuestCreate(String name, int difficulty, QuestMode mode, boolean commander, String world, StartingPoolType pool, @Nullable String format,
+            @Nullable String precon, @Nullable String savedDeck, PoolType poolType, String colors, boolean artifacts, boolean completeSet,
+            boolean duplicates, int boosters, @Nullable StartingPoolType prizes, @Nullable String prizeFormat, boolean allowUnlocks) {
     }
 
     /** Opens a stall of the bazaar. With no name, it opens the first stall. */

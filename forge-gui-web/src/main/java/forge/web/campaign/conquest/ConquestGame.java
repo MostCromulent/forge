@@ -31,7 +31,6 @@ import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
-import forge.util.IHasForgeLog;
 import forge.util.Localizer;
 import forge.web.campaign.Campaign;
 import forge.web.deck.CardCatalog;
@@ -45,7 +44,6 @@ import forge.web.protocol.Commands.Handler;
 import forge.web.protocol.ConquestProtocol.*;
 import forge.web.protocol.FromBrowser.*;
 import forge.web.protocol.ToBrowser.*;
-import org.apache.commons.lang3.EnumUtils;
 
 import java.io.File;
 import java.util.ArrayDeque;
@@ -55,10 +53,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 
 /** Planar Conquest as one session plays it: the saves, the map, the party and its decks, the Aether, planeswalking and the battles. The conquest itself is Forge's, with one per process, so this class holds only what the session knows that the save does not. */
-public final class ConquestGame implements Campaign, IHasForgeLog {
+public final class ConquestGame implements Campaign {
     private ConquestLocation selection;
     /** The result of the game just ended, while its match is still open. */
     private volatile CampaignResult result;
@@ -332,7 +331,7 @@ public final class ConquestGame implements Campaign, IHasForgeLog {
         String art = null;
         if (s.cards() != null) {
             cards = s.cards().stream().map(r -> new PackCard(r.getCard().getName(), r.getCard().getImageKey(false),
-                    r.getCard().getRarity().name(), r.getReplacementShards())).toList();
+                    r.getCard().getRarity(), r.getReplacementShards())).toList();
             if (s.chaos()) {
                 pack = ((ConquestChaosBattle) battle).getWorldName();
             } else {
@@ -500,12 +499,8 @@ public final class ConquestGame implements Campaign, IHasForgeLog {
         final ConquestData data = model();
         final ConquestAether.Filter start = ConquestAether.Filter.startingFor(data.getSelectedCommander());
         // A query with no type is the first of a visit, so it uses the filters mobile starts with
-        final boolean first = q.type() == null || q.type().isEmpty();
-        final ConquestAether.Filter filter = first ? start : new ConquestAether.Filter(
-                ColorSet.fromNames((q.colors() == null ? "" : q.colors()).toCharArray()),
-                EnumUtils.getEnum(TypeFilter.class, q.type(), start.type()),
-                EnumUtils.getEnum(RarityFilter.class, q.rarity(), start.rarity()),
-                EnumUtils.getEnum(CMCFilter.class, q.cmc(), start.cmc()));
+        final ConquestAether.Filter filter = q.type() == null ? start : new ConquestAether.Filter(ColorSet.fromNames(q.colors().toCharArray()),
+                q.type(), Objects.requireNonNullElse(q.rarity(), start.rarity()), Objects.requireNonNullElse(q.cmc(), start.cmc()));
         PaperCard pulled = null;
         String problem = null;
         if (q.pull()) {
@@ -539,9 +534,9 @@ public final class ConquestGame implements Campaign, IHasForgeLog {
         }
         return new ConquestAetherState(pools.locked().size(), pools.filtered().size(), pools.strict().size(),
                 List.of(byRarity[0], byRarity[1], byRarity[2], byRarity[3]), ConquestAether.cost(pools, filter), types, rarities, cmcs,
-                CardCatalog.wubrg(filter.colors()), filter.type().name(), filter.rarity().name(), filter.cmc().name(),
+                CardCatalog.wubrg(filter.colors()), filter.type(), filter.rarity(), filter.cmc(),
                 CardCatalog.wubrg(data.getSelectedCommander().getCard().getRules().getColorIdentity()),
-                pulled == null ? null : new PackCard(pulled.getName(), pulled.getImageKey(false), pulled.getRarity().name(), 0),
+                pulled == null ? null : new PackCard(pulled.getName(), pulled.getImageKey(false), pulled.getRarity(), 0),
                 problem);
     }
 
@@ -954,11 +949,7 @@ public final class ConquestGame implements Campaign, IHasForgeLog {
             // The wheel belongs to the conquest, not to a game, so this cheat is not one of DevMode's
             .on(DevConquestWheel.class, (c, ch, w) -> {
                 if (c.host().session().hosting() && FModel.getPreferences().getPrefBoolean(FPref.DEV_MODE_ENABLED)) {
-                    try {
-                        c.game().nextWheel = w.outcome() == null || w.outcome().isEmpty() ? null : ChaosWheelOutcome.valueOf(w.outcome());
-                    } catch (final IllegalArgumentException e) {
-                        netLog.warn("Not a wheel outcome: {}", w.outcome());
-                    }
+                    c.game().nextWheel = w.outcome();
                 }
             });
 

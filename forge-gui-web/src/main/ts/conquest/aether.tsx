@@ -8,7 +8,7 @@ import { PricedButton } from '../campaign/trade';
 import { ColourToggles, Pip, Pips } from '../symbols';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { ConquestAetherState, ConquestOption, PackCard } from '../protocol';
+import type { CMCFilter, ConquestAetherState, ConquestOption, PackCard, RarityFilter, TypeFilter } from '../protocol';
 import { t, formatNumber, type TextKey } from '../text';
 import { reducedMotion } from '../dom';
 
@@ -23,7 +23,7 @@ export function Aether({ model, actions }: { model: Model; actions: Actions }) {
   const [recent, setRecent] = useState<PackCard[]>([]);
   /** The pulled card the player sent to the collection. The stage shows the orb again until the next pull. */
   const [sent, setSent] = useState<PackCard | null>(null);
-  useEffect(() => { actions.conquestAether({ colors: '', type: '', rarity: '', cmc: '', pull: false }); }, []);
+  useEffect(() => { actions.conquestAether({ colors: '', pull: false }); }, []);
   useEffect(() => { if (a?.pulled) setRecent(r => [a.pulled!, ...r].slice(0, MOST_RECENT)); }, [a?.pulled]);
   // Each pull is counted in the render that first shows it, so its animation starts with the new card. A card shown before it fades out under it
   const shown = useRef<PackCard | null>(null);
@@ -46,9 +46,9 @@ export function Aether({ model, actions }: { model: Model; actions: Actions }) {
           <h4>{t('lblColor')}<span>{t('lblWebConquestPlayableIn')} <span class="pips">{a.commanderColors ? <Pips colors={a.commanderColors} /> : <Pip letter="C" />}</span></span></h4>
           <ColourToggles label={t('lblColor')} pressed={c => a.colors.includes(c)} toggle={toggle} />
         </div>
-        <Options title={t('lblType')} options={a.types} chosen={a.type} pick={type => ask({ type })} />
-        <Options title={t('lblRarity')} options={a.rarities} chosen={a.rarity} pick={rarity => ask({ rarity })} />
-        <Options title={t('lblCMC')} options={a.cmcs} chosen={a.cmc} pick={cmc => ask({ cmc })} two />
+        <Options title={t('lblType')} options={a.types} chosen={a.type} pick={type => ask({ type: type as TypeFilter })} />
+        <Options title={t('lblRarity')} options={a.rarities} chosen={a.rarity} pick={rarity => ask({ rarity: rarity as RarityFilter })} />
+        <Options title={t('lblCMC')} options={a.cmcs} chosen={a.cmc} pick={cmc => ask({ cmc: cmc as CMCFilter })} two />
       </aside>
       <div class="cq-ae-stage">
         {card

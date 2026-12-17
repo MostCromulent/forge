@@ -26,7 +26,6 @@ import forge.gamemodes.quest.QuestUtil;
 import forge.gamemodes.quest.QuestWinLoseController;
 import forge.gamemodes.quest.QuestWorld;
 import forge.gamemodes.quest.StartingPoolPreferences;
-import forge.gamemodes.quest.StartingPoolPreferences.PoolType;
 import forge.gamemodes.quest.StartingPoolType;
 import forge.gamemodes.quest.bazaar.IQuestBazaarItem;
 import forge.gamemodes.quest.bazaar.QuestItemBasic;
@@ -261,8 +260,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
 
     /** The form's answers in the form the shared rules take. Null for a pool type the form does not offer. */
     private static NewQuestRules.Choices choices(final QuestCreate c) {
-        final StartingPoolType pool = poolType(c.pool());
-        if (pool == null || pool == StartingPoolType.CustomFormat) {
+        if (c.pool() == null || c.pool() == StartingPoolType.CustomFormat) {
             return null;
         }
         final List<Byte> colours = new ArrayList<>();
@@ -272,17 +270,11 @@ public final class QuestGame implements Campaign, IHasForgeLog {
                 colours.add(MagicColor.WUBRGC[i]);
             }
         }
-        PoolType distribution;
-        try {
-            distribution = PoolType.valueOf(c.poolType());
-        } catch (final IllegalArgumentException | NullPointerException e) {
-            distribution = PoolType.BALANCED;
-        }
         return new NewQuestRules.Choices(cleanName(c.name()), Math.max(0, Math.min(DIFFICULTIES.length - 1, c.difficulty())),
-                c.fantasy() ? QuestMode.Fantasy : QuestMode.Classic, c.commander(), c.commander() ? NewQuestRules.COMMANDER_WORLD : c.world(), pool,
-                format(c.format()), startingDeck(pool, c.precon(), c.savedDeck()),
-                new StartingPoolPreferences(distribution, colours, c.artifacts(), c.completeSet(), c.duplicates(), Math.max(0, c.boosters())),
-                poolType(c.prizes()), format(c.prizeFormat()), c.allowUnlocks());
+                c.mode(), c.commander(), c.commander() ? NewQuestRules.COMMANDER_WORLD : c.world(), c.pool(),
+                format(c.format()), startingDeck(c.pool(), c.precon(), c.savedDeck()),
+                new StartingPoolPreferences(c.poolType(), colours, c.artifacts(), c.completeSet(), c.duplicates(), Math.max(0, c.boosters())),
+                c.prizes(), format(c.prizeFormat()), c.allowUnlocks());
     }
 
     private static GameFormat format(final String name) {
@@ -315,14 +307,6 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         final boolean needsDeck = c.pool() == StartingPoolType.Precon || c.pool() == StartingPoolType.DraftDeck
                 || c.pool() == StartingPoolType.SealedDeck || c.pool() == StartingPoolType.Cube;
         return needsDeck && c.deck() == null && (world == null || world.getFormat() == null) ? Localizer.getInstance().getMessage("lbldckStartPool") : null;
-    }
-
-    private static StartingPoolType poolType(final String name) {
-        try {
-            return name == null ? null : StartingPoolType.valueOf(name);
-        } catch (final IllegalArgumentException e) {
-            return null;
-        }
     }
 
     @Override

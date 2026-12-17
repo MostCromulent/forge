@@ -3,7 +3,7 @@ import { Pick, StepForm, anyOf, useRoll, type Step, type Ticket } from '../stepf
 import { ColourToggles, toggled } from '../symbols';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { QuestOptions } from '../protocol';
+import type { PoolType, QuestOptions, StartingPoolType } from '../protocol';
 import { ICONS, Icon } from '../icons';
 import { GeneratedBadge, generated } from './duels';
 import type { ComponentChildren } from 'preact';
@@ -11,33 +11,34 @@ import { artUrl } from '../images';
 import { t, formatNumber, type TextKey } from '../text';
 
 /** How the starting pool's cards are chosen, matching mobile's four buttons. */
-interface Distribution { poolType: string; colors: string; artifacts: boolean; completeSet: boolean; duplicates: boolean; boosters: number }
+interface Distribution { poolType: PoolType; colors: string; artifacts: boolean; completeSet: boolean; duplicates: boolean; boosters: number }
 
 interface NewValue {
   difficulty?: number;
   fantasy?: boolean;
   commander?: boolean;
   world?: string;
-  pool?: string;
+  pool?: StartingPoolType;
   /** The pool's own choice: a format, a precon or a saved deck, by name. */
   choice?: string;
   distribution?: Distribution;
   /** "same" to match the starting pool, otherwise a pool type. */
-  prizes?: string;
+  prizes?: StartingPoolType | 'same';
   prizeFormat?: string;
   allowUnlocks?: boolean;
 }
 
 /** Mobile's pool types, without its custom set chooser. */
-const POOLS: [string, TextKey][] = [['Complete', 'lblUnrestricted'], ['Sanctioned', 'lblSanctionedFormat'], ['Casual', 'lblCasualOrArchivedFormat'],
+type FormPool = Exclude<StartingPoolType, 'CustomFormat'>;
+const POOLS: [FormPool, TextKey][] = [['Complete', 'lblUnrestricted'], ['Sanctioned', 'lblSanctionedFormat'], ['Casual', 'lblCasualOrArchivedFormat'],
   ['Precon', 'lblEventOrStartDeck'], ['SealedDeck', 'lblMySealedDeck'], ['DraftDeck', 'lblMyDraftDeck'], ['Cube', 'lblPredefinedCube']];
-const PRIZES: [string, TextKey][] = [['same', 'lblSameAsStartingPool'], ['Complete', 'lblUnrestricted'], ['Sanctioned', 'lblSanctionedFormat'],
+const PRIZES: [StartingPoolType | 'same', TextKey][] = [['same', 'lblSameAsStartingPool'], ['Complete', 'lblUnrestricted'], ['Sanctioned', 'lblSanctionedFormat'],
   ['Casual', 'lblCasualOrArchivedFormat']];
-const DISTRIBUTIONS: [string, TextKey][] = [['BALANCED', 'lblBalanced'], ['RANDOM', 'lblTrueRandom'], ['RANDOM_BALANCED', 'lblSurpriseMe'],
+const DISTRIBUTIONS: [PoolType, TextKey][] = [['BALANCED', 'lblBalanced'], ['RANDOM', 'lblTrueRandom'], ['RANDOM_BALANCED', 'lblSurpriseMe'],
   ['BOOSTERS', 'lblBoosters']];
-const DISTRIBUTION_LINES: Record<string, TextKey> = { BALANCED: 'lblradBalanced', RANDOM: 'lblradRandom', RANDOM_BALANCED: 'lblradSurpriseMe',
+const DISTRIBUTION_LINES: Record<PoolType, TextKey> = { BALANCED: 'lblradBalanced', RANDOM: 'lblradRandom', RANDOM_BALANCED: 'lblradSurpriseMe',
   BOOSTERS: 'lblradBoosters' };
-const POOL_LINES: Record<string, TextKey> = { Complete: 'lblWebQuestPoolCompleteLine', Sanctioned: 'lblWebQuestPoolSanctionedLine',
+const POOL_LINES: Record<FormPool, TextKey> = { Complete: 'lblWebQuestPoolCompleteLine', Sanctioned: 'lblWebQuestPoolSanctionedLine',
   Casual: 'lblWebQuestPoolCasualLine', Precon: 'lblWebQuestPoolPreconLine', SealedDeck: 'lblWebQuestPoolSealedLine', DraftDeck: 'lblWebQuestPoolDraftLine',
   Cube: 'lblWebQuestPoolCubeLine' };
 const COMMANDER_WORLD = 'Random Commander';
@@ -164,7 +165,7 @@ export function NewQuest({ model, actions }: { model: Model; actions: Actions })
     const d = value.distribution;
     const pool = ownSets(value) ? 'Complete' : value.pool!;
     actions.questCreate({
-      name: name.trim(), difficulty: value.difficulty!, fantasy: !!value.fantasy, commander: !!value.commander,
+      name: name.trim(), difficulty: value.difficulty!, mode: value.fantasy ? 'Fantasy' : 'Classic', commander: !!value.commander,
       world: worldOf(value)!, pool,
       format: pool === 'Sanctioned' || pool === 'Casual' ? value.choice : undefined, precon: pool === 'Precon' ? value.choice : undefined,
       savedDeck: fromDeck(pool) && pool !== 'Precon' ? value.choice : undefined,

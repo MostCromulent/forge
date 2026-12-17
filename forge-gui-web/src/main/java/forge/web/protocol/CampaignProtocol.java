@@ -1,5 +1,6 @@
 package forge.web.protocol;
 
+import forge.card.CardRarity;
 import forge.web.protocol.ToBrowser.CatalogueRow;
 import forge.web.protocol.MessageJson.Command;
 import forge.web.protocol.MessageJson.Message;
@@ -118,7 +119,7 @@ public final class CampaignProtocol {
     }
 
     /** A card from a booster. shards is what a duplicate was turned into, or 0 for a new card. */
-    public record PackCard(String name, String image, String rarity, int shards) {
+    public record PackCard(String name, String image, CardRarity rarity, int shards) {
     }
 
     /** One step a reward shows. kind is the mode's name for it, and icon is the balance it pays into. MESSAGE and CARDS steps carry their own text. outcome "lost" marks cards lost to ante.

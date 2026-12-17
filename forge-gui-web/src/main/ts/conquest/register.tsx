@@ -2,7 +2,7 @@ import { ui } from '../ui';
 import { registerMode } from '../campaign/modes';
 import { Conquest } from './conquest';
 import type { Model } from '../model';
-import type { ConquestAetherState, ConquestOptions, ConquestParty, ConquestPlanes, ConquestSaves, ConquestState } from '../protocol';
+import type { ChaosWheelOutcome, ConquestAetherQuery, ConquestAetherState, ConquestOptions, ConquestParty, ConquestPlanes, ConquestSaves, ConquestState } from '../protocol';
 
 export type ConquestTab = 'map' | 'aether' | 'party' | 'collection' | 'planes' | 'stats';
 
@@ -38,12 +38,12 @@ interface ConquestActions {
   /** Starts the battle for the event at the player's current place. */
   conquestBattle(): void;
   /** Dev mode: sets where the next Chaos Wheel stops. */
-  devConquestWheel(outcome: string): void;
+  devConquestWheel(outcome?: ChaosWheelOutcome): void;
   /** Requests the choices for a new conquest. These are the planes, a plane's commanders, or a commander's planeswalkers. */
   conquestOptions(plane?: string, commander?: string): void;
   conquestCreate(c: { name: string; plane: string; commander: string; planeswalker: string }): void;
-  /** Requests the Aether's cards under these filters. With pull, it spends shards for a card. An empty type requests the filters a visit starts with. */
-  conquestAether(q: { colors: string; type: string; rarity: string; cmc: string; pull: boolean }): void;
+  /** Requests the Aether's cards under these filters. With pull, it spends shards for a card. No type requests the filters a visit starts with. */
+  conquestAether(q: Omit<ConquestAetherQuery, 't'>): void;
   conquestPlanes(): void;
   /** Travels to a plane. With unlock, it first spends emblems to unlock the plane. */
   conquestPlaneswalk(plane: string, unlock: boolean): void;

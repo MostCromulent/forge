@@ -1,5 +1,9 @@
 package forge.web.protocol;
 
+import forge.gamemodes.planarconquest.ConquestEvent.ChaosWheelOutcome;
+import forge.gamemodes.planarconquest.ConquestUtil.CMCFilter;
+import forge.gamemodes.planarconquest.ConquestUtil.RarityFilter;
+import forge.gamemodes.planarconquest.ConquestUtil.TypeFilter;
 import forge.web.protocol.CampaignProtocol.PackCard;
 import forge.web.protocol.MessageJson.Command;
 import forge.web.protocol.MessageJson.Message;
@@ -24,9 +28,9 @@ public final class ConquestProtocol {
     public record ConquestSelect(int region, int row, int col) {
     }
 
-    /** The Aether's filters. An empty type asks for the starting filters of a visit. pull spends the shards to take a card. */
+    /** The Aether's filters, with colors as WUBRG letters. Null filters ask for the starting filters of a visit. pull spends the shards to take a card. */
     @Command("conquestAether")
-    public record ConquestAetherQuery(String colors, String type, String rarity, String cmc, boolean pull) {
+    public record ConquestAetherQuery(String colors, @Nullable TypeFilter type, @Nullable RarityFilter rarity, @Nullable CMCFilter cmc, boolean pull) {
     }
 
     /** Travels to an unlocked plane. With unlock, it first spends the emblems to unlock the plane. */
@@ -55,9 +59,9 @@ public final class ConquestProtocol {
     public record ConquestWalker(String planeswalker) {
     }
 
-    /** Dev mode: the outcome the next wheel stops on. It is a ChaosWheelOutcome name, or empty for a random outcome. */
+    /** Dev mode: the outcome the next wheel stops on, or null for a random outcome. */
     @Command("devConquestWheel")
-    public record DevConquestWheel(String outcome) {
+    public record DevConquestWheel(@Nullable ChaosWheelOutcome outcome) {
     }
 
     /** The saved conquests, and the one played last. */
@@ -125,7 +129,7 @@ public final class ConquestProtocol {
     /** strict counts the cards of exactly the rarity asked for. Nothing can be pulled when it is 0. cost is 0 when nothing matches. */
     @Message("conquestAether")
     public record ConquestAetherState(int locked, int matching, int strict, List<Integer> byRarity, int cost, List<ConquestOption> types,
-            List<ConquestOption> rarities, List<ConquestOption> cmcs, String colors, String type, String rarity, String cmc,
+            List<ConquestOption> rarities, List<ConquestOption> cmcs, String colors, TypeFilter type, RarityFilter rarity, CMCFilter cmc,
             String commanderColors, @Nullable PackCard pulled, @Nullable String problem) {
     }
 
