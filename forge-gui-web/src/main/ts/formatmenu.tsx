@@ -115,7 +115,6 @@ export function FormatMenu({ groups, chosen, pick, blocked, explain, none, statu
           <h5>{shown.name}</h5>
           <p class="desc">{shown.desc}</p>
           <div class="facts">{[deckFact(shown), ...shown.facts].filter(x => x != null).map(x => <span key={x} class="fact">{x}</span>)}</div>
-          {shown.play && <p class="format-play"><b>{t('lblWebMatchBarInMatch')}</b> {shown.play}</p>}
           {status?.(shown)?.note && <p class="format-status">{status(shown)!.note}</p>}
         </div>
       )}
