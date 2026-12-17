@@ -842,11 +842,6 @@ public class ConquestSessionTest extends WebHubTest {
         final JsonObject saved = host.awaitMatching("campaignPrefs", p -> !p.has("problem"), "a good value was refused");
         Assert.assertEquals(saved.getAsJsonArray("rows").size(), 20);
         Assert.assertEquals(new forge.gamemodes.planarconquest.ConquestPreferences().getPrefInt(CQPref.AETHER_BASE_PULL_COST), pull + 50);
-
-        send(host, TestBrowser.action("campaignPrefsReset"));
-        host.awaitMatching("campaignPrefs", p -> true, "the reset did not answer");
-        Assert.assertEquals(prefs.getPrefInt(CQPref.AETHER_BASE_PULL_COST), Integer.parseInt(CQPref.AETHER_BASE_PULL_COST.getDefault()));
-        Assert.assertEquals(prefs.getPref(CQPref.CURRENT_CONQUEST), current, "the reset forgot which conquest is current");
     }
 
     // Fails if a name containing a path finds a folder outside the saves. A delete would then remove that folder

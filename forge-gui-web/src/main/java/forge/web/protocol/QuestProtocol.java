@@ -165,7 +165,7 @@ public final class QuestProtocol {
      * why says why it cannot be bought yet, and is null when it can or when it is owned at its highest level. pays is what the stall pays for it, or -1 for an item that is bought.
      */
     public record QuestItemRow(String name, String description, @Nullable String icon, @Nullable String card, int price, int level, int maxLevel,
-            @Nullable String now, @Nullable String next, @Nullable String upgrade, @Nullable String why, int pays) {
+            @Nullable String now, @Nullable String next, @Nullable String upgrade, int pays) {
     }
 
     /** The bazaar: its stalls, the one open, and what that stall sells. */

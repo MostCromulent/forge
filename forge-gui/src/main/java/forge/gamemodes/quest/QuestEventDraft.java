@@ -337,6 +337,10 @@ public class QuestEventDraft implements IQuestEvent {
                 FModel.getQuest().getCards().addAllCards(prizes.individualCards);
             }
 
+            if (place == 1) {
+                FModel.getQuest().getAchievements().addDraftToken();
+            }
+
             return prizes;
 
         }

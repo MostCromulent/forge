@@ -3,11 +3,11 @@ package forge.web.campaign.quest;
 import com.google.common.primitives.Doubles;
 import com.google.common.primitives.Ints;
 import forge.card.CardEdition;
-import forge.card.CardType;
 import forge.card.MagicColor;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
+import forge.deck.DeckProxy;
 import forge.deck.DeckSection;
 import forge.game.GameFormat;
 import forge.game.GameType;
@@ -27,8 +27,6 @@ import forge.gamemodes.quest.QuestWinLoseController;
 import forge.gamemodes.quest.QuestWorld;
 import forge.gamemodes.quest.StartingPoolPreferences;
 import forge.gamemodes.quest.StartingPoolType;
-import forge.gamemodes.quest.bazaar.IQuestBazaarItem;
-import forge.gamemodes.quest.bazaar.QuestItemBasic;
 import forge.gamemodes.quest.bazaar.QuestItemType;
 import forge.gamemodes.quest.bazaar.QuestPetController;
 import forge.gamemodes.quest.data.DeckConstructionRules;
@@ -74,7 +72,6 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -305,7 +302,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         final List<QuestDeckRow> rows = new ArrayList<>();
         for (final Deck deck : quest().getMyDecks()) {
             final CardPool side = deck.get(DeckSection.Sideboard);
-            rows.add(new QuestDeckRow(deck.getName(), face(deck), DeckFacts.colors(deck), deck.getMain().countAll(), side == null ? 0 : side.countAll(),
+            rows.add(new QuestDeckRow(deck.getName(), cover(deck), DeckFacts.colors(deck), deck.getMain().countAll(), side == null ? 0 : side.countAll(),
                     QuestUtil.getDeckConformanceProblemsBeforeGame(deck), deck.getName().equals(current)));
         }
         rows.sort(Comparator.comparing(QuestDeckRow::name, String.CASE_INSENSITIVE_ORDER));
@@ -356,7 +353,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
             // The random opponent is a surprise, so none of its deck is shown
             final boolean random = !duel.showDifficulty();
             rows.add(new QuestDuelRow(i, duel.getTitle(), random ? 0 : duel.getDifficulty().ordinal() + 1, description(duel.getDescription()),
-                    random ? "" : DeckFacts.colors(duel.getEventDeck()), random ? null : face(duel.getEventDeck()), random));
+                    random ? "" : DeckFacts.colors(duel.getEventDeck()), random ? null : cover(duel.getEventDeck()), random));
         }
         final QuestAchievements record = quest.getAchievements();
         final boolean fantasy = quest.getMode() == QuestMode.Fantasy;
@@ -444,21 +441,10 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         return lengths;
     }
 
-    /** The picture of a deck or duel: the deck's creature with the highest mana value, or else its first spell. */
-    private static String face(final Deck deck) {
-        PaperCard best = null;
-        PaperCard firstSpell = null;
-        for (final PaperCard card : deck.getMain().toFlatList()) {
-            final CardType type = card.getRules().getType();
-            if (firstSpell == null && !type.isLand()) {
-                firstSpell = card;
-            }
-            if (type.isCreature() && (best == null || card.getRules().getManaCost().getCMC() > best.getRules().getManaCost().getCMC())) {
-                best = card;
-            }
-        }
-        final PaperCard face = best != null ? best : firstSpell;
-        return face == null ? null : face.getImageKey(false);
+    /** The card the deck lists show for a deck. */
+    private static String cover(final Deck deck) {
+        final PaperCard card = new DeckProxy(deck, null, null, null).getCoverCard();
+        return card == null ? null : card.getImageKey(false);
     }
 
     CampaignBar bar() {
@@ -503,7 +489,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
                 continue;
             }
             rows.add(new QuestChallengeRow(c.getId(), c.getTitle(), c.getDifficulty() == null ? 0 : c.getDifficulty().ordinal() + 1,
-                    description(c.getDescription()), face(c.getEventDeck()), c.getAILife(), c.getHumanLife(), c.getCreditsReward(),
+                    description(c.getDescription()), cover(c.getEventDeck()), c.getAILife(), c.getHumanLife(), c.getCreditsReward(),
                     c.getCardRewardList() == null ? List.of() : c.getCardRewardList().stream().map(InventoryItem::getName).toList(),
                     c.isRepeatable(), c.getHumanExtraCards(), c.getAiExtraCards(), c.getHumanDeck() != null));
         }
@@ -548,13 +534,9 @@ public final class QuestGame implements Campaign, IHasForgeLog {
 
     /** Leaves a tournament whose draft was not finished, as desktop does. The fee is refunded and the tournament is no longer offered. */
     private void cancelDraft() {
-        final QuestEventDraft draft = quest().getAchievements().getCurrentDraft();
-        if (draft == null) {
-            return;
+        if (quest().getAchievements().getCurrentDraft() != null) {
+            QuestDraftUtils.cancelDraft();
         }
-        quest().getAssets().addCredits(draft.getEntryFee());
-        quest().getAchievements().deleteDraft(draft);
-        quest().save();
     }
 
     /** Keeps a tournament's finished draft the way Quest does, and returns the storage its deck is built in. */
@@ -658,7 +640,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         quest().save();
         view = new RecordedWinLoseView(() -> quest().getAssets().getCredits(), FSkinProp.ICO_QUEST_COINSTACK.name());
         controller = null;
-        final String face = face(duel.getEventDeck());
+        final String face = cover(duel.getEventDeck());
         host.startMatch("quest", quest().getName(), () -> {
             final PreparedMatch match = QuestUtil.prepareGame();
             match.players().get(1).getPlayer().setAvatarCardImageKey(face);
@@ -782,59 +764,25 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         final QuestAchievements record = quest.getAchievements();
         final QuestAssets assets = quest.getAssets();
         final Localizer l = Localizer.getInstance();
-        final boolean fantasy = quest.getMode() == QuestMode.Fantasy;
         final List<Figure> figures = new ArrayList<>(List.of(
                 new Figure(l.getMessage("lblWins"), record.getWin(), null, null),
                 new Figure(l.getMessage("lblLosses"), record.getLost(), null, null),
                 new Figure(l.getMessage("lblWinStreak"), record.getWinStreakCurrent(), null, null),
                 new Figure(l.getMessage("lblWebQuestBestStreak"), record.getWinStreakBest(), null, null),
                 new Figure(l.getMessage("lblCredits"), (int) Math.min(Integer.MAX_VALUE, assets.getCredits()), null, null)));
-        if (fantasy) {
+        if (quest.getMode() == QuestMode.Fantasy) {
             figures.add(new Figure(l.getMessage("lblLife"), assets.getLife(quest.getMode()), null, null));
         }
-        figures.add(new Figure(l.getMessage("lblCards"), assets.getCardPool().countAll(), null, null));
-        final int rankUp = FModel.getQuestPreferences().getPrefInt(DifficultyPrefs.WINS_RANKUP, record.getDifficulty());
-        figures.add(new Figure(l.getMessage("lblWebQuestWinsToLevel"), rankUp - record.getWin() % rankUp, null, null));
-        final List<StatTable> tables = new ArrayList<>();
         final List<List<String>> placings = new ArrayList<>();
         for (int place = 1; place <= PLACES.length; place++) {
             placings.add(List.of(l.getMessage(PLACES[place - 1]), String.valueOf(record.getWinsForPlace(place))));
         }
-        tables.add(new StatTable(List.of(l.getMessage("lblPastResults"), l.getMessage("lblWebQuestTimesHead")), placings));
-        if (fantasy) {
-            tables.add(new StatTable(List.of(l.getMessage("lblBazaar"), l.getMessage("lblWebQuestLevelHead")), owned(quest)));
-        }
-        return new CampaignStats(l.getMessage("lblQuestStatistics"), figures, tables, List.of(), null, null);
+        return new CampaignStats(l.getMessage("lblQuestStatistics"), figures,
+                List.of(new StatTable(List.of(l.getMessage("lblPastResults"), l.getMessage("lblWebQuestTimesHead")), placings)), List.of(), null, null);
     }
 
     private static final String[] PLACES = {"lbl1stPlace", "lbl2ndPlace", "lbl3rdPlace", "lbl4thPlace"};
 
-    /** The bazaar items and pets the quest owns, each with its level and highest level. An item missing from every stall is at its highest level. */
-    private static List<List<String>> owned(final QuestController quest) {
-        final QuestAssets assets = quest.getAssets();
-        final Map<QuestItemType, Integer> most = new HashMap<>();
-        for (final String stall : quest.getBazaar().getStallNames()) {
-            for (final IQuestBazaarItem item : quest.getBazaar().getItems(quest, stall)) {
-                if (item instanceof QuestItemBasic basic) {
-                    most.put(basic.getItemType(), basic.getMaxLevel());
-                }
-            }
-        }
-        final Localizer l = Localizer.getInstance();
-        final List<List<String>> rows = new ArrayList<>();
-        for (final QuestItemType type : QuestItemType.values()) {
-            if (assets.hasItem(type)) {
-                final int level = assets.getItemLevel(type);
-                rows.add(List.of(type.getKey(), l.getMessage("lblWebQuestLevelOf", level, most.getOrDefault(type, level))));
-            }
-        }
-        for (int slot = 0; slot < QuestController.MAX_PET_SLOTS; slot++) {
-            for (final QuestPetController pet : quest.getPetsStorage().getAvaliablePets(slot, assets)) {
-                rows.add(List.of(pet.getName(), l.getMessage("lblWebQuestLevelOf", assets.getPetLevel(pet.getSaveFileKey()), pet.getMaxLevel())));
-            }
-        }
-        return rows;
-    }
 
     /** A preference as desktop's page lists it, by the keys of its label and group. column is the difficulty that a per-difficulty value belongs to. */
     private record PrefField(QPref pref, String label, String group, String column) {
@@ -877,10 +825,8 @@ public final class QuestGame implements Campaign, IHasForgeLog {
                 {QPref.SHOP_SELLING_PERCENTAGE_BASE, "lblCardSalePercentageBase"}, {QPref.SHOP_SELLING_PERCENTAGE_MAX, "lblCardSalePercentageCap"},
                 {QPref.SHOP_MAX_SELLING_PRICE, "lblCardSalePriceCap"}, {QPref.SHOP_WINS_FOR_NO_SELL_LIMIT, "lblWinstoUncapSalePrice"},
                 {QPref.PLAYSET_SIZE, "lblPlaysetSize"}, {QPref.PLAYSET_BASIC_LAND_SIZE, "lblPlaysetSizeBasicLand"},
-                {QPref.PLAYSET_ANY_NUMBER_SIZE, "lblPlaysetSizeAnyNumber"}, {QPref.ITEM_LEVEL_RESTRICTION, "lblItemLevelRestriction"},
-                {QPref.FOIL_FILTER_DEFAULT, "lblFoilfilterAlwaysOn"}, {QPref.RATING_FILTER_DEFAULT, "lblRatingsfilterAlwaysOn"}});
-        add(fields, "lblDraftTournaments", new Object[][] {{QPref.SIMULATE_AI_VS_AI_RESULTS, "lblSimulateAIvsAIResults"},
-                {QPref.WINS_NEW_DRAFT, "lblWinsforNewDraft"}, {QPref.WINS_ROTATE_DRAFT, "lblWinsperDraftRotation"},
+                {QPref.PLAYSET_ANY_NUMBER_SIZE, "lblPlaysetSizeAnyNumber"}, {QPref.ITEM_LEVEL_RESTRICTION, "lblItemLevelRestriction"}});
+        add(fields, "lblDraftTournaments", new Object[][] {{QPref.WINS_NEW_DRAFT, "lblWinsforNewDraft"}, {QPref.WINS_ROTATE_DRAFT, "lblWinsperDraftRotation"},
                 {QPref.DRAFT_ROTATION, "lblRotationType"}});
         return List.copyOf(fields);
     }
@@ -901,7 +847,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
                     f.column() == null ? null : l.getMessage(f.column())));
         }
         // Neither desktop nor mobile resets Quest's preferences
-        return new CampaignPrefs(l.getMessage("lblQuestPreferences"), rows, l.getMessage("lblWebQuestPrefsShared"), problem, false);
+        return new CampaignPrefs(l.getMessage("lblQuestPreferences"), rows, l.getMessage("lblWebQuestPrefsShared"), problem);
     }
 
     /** Checked as desktop checks it. Two values are decimals and are stored as given. The rest are whole numbers that Quest validates. */

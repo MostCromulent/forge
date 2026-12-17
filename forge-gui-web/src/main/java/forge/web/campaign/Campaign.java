@@ -182,9 +182,6 @@ public interface Campaign {
         return null;
     }
 
-    default void resetPrefs() {
-    }
-
     /** A command of the mode's own. save is null when none is open. */
     void handle(BrowserChannel channel, Record command, String save, Host host);
 

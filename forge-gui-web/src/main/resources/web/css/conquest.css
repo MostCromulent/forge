@@ -146,10 +146,9 @@ html[data-motion="reduced"] .cq-trail-in.moving * { transition: none; }
 .cq-pick { display: grid; gap: 8px; }
 .cq-pick input { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; color: var(--text); font: inherit; }
 .cq-pick-list { display: grid; grid-auto-rows: max-content; gap: 4px; max-height: 410px; overflow-y: auto; padding: 2px; }
-.cq-pick-row { display: grid; grid-template-columns: 40px minmax(0, 1.3fr) 92px minmax(0, 1fr); align-items: center; gap: 12px; padding: 4px 12px 4px 4px; border-radius: 8px; background: var(--bg); text-align: left; }
+.cq-pick-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 92px; align-items: center; gap: 12px; padding: 4px 12px 4px 4px; border-radius: 8px; background: var(--bg); text-align: left; }
 .cq-pick-row > i { width: 40px; height: 40px; border-radius: 5px; background: #111 center 20% / cover; }
 .cq-pick-row b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cq-pick-row .r { font-size: 12px; color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cq-pick-row:hover, .cq-pick-row:focus-visible { border-color: var(--accent-2); background: var(--accent-soft); }
 .cq-pick-row:hover b { color: var(--accent-2); }
 .cq-ticket-art { margin: 0 18px 10px; height: 120px; border-radius: 9px; border: 1px solid var(--line); background: #111 center 35% / cover; }

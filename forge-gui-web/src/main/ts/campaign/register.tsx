@@ -33,7 +33,6 @@ interface CampaignActions {
   campaignStats(scope?: string): void;
   campaignPrefs(): void;
   campaignPref(key: string, value: string): void;
-  campaignPrefsReset(): void;
   /** Requests the sizes of the lists a campaign trades between. */
   trading(): void;
   /** Trades the picks out of the list for that source. */
@@ -92,7 +91,6 @@ registerCampaigns({
       campaignStats: scope => send({ t: 'campaignStats', scope }),
       campaignPrefs: () => send({ t: 'campaignPrefs' }),
       campaignPref: (key, value) => send({ t: 'campaignPref', key, value }),
-      campaignPrefsReset: () => send({ t: 'campaignPrefsReset' }),
       trading: () => send({ t: 'trading' }),
       trade: (source, picks) => send({ t: 'trade', source, picks }),
     };

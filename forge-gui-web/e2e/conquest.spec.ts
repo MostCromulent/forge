@@ -224,7 +224,6 @@ test('the Aether, the planes, the statistics and the preferences open', async ({
 
   await page.locator('.camp-tab', { hasText: 'Statistics' }).click();
   await expect(page.locator('.camp-figure')).toHaveCount(8);
-  await expect(page.locator('.camp-tables table').first()).toContainText('1 / 9');
 
   await page.getByRole('button', { name: 'Preferences' }).click();
   await expect(page.locator('.camp-pref')).toHaveCount(20);

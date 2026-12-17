@@ -7,7 +7,6 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 
 import forge.deck.DeckGroup;
-import forge.game.GameType;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.quest.QuestDraftUtils.Mode;
 import forge.gamemodes.quest.QuestEventDraft.QuestDraftFormat;
@@ -148,7 +147,6 @@ public class QuestTournamentController {
 
             if (draft.getPlayerPlacement() == 1) {
                 SOptionPane.showMessageDialog(localizer.getMessage("lblForPlacing") + placement + localizer.getMessage("lblHaveBeAwardToken"), localizer.getMessage("lblBonusToken"), FSkinProp.ICO_QUEST_NOTES);
-                FModel.getQuest().getAchievements().addDraftToken();
             }
 
         }
@@ -412,13 +410,7 @@ public class QuestTournamentController {
     public boolean cancelDraft() {
         if (SOptionPane.showConfirmDialog(localizer.getMessage("lblLeaveDraftConfirm"), localizer.getMessage("lblLeaveDraft") + "?", localizer.getMessage("lblLeave"), localizer.getMessage("lblCancel"), false)) {
             drafting = false;
-
-            QuestController quest = FModel.getQuest();
-            QuestEventDraft draft = quest.getAchievements().getCurrentDraft();
-            quest.getAssets().addCredits(draft.getEntryFee());
-            quest.getAchievements().deleteDraft(draft);
-            quest.save();
-
+            QuestDraftUtils.cancelDraft();
             return true;
         }
         return false;
@@ -427,8 +419,8 @@ public class QuestTournamentController {
     public void startTournament() {
         FModel.getQuest().save();
 
-        final String message = GameType.QuestDraft.getDeckFormat().getDeckConformanceProblem(FModel.getQuest().getAssets().getDraftDeckStorage().get(QuestEventDraft.DECK_NAME).getHumanDeck());
-        if (message != null && FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)) {
+        final String message = QuestDraftUtils.getDeckLegality();
+        if (message != null) {
             SOptionPane.showMessageDialog(localizer.getMessage("lblDeck") + " " + message, localizer.getMessage("lblDeckInvalid"));
             return;
         }

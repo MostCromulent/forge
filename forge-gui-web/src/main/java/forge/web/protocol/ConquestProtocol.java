@@ -78,7 +78,7 @@ public final class ConquestProtocol {
     }
 
     /** A commander or a planeswalker a new conquest may start with. region is the commander's own. */
-    public record ConquestCardOption(String name, String image, String colors, @Nullable String region) {
+    public record ConquestCardOption(String name, String image, String colors) {
     }
 
     /** plane and commander are the ones asked about, so the browser can tell this answer from an older one. */

@@ -2,8 +2,6 @@ package forge.web.campaign.quest;
 
 import forge.StaticData;
 import forge.card.CardEdition;
-import forge.deck.Deck;
-import forge.deck.DeckSection;
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.QuestMode;
 import forge.gamemodes.quest.QuestSpellShop;
@@ -12,7 +10,6 @@ import forge.gamemodes.quest.bazaar.IQuestBazaarItem;
 import forge.gamemodes.quest.bazaar.QuestBazaarManager;
 import forge.gamemodes.quest.bazaar.QuestItemBasic;
 import forge.gamemodes.quest.bazaar.QuestItemPoundFlesh;
-import forge.gamemodes.quest.bazaar.QuestItemZeppelin;
 import forge.gamemodes.quest.bazaar.QuestPetController;
 import forge.gamemodes.quest.bazaar.QuestStallDefinition;
 import forge.gamemodes.quest.data.QuestAssets;
@@ -30,8 +27,6 @@ import forge.web.protocol.ToBrowser.*;
 import java.io.File;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,15 +53,14 @@ final class QuestShop {
         final List<QuestItemRow> items = new ArrayList<>();
         if (open != null) {
             final QuestAssets assets = quest.getAssets();
-            // Owned and locked items are listed too, so a player sees what they have and why the rest waits
-            for (final IQuestBazaarItem item : bazaar.getAllItems(quest, open)) {
-                items.add(itemRow(item, assets, quest));
+            for (final IQuestBazaarItem item : bazaar.getItems(quest, open)) {
+                items.add(itemRow(item, assets));
             }
         }
         return new QuestBazaar(stalls, open, items);
     }
 
-    private static QuestItemRow itemRow(final IQuestBazaarItem item, final QuestAssets assets, final QuestController quest) {
+    private static QuestItemRow itemRow(final IQuestBazaarItem item, final QuestAssets assets) {
         String icon = null;
         String card = null;
         if (item.getIcon(assets) instanceof WebGuiBase.WebSkinImage image) {
@@ -80,22 +74,16 @@ final class QuestShop {
         }
         // The description is written for desktop's label, with line breaks as markup
         final String description = item.getPurchaseDescription(assets).replaceAll("(?i)<br\\s*/?>", "\n").replaceAll("<[^>]+>", "").trim();
-        final Localizer text = Localizer.getInstance();
         if (item instanceof QuestPetController pet) {
             final int level = assets.getPetLevel(pet.getSaveFileKey());
             final boolean trains = level > 0 && level < pet.getMaxLevel();
-            // A pet waits for the quest level to reach its own level (QuestPetController.isAvailableForPurchase)
-            final String why = trains && !item.isAvailableForPurchase(assets, quest) ? text.getMessage("lblWebQuestTrainAtLevel", level) : null;
             // A pet's purchase description repeats its stats. The row sends them as now and next instead
             return new QuestItemRow(item.getPurchaseName(), pet.getDescription(), icon, card, item.getBuyingPrice(assets), level,
-                    pet.getMaxLevel(), pet.getStats(assets), pet.getUpgradedStats(assets), trains ? pet.getUpgradeDescription(assets) : null, why, -1);
+                    pet.getMaxLevel(), pet.getStats(assets), pet.getUpgradedStats(assets), trains ? pet.getUpgradeDescription(assets) : null, -1);
         }
         final QuestItemBasic basic = (QuestItemBasic) item;
-        final int level = assets.getItemLevel(basic.getItemType());
-        final String why = level < basic.getMaxLevel() && !item.isAvailableForPurchase(assets, quest) && item instanceof QuestItemZeppelin
-                ? text.getMessage("lblWebQuestNeedsMap") : null;
         final boolean sold = item instanceof QuestItemPoundFlesh;
-        return new QuestItemRow(item.getPurchaseName(), description, icon, card, item.getBuyingPrice(assets), level, basic.getMaxLevel(), null, null, null, why,
+        return new QuestItemRow(item.getPurchaseName(), description, icon, card, item.getBuyingPrice(assets), assets.getItemLevel(basic.getItemType()), basic.getMaxLevel(), null, null, null,
                 sold ? item.getSellingPrice(assets) : -1);
     }
 
@@ -122,23 +110,8 @@ final class QuestShop {
         return null;
     }
 
-    /** What a card sells for, computed the same way as the shop's own sale. */
-    private static int salePrice(final PaperCard card, final double multiplier) {
-        return Math.max(Math.min((int) (multiplier * QuestSpellShop.getCardValue(card)), QuestGame.quest().getCards().getSellPriceLimit()), 1);
-    }
-
-    /** How many of the quest's decks hold a card, in either section. */
-    private static Map<PaperCard, Integer> decksUsing() {
-        final Map<PaperCard, Integer> using = new HashMap<>();
-        for (final Deck deck : QuestGame.quest().getMyDecks()) {
-            final Set<PaperCard> cards = new HashSet<>();
-            deck.getMain().forEach(e -> cards.add(e.getKey()));
-            if (deck.has(DeckSection.Sideboard)) {
-                deck.get(DeckSection.Sideboard).forEach(e -> cards.add(e.getKey()));
-            }
-            cards.forEach(c -> using.merge(c, 1, Integer::sum));
-        }
-        return using;
+    private static String decksText(final int decks) {
+        return decks == 0 ? null : decks == 1 ? Localizer.getInstance().getMessage("lblWebQuestInOneDeck") : Localizer.getInstance().getMessage("lblWebQuestInDecks", decks);
     }
 
     /** A card's key in a trade: its printing, and whether it is foil. The image key does not show foil, but the price depends on it. */
@@ -178,16 +151,15 @@ final class QuestShop {
         final ItemPool<InventoryItem> stock = QuestGame.quest().getCards().getShopList();
         final ItemPool<PaperCard> owned = QuestGame.quest().getCards().getCardpool();
         // Without this the shop's statics are unset, and every card would sell for 1 credit
-        final double multiplier = QuestSpellShop.updateMultiplier();
-        final Map<PaperCard, Integer> using = shop ? Map.of() : decksUsing();
+        QuestSpellShop.updateMultiplier();
+        QuestSpellShop.updateDecksForEachCard();
         final List<PaperCard> listed = (shop ? cardsIn(stock) : cardsIn(owned)).stream().filter(c -> q.group() == null || q.group().equals(setName(c))).toList();
         final CataloguePage page = CardCatalog.of(listed).query(q.request(), new CardCatalog.Query(q.text(),
                 q.colours(), q.type(), q.filters(), q.sort(), q.offset(), true, null), c -> null, null, name -> 0, c -> shop
                 ? new CardCatalog.Extra(null, QuestSpellShop.getCardValue(c), stock.count(c), owned.count(c),
-                        Localizer.getInstance().getMessage("lblWebQuestSellsFor", salePrice(c, multiplier)), key(c))
-                : new CardCatalog.Extra(QuestGame.quest().getCards().isNew(c) ? Boolean.TRUE : null, salePrice(c, multiplier), owned.count(c), null,
-                        !using.containsKey(c) ? null : using.get(c) == 1 ? Localizer.getInstance().getMessage("lblWebQuestInOneDeck")
-                        : Localizer.getInstance().getMessage("lblWebQuestInDecks", using.get(c)), key(c)));
+                        Localizer.getInstance().getMessage("lblWebQuestSellsFor", QuestSpellShop.getSellPrice(c)), key(c))
+                : new CardCatalog.Extra(QuestGame.quest().getCards().isNew(c) ? Boolean.TRUE : null, QuestSpellShop.getSellPrice(c), owned.count(c), null,
+                        decksText(QuestSpellShop.getDecksUsing(c)), key(c)));
         return page.from(q.source());
     }
 
@@ -210,7 +182,7 @@ final class QuestShop {
         });
         final ItemPool<InventoryItem> extras = QuestSpellShop.extras(ItemPool.createFrom(owned, InventoryItem.class));
         final List<CatalogueRow> extraRows = CardCatalog.rows(cardsIn(extras),
-                c -> new CardCatalog.Extra(null, salePrice(c, multiplier), extras.count(c), null, null, key(c)));
+                c -> new CardCatalog.Extra(null, QuestSpellShop.getSellPrice(c), extras.count(c), null, null, key(c)));
         // The sets of every card in either list, for the set filter
         final Set<String> sets = new TreeSet<>();
         cardsIn(stock).forEach(c -> sets.add(setName(c)));

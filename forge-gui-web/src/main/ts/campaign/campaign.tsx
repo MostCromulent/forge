@@ -415,7 +415,6 @@ export function Prefs({ model, actions, close }: { model: Model; actions: Action
         </div>
         <footer>
           <span class={p.problem ? 'camp-warn' : 'muted'}>{p.problem ?? p.note}</span>
-          {p.canReset && <button onClick={() => { setTyped({}); setLast(null); actions.campaignPrefsReset(); }}>{t('lblReset')}</button>}
           <button class="primary" onClick={close}>{t('lblOK')}</button>
         </footer>
       </div>

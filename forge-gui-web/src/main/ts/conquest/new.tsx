@@ -183,7 +183,6 @@ function CardPick({ rows, pick }: { rows: ConquestCardOption[] | null; pick: (na
             <i style={{ backgroundImage: `url("${artUrl(r.image)}")` }} />
             <b>{r.name}</b>
             <span class="pips">{r.colors ? <Pips colors={r.colors} /> : <Pip letter="C" />}</span>
-            {r.region && <span class="r">{r.region}</span>}
           </button>
         ))}
         {shown.length === 0 && <p class="hint">{t('lblWebSetupNothingMatches')}</p>}

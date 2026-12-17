@@ -16,7 +16,7 @@ public final class CampaignProtocol {
     }
 
     /** Campaign commands that are only their name. */
-    public enum CampaignPlain { campaignLeave, rewardClaim, trading, campaignPrefs, campaignPrefsReset }
+    public enum CampaignPlain { campaignLeave, rewardClaim, trading, campaignPrefs }
 
     @Command
     public record CampaignBare(CampaignPlain t) {
@@ -102,7 +102,7 @@ public final class CampaignProtocol {
 
     /** A mode's preferences. Each is saved when it changes. note says whose they are. problem says why the last change was refused. */
     @Message("campaignPrefs")
-    public record CampaignPrefs(String title, List<PrefRow> rows, String note, @Nullable String problem, boolean canReset) {
+    public record CampaignPrefs(String title, List<PrefRow> rows, String note, @Nullable String problem) {
     }
 
     /** One of a campaign's lists of cards: the source used to ask for its cards, and how many cards it holds. */

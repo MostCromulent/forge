@@ -62,6 +62,15 @@ public class QuestDraftUtils {
         FModel.getQuest().save();
     }
 
+    /** Refunds the entry fee of the tournament being drafted and deletes it. */
+    public static void cancelDraft() {
+        final QuestController quest = FModel.getQuest();
+        final QuestEventDraft draft = quest.getAchievements().getCurrentDraft();
+        quest.getAssets().addCredits(draft.getEntryFee());
+        quest.getAchievements().deleteDraft(draft);
+        quest.save();
+    }
+
     public static String getDeckLegality() {
         if (!FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)) {
             return null;

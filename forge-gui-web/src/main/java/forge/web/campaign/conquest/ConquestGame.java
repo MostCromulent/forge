@@ -50,7 +50,6 @@ import forge.web.protocol.ToBrowser.*;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -172,10 +171,6 @@ public final class ConquestGame implements Campaign {
         return null;
     }
 
-    /** Sorts by name, with the rebalanced cards last. No picture exists for them, so a list should not start with one. */
-    private static final Comparator<ConquestCardOption> PICTURED_FIRST = Comparator
-            .comparing((ConquestCardOption c) -> c.name().startsWith("A-")).thenComparing(ConquestCardOption::name);
-
     /** What a new conquest may start with. Finding the planeswalkers reads every card, so do not call this on the socket thread. */
     static ConquestOptions options(final String planeName, final String commanderName) {
         final List<ConquestPlaneOption> planes = new ArrayList<>();
@@ -191,23 +186,15 @@ public final class ConquestGame implements Campaign {
         if (plane != null) {
             commanders = new ArrayList<>();
             for (final PaperCard card : plane.getAwardableCommanders()) {
-                String region = null;
-                for (final ConquestRegion r : plane.getRegions()) {
-                    if (region == null && r.getCardPool().contains(card)) {
-                        region = r.getName();
-                    }
-                }
-                commanders.add(new ConquestCardOption(card.getName(), card.getImageKey(false), CardCatalog.wubrg(card.getRules().getColorIdentity()), region));
+                commanders.add(new ConquestCardOption(card.getName(), card.getImageKey(false), CardCatalog.wubrg(card.getRules().getColorIdentity())));
             }
-            commanders.sort(PICTURED_FIRST);
             commander = named(plane.getAwardableCommanders(), commanderName);
         }
         if (commander != null) {
             walkers = new ArrayList<>();
             for (final PaperCard card : ConquestUtil.getStartingPlaneswalkerOptions(commander, plane)) {
-                walkers.add(new ConquestCardOption(card.getName(), card.getImageKey(false), CardCatalog.wubrg(card.getRules().getColorIdentity()), null));
+                walkers.add(new ConquestCardOption(card.getName(), card.getImageKey(false), CardCatalog.wubrg(card.getRules().getColorIdentity())));
             }
-            walkers.sort(PICTURED_FIRST);
         }
         return new ConquestOptions(planes, commanders, walkers, FModel.getConquestPreferences().getPrefInt(CQPref.AETHER_START_SHARDS),
                 plane == null ? null : planeName, commander == null ? null : commanderName);
@@ -596,38 +583,7 @@ public final class ConquestGame implements Campaign {
                 planes.add(planeName(p));
             }
         }
-        final List<StatTable> tables = new ArrayList<>();
-        if (plane != null) {
-            final List<List<String>> regions = new ArrayList<>();
-            final ConquestPlaneData planeData = data.getPlaneData(plane);
-            for (int r = 0; r < plane.getRegions().size(); r++) {
-                int conquered = 0;
-                int wins = 0;
-                int losses = 0;
-                for (int row = 0; row < plane.getRowsPerRegion(); row++) {
-                    for (int col = 0; col < plane.getCols(); col++) {
-                        final ConquestEventRecord record = planeData.getEventRecord(r, row, col);
-                        if (record != null) {
-                            conquered += record.hasConquered() ? 1 : 0;
-                            wins += record.getTotalWins();
-                            losses += record.getTotalLosses();
-                        }
-                    }
-                }
-                regions.add(List.of(plane.getRegions().get(r).getName(), conquered + " / " + plane.getRowsPerRegion() * plane.getCols(),
-                        String.valueOf(wins), String.valueOf(losses)));
-            }
-            tables.add(new StatTable(List.of(l.getMessage("lblRegion"), l.getMessage("lblConqueredEvents"), l.getMessage("lblTotalWins"),
-                    l.getMessage("lblTotalLosses")), regions));
-        }
-        final List<List<String>> commanders = new ArrayList<>();
-        for (final ConquestCommander c : data.getCommanders()) {
-            commanders.add(List.of(c.getName(), String.valueOf(c.getRecord().getWins()), String.valueOf(c.getRecord().getLosses())));
-        }
-        commanders.add(List.of(l.getMessage("lblChaosBattles"), String.valueOf(data.getChaosBattleRecord().getWins()),
-                String.valueOf(data.getChaosBattleRecord().getLosses())));
-        tables.add(new StatTable(List.of(l.getMessage("lblCommanders"), l.getMessage("lblTotalWins"), l.getMessage("lblTotalLosses")), commanders));
-        return new CampaignStats(l.getMessage("lblStatistics"), figures, tables, planes, plane == null ? null : planeName(plane),
+        return new CampaignStats(l.getMessage("lblStatistics"), figures, List.of(), planes, plane == null ? null : planeName(plane),
                 l.getMessage("lblAllPlanes"));
     }
 
@@ -666,7 +622,7 @@ public final class ConquestGame implements Campaign {
         for (final PrefField f : PREFS) {
             rows.add(new PrefRow(f.pref().name(), l.getMessage(f.label()), l.getMessage(f.group()), prefs.getPref(f.pref()), null));
         }
-        return new CampaignPrefs(l.getMessage("lblConquestPreference"), rows, l.getMessage("lblWebConquestPrefsShared"), problem, true);
+        return new CampaignPrefs(l.getMessage("lblConquestPreference"), rows, l.getMessage("lblWebConquestPrefsShared"), problem);
     }
 
     /** Every Conquest preference is a whole number. */
@@ -689,15 +645,6 @@ public final class ConquestGame implements Campaign {
             }
         }
         return null;
-    }
-
-    @Override
-    public void resetPrefs() {
-        final ConquestPreferences prefs = FModel.getConquestPreferences();
-        for (final PrefField f : PREFS) {
-            prefs.setPref(f.pref(), f.pref().getDefault());
-        }
-        prefs.save();
     }
 
     /** The current map. walked is the move just made, for the marker to animate. It is empty otherwise. */
