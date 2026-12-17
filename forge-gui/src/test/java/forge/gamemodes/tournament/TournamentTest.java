@@ -1,10 +1,16 @@
 package forge.gamemodes.tournament;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -31,29 +37,19 @@ import forge.util.MyRandom;
 
 public class TournamentTest {
     private static Tournament tournament(Structure structure, int entrants) {
-        return tournament(structure, entrants, BetweenRounds.SIDEBOARD);
-    }
-
-    private static Tournament tournament(Structure structure, int entrants, BetweenRounds between) {
-        return tournament(structure, entrants, between, MatchShape.ONE_V_ONE);
-    }
-
-    private static Tournament tournament(Structure structure, int seats, BetweenRounds between, MatchShape shape) {
-        List<String> names = new ArrayList<>();
-        List<Deck> decks = new ArrayList<>();
-        for (int i = 0; i < seats; i++) {
-            names.add("P" + i);
-            decks.add(new Deck("D" + i));
-        }
-        return new Tournament("Test", new Settings(structure, 0, 3, AiMatches.WEIGHTED, between, shape), names, decks);
+        return tournament(structure, entrants, MatchShape.ONE_V_ONE);
     }
 
     /** A tournament whose seed comes from a seeded random, so its pairings and weighted results are the same every run. */
-    private static Tournament seeded(Structure structure, int entrants) {
+    private static Tournament tournament(Structure structure, int seats, MatchShape shape) {
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < seats; i++) {
+            names.add("P" + i);
+        }
         Random before = MyRandom.getRandom();
         MyRandom.setRandom(new Random(1));
         try {
-            return tournament(structure, entrants);
+            return new Tournament("Test", new Settings(structure, 0, 3, AiMatches.WEIGHTED, BetweenRounds.SIDEBOARD, shape), names);
         } finally {
             MyRandom.setRandom(before);
         }
@@ -77,14 +73,7 @@ public class TournamentTest {
     }
 
     @Test
-    public void teamsOfTwoAreOneEntrantEach() {
-        Tournament t = tournament(Structure.SINGLE_ELIMINATION, 8, BetweenRounds.SIDEBOARD, MatchShape.TWO_HEADED_GIANT);
-        assertEquals(t.view().entrants().size(), 4);
-        assertEquals(t.settings().rounds(), 2);
-    }
-
-    @Test
-    public void standingsUseMatchPointsThenOmwThenGw() {
+    public void standingsUsePointsThenGameWins() {
         Tournament t = tournament(Structure.SWISS, 4);
         List<Integer> winners = t.view().schedule().get(0).stream().map(m -> m.players().get(0)).toList();
         playRound(t, winners.get(0));
@@ -97,14 +86,20 @@ public class TournamentTest {
     }
 
     @Test
-    public void savedTournamentRebuildsTheSamePairings() {
+    public void savedTournamentRebuildsTheSamePairings() throws IOException, ClassNotFoundException {
         Tournament t = tournament(Structure.SWISS, 7);
         playRound(t, -1);
         playRound(t, -1);
         // Readiness is not saved: a loaded tournament waits for the player again
         t.setHumanReady(false);
-        Tournament loaded = Tournament.fromSaved(t.save());
-        assertEquals(loaded.view(), t.view());
+        // Adventure keeps the saved form in its Java-serialized save
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+            out.writeObject(t.save());
+        }
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            assertEquals(Tournament.fromSaved((Tournament.Saved) in.readObject()).view(), t.view());
+        }
     }
 
     @Test
@@ -112,8 +107,7 @@ public class TournamentTest {
         Tournament.Saved saved = tournament(Structure.SINGLE_ELIMINATION, 8).save();
         // Seeds give different places for the player's match, which is played last here
         for (long seed = 1; seed <= 8; seed++) {
-            Tournament t = Tournament.fromSaved(new Tournament.Saved(saved.name(), saved.settings(), seed, saved.entrants(), saved.decks(),
-                    null, List.of()));
+            Tournament t = Tournament.fromSaved(new Tournament.Saved(saved.name(), saved.settings(), seed, saved.entrants(), List.of()));
             List<List<Integer>> before = t.view().schedule().get(0).stream().map(Match::players).toList();
             TournamentPairing p;
             t.queueRound();
@@ -137,38 +131,26 @@ public class TournamentTest {
         Deck entered = new Deck("Mine");
         entered.getMain().add(bear);
         entered.getOrCreate(DeckSection.Sideboard).add(elf);
-        Tournament t = new Tournament("Test", new Settings(Structure.SWISS, 0, 3, AiMatches.WEIGHTED, BetweenRounds.SIDEBOARD, MatchShape.ONE_V_ONE),
-                List.of("P0", "P1", "P2", "P3"), List.of(entered, new Deck("D1"), new Deck("D2"), new Deck("D3")));
+        TournamentDecks decks = new TournamentDecks(List.of(entered));
 
         Deck swapped = new Deck("Mine");
         swapped.getMain().add(elf);
         swapped.getMain().add(card("Forest", "Basic Land Forest"), 3);
         swapped.getOrCreate(DeckSection.Sideboard).add(bear);
-        assertTrue(t.changeDeck(swapped));
+        assertTrue(decks.change(swapped, BetweenRounds.SIDEBOARD));
 
         Deck added = new Deck("Mine");
         added.getMain().add(bear);
         added.getMain().add(card("Giant", "Creature Giant"));
         added.getOrCreate(DeckSection.Sideboard).add(elf);
-        assertTrue(!t.changeDeck(added), "a card from outside the pool is refused");
+        assertFalse(decks.change(added, BetweenRounds.SIDEBOARD), "a card from outside the pool is refused");
     }
 
     @Test
     public void changedDeckIsKeptBySave() {
-        Tournament t = tournament(Structure.SWISS, 4, BetweenRounds.FREE);
-        assertTrue(t.changeDeck(new Deck("Other")));
-        assertEquals(Tournament.fromSaved(t.save()).deck(0).getName(), "Other");
-    }
-
-    @Test
-    public void weightedResultHasMatchShape() {
-        Tournament t = seeded(Structure.SWISS, 4);
-        t.queueRound();
-        for (int i = 0; i < 20; i++) {
-            int[] games = t.weighted(t.next());
-            assertEquals(Math.max(games[0], games[1]), 2);
-            assertTrue(Math.min(games[0], games[1]) <= 1);
-        }
+        TournamentDecks decks = new TournamentDecks(List.of(new Deck("Mine")));
+        assertTrue(decks.change(new Deck("Other"), BetweenRounds.FREE));
+        assertEquals(TournamentDecks.fromSaved(decks.save()).deck(0).getName(), "Other");
     }
 
     @Test
@@ -176,7 +158,7 @@ public class TournamentTest {
         Tournament t = tournament(Structure.SWISS, 4);
         assertEquals(t.next(), null, "nothing runs until the player asks");
         t.queueRound();
-        assertTrue(!Tournament.hasHuman(t.next()));
+        assertFalse(Tournament.hasHuman(t.next()));
         t.setHumanReady(true);
         assertTrue(Tournament.hasHuman(t.next()));
     }
@@ -195,10 +177,10 @@ public class TournamentTest {
 
     @Test
     public void skippingSimulationsDecidesOnlyTheCurrentRound() {
-        Tournament t = seeded(Structure.SWISS, 4);
+        Tournament t = tournament(Structure.SWISS, 4);
         t.setHumanReady(true);
         t.report(t.next(), 0, new int[] {2, 0}, Decided.PLAYED);
-        t.finishWeighted();
+        t.finishWeighted(entrant -> 0);
         assertEquals(t.view().round(), 2);
         assertTrue(t.view().schedule().get(1).stream().noneMatch(m -> m.state() == MatchState.DONE), "round 2 is paired but not decided");
     }
@@ -206,7 +188,7 @@ public class TournamentTest {
     @Test
     public void swissRoundsStopAtARoundRobinsLength() {
         Tournament t = new Tournament("Test", new Settings(Structure.SWISS, 10, 3, AiMatches.WEIGHTED, BetweenRounds.SIDEBOARD, MatchShape.ONE_V_ONE),
-                List.of("P0", "P1", "P2"), List.of(new Deck("D0"), new Deck("D1"), new Deck("D2")));
+                List.of("P0", "P1", "P2"));
         assertEquals(t.settings().rounds(), 3);
         assertEquals(Tournament.roundChoices(Structure.SWISS, 5), List.of(2, 3, 4, 5));
     }
@@ -222,24 +204,15 @@ public class TournamentTest {
     }
 
     @Test
-    public void roundRobinViewShowsUnplayedRounds() {
-        Tournament t = tournament(Structure.ROUND_ROBIN, 6);
-        assertEquals(t.view().schedule().get(4).size(), 3);
-    }
-
-    @Test
-    public void forfeitCountsPlayedGames() {
+    public void forfeitFromThePlayersSideCountsPlayedGames() {
         Tournament t = tournament(Structure.SWISS, 4);
         t.setHumanReady(true);
         TournamentPairing mine = t.next();
-        int me = Tournament.entrants(mine).indexOf(0);
-        int[] games = new int[2];
-        games[me] = 1;
-        games[1 - me] = 1;
-        t.report(mine, 1 - me, games, Decided.FORFEIT);
+        // The player won the first game and left the match in the second
+        t.reportSide(mine, Tournament.entrants(mine).indexOf(0), new int[] {1, 0}, false, Decided.FORFEIT);
         Standing human = t.view().standings().stream().filter(s -> s.entrant() == 0).findFirst().orElseThrow();
         assertEquals(human.losses(), 1);
-        assertEquals(human.gw(), 50);
+        assertEquals(human.gw(), 100);
         Match done = t.view().schedule().get(0).stream().filter(m -> m.players().contains(0)).findFirst().orElseThrow();
         assertEquals(done.decided(), Decided.FORFEIT);
     }

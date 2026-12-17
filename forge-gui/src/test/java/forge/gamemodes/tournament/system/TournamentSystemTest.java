@@ -7,6 +7,7 @@ import static org.testng.Assert.assertTrue;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 
 import org.testng.annotations.Test;
@@ -22,6 +23,12 @@ public class TournamentSystemTest {
         return players;
     }
 
+    /** The engine with a fixed seed, so its pairings are the same every run. */
+    private static <T extends AbstractTournament> T seeded(T t, long seed) {
+        t.setRandom(new Random(seed));
+        return t;
+    }
+
     /** Reports every active pairing, the player listed first winning 2–1. A bye is reported as won by its player. */
     private static void playRound(AbstractTournament t) {
         for (TournamentPairing p : new ArrayList<>(t.getActivePairings())) {
@@ -33,7 +40,7 @@ public class TournamentSystemTest {
 
     @Test
     public void swissPairsWithinScoreGroups() {
-        TournamentSwiss swiss = new TournamentSwiss(players(8), 2);
+        TournamentSwiss swiss = seeded(new TournamentSwiss(players(8), 2), 1);
         swiss.initializeTournament();
         playRound(swiss);
         assertEquals(swiss.getActiveRound(), 2);
@@ -43,8 +50,23 @@ public class TournamentSystemTest {
     }
 
     @Test
+    public void swissRoundTwoHasNoRematches() {
+        // Three winners leave one over, who must not meet the player they beat
+        for (long seed = 1; seed <= 20; seed++) {
+            TournamentSwiss swiss = seeded(new TournamentSwiss(players(6), 2), seed);
+            swiss.initializeTournament();
+            playRound(swiss);
+            for (TournamentPairing p : swiss.getActivePairings()) {
+                TournamentPlayer a = p.getPairedPlayers().get(0);
+                TournamentPlayer b = p.getPairedPlayers().get(1);
+                assertFalse(a.getPreviousOpponents().contains(b.getIndex()), "seed " + seed);
+            }
+        }
+    }
+
+    @Test
     public void swissOddFieldGivesOneByePerRound() {
-        TournamentSwiss swiss = new TournamentSwiss(players(5), 2);
+        TournamentSwiss swiss = seeded(new TournamentSwiss(players(5), 2), 1);
         swiss.setTotalRounds(3);
         swiss.initializeTournament();
         Set<TournamentPlayer> byes = new HashSet<>();
@@ -59,7 +81,7 @@ public class TournamentSystemTest {
 
     @Test
     public void roundRobinScheduleCoversEveryPairOnce() {
-        TournamentRoundRobin rr = new TournamentRoundRobin(players(6), 2);
+        TournamentRoundRobin rr = seeded(new TournamentRoundRobin(players(6), 2), 1);
         rr.initializeTournament();
         assertEquals(rr.getTotalRounds(), 5);
         Set<String> pairs = new HashSet<>();
@@ -80,7 +102,7 @@ public class TournamentSystemTest {
 
     @Test
     public void roundRobinOddFieldByeCountsAsBye() {
-        TournamentRoundRobin rr = new TournamentRoundRobin(players(5), 2);
+        TournamentRoundRobin rr = seeded(new TournamentRoundRobin(players(5), 2), 1);
         rr.initializeTournament();
         for (int round = 1; round <= rr.getTotalRounds(); round++) {
             playRound(rr);
@@ -94,7 +116,7 @@ public class TournamentSystemTest {
 
     @Test
     public void bracketByesAdvance() {
-        TournamentBracket bracket = new TournamentBracket(players(6), 2);
+        TournamentBracket bracket = seeded(new TournamentBracket(players(6), 2), 1);
         bracket.initializeTournament();
         List<TournamentPlayer> byePlayers = bracket.getActivePairings().stream().filter(TournamentPairing::isBye)
                 .map(p -> p.getPairedPlayers().get(0)).toList();

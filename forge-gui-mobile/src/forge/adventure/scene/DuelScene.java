@@ -36,6 +36,7 @@ import forge.game.player.RegisteredPlayer;
 import forge.game.GameOutcome;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.quest.QuestUtil;
+import forge.gamemodes.tournament.Tournament;
 import forge.localinstance.properties.ForgePreferences;
 import forge.model.FModel;
 import forge.gui.FThreads;
@@ -152,6 +153,11 @@ public class DuelScene extends ForgeScene {
 
     public EnemySprite getEnemy() {
         return enemy;
+    }
+
+    /** The games each side won in the match just played: the player's, then the opponent's. */
+    int[] score() {
+        return Tournament.score(hostedMatch.getGame().getMatch(), humanPlayer.getPlayer());
     }
 
     public void GameEnd() {

@@ -1,9 +1,11 @@
 package forge.gamemodes.tournament;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -11,15 +13,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.IntToDoubleFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import forge.LobbyPlayer;
 import forge.ai.LobbyPlayerAi;
-import forge.deck.CardPool;
-import forge.deck.Deck;
-import forge.deck.DeckSection;
-import forge.deck.io.DeckSerializer;
-import forge.gamemodes.limited.LimitedDeckEvaluator;
+import forge.game.GameType;
 import forge.gamemodes.tournament.TournamentView.Entrant;
 import forge.gamemodes.tournament.TournamentView.LogKind;
 import forge.gamemodes.tournament.TournamentView.LogLine;
@@ -34,13 +34,13 @@ import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.gamemodes.tournament.system.TournamentPlayer;
 import forge.gamemodes.tournament.system.TournamentRoundRobin;
 import forge.gamemodes.tournament.system.TournamentSwiss;
-import forge.util.FileSection;
 import forge.util.Localizer;
 import forge.util.MyRandom;
 
 /**
- * A tournament over a field of entrants: its settings, its pairing engine, and how each result was decided.
- * Entrant 0 is the human player; the others are played by the AI. Every method is synchronized, because the host's queue and
+ * A tournament over a field of entrants: its settings, its pairing engine, and how each result was decided. It holds no decks,
+ * so each GUI keeps them in its own way, such as in {@link TournamentDecks}.
+ * Entrant 0 is the human player; the others are played by the AI. Every instance method is synchronized, because the host's queue and
  * the threads that report results both use it.
  */
 public final class Tournament {
@@ -48,7 +48,7 @@ public final class Tournament {
         SWISS, SINGLE_ELIMINATION, ROUND_ROBIN, GAUNTLET;
 
         /** The fewest entrants the structure can pair. Swiss with two would play the same match every round. */
-        public int minEntrants() {
+        private int minEntrants() {
             return this == SWISS ? 3 : 2;
         }
 
@@ -77,22 +77,25 @@ public final class Tournament {
     public enum Decided { PLAYED, SIMULATED, WEIGHTED, BYE, FORFEIT }
 
     /** games is the most games in a match: 1, 3 or 5. */
-    public record Settings(Structure structure, int rounds, int games, AiMatches ai, BetweenRounds between, MatchShape shape) { }
+    public record Settings(Structure structure, int rounds, int games, AiMatches ai, BetweenRounds between, MatchShape shape) implements Serializable {
+        @Serial
+        private static final long serialVersionUID = 1L;
+    }
 
     /**
      * A tournament as it is kept between sessions: what it started from, and each result in the order it was reported.
-     * entrants and decks are each seat's, a team's seats in turn. Decks are in the deck file's lines, as entered. yours is the
-     * player's deck as changed between rounds, or null if unchanged.
-     * A match that was being played when it was saved is played again.
+     * entrants are each seat's name, a team's seats in turn. A match that was being played when it was saved is played again.
      */
-    public record Saved(String name, Settings settings, long seed, List<String> entrants, List<List<String>> decks, List<String> yours,
-            List<LogLine> results) {
+    public record Saved(String name, Settings settings, long seed, List<String> entrants, List<LogLine> results) implements Serializable {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
         public Saved named(final String newName) {
-            return new Saved(newName, settings, seed, entrants, decks, yours, results);
+            return new Saved(newName, settings, seed, entrants, results);
         }
     }
 
-    /** The share of weighted results the deck with the higher draft value wins, as in Quest's draft tournaments. */
+    /** The share of weighted results the stronger side wins, as in Quest's draft tournaments. */
     private static final int STRONGER_WINS_PERCENT = 75;
     /** A game-win or match-win share below a third counts as a third, as Magic's tiebreakers do. */
     private static final double FLOOR = 1.0 / 3;
@@ -100,11 +103,8 @@ public final class Tournament {
     private String name;
     private final Settings settings;
     private final long seed;
-    /** Each seat's name and deck as entered, a team's seats in turn. The tournament keeps copies of the decks, so editing a saved deck does not change them. */
+    /** Each seat's name, a team's seats in turn. */
     private final List<String> seatNames;
-    private final List<Deck> decks;
-    /** The player's deck as changed between rounds, or null while it is the deck entered. */
-    private Deck yours;
     private final List<TournamentPlayer> players = new ArrayList<>();
     private final AbstractTournament engine;
     private final Map<TournamentPairing, Decided> decided = new IdentityHashMap<>();
@@ -124,13 +124,13 @@ public final class Tournament {
     private int liveTurn;
     private boolean humanReady;
 
-    /** seatNames and decks are each seat's, a team's seats in turn, starting with the player's own seat. */
-    public Tournament(final String name, final Settings settings, final List<String> seatNames, final List<Deck> decks) {
-        this(name, settings, seatNames, decks.stream().map(Deck::new).collect(Collectors.toList()), MyRandom.getRandom().nextLong());
+    /** seatNames are each seat's, a team's seats in turn, starting with the player's own seat, as GameLobby.tournamentSeats orders them. */
+    public Tournament(final String name, final Settings settings, final List<String> seatNames) {
+        this(name, settings, seatNames, MyRandom.getRandom().nextLong());
     }
 
     /** seed decides the pairings, so the same seed and the same results pair the same matches. */
-    private Tournament(final String name, final Settings settings, final List<String> seatNames, final List<Deck> decks, final long seed) {
+    private Tournament(final String name, final Settings settings, final List<String> seatNames, final long seed) {
         final int size = settings.shape().teamSize();
         final List<Integer> teamOf = IntStream.range(0, seatNames.size()).mapToObj(i -> i / size).collect(Collectors.toList());
         final String problem = problem(settings.structure(), settings.shape(), teamOf);
@@ -141,7 +141,6 @@ public final class Tournament {
         this.seed = seed;
         this.random = new Random(seed);
         this.seatNames = distinct(seatNames);
-        this.decks = List.copyOf(decks);
         for (int i = 0; i < seatNames.size() / size; i++) {
             final String team = String.join(" & ", this.seatNames.subList(i * size, (i + 1) * size));
             players.add(new TournamentPlayer(new LobbyPlayerAi(team, null), i));
@@ -220,12 +219,7 @@ public final class Tournament {
 
     /** Rebuilds a saved tournament by reporting its results again, from the same seed. */
     public static Tournament fromSaved(final Saved saved) {
-        final List<Deck> decks = saved.decks().stream().map(lines -> DeckSerializer.fromSections(FileSection.parseSections(lines)))
-                .collect(Collectors.toList());
-        final Tournament t = new Tournament(saved.name(), saved.settings(), saved.entrants(), decks, saved.seed());
-        if (saved.yours() != null) {
-            t.yours = DeckSerializer.fromSections(FileSection.parseSections(saved.yours()));
-        }
+        final Tournament t = new Tournament(saved.name(), saved.settings(), saved.entrants(), saved.seed());
         for (final LogLine result : saved.results()) {
             final TournamentPairing pairing = t.engine.getActivePairings().stream()
                     .filter(p -> p.getRound() == result.round() && entrants(p).equals(result.players())).findFirst()
@@ -237,14 +231,8 @@ public final class Tournament {
 
     /** The tournament for saving. Byes are left out of the results, because pairing brings them back. */
     public synchronized Saved save() {
-        final List<List<String>> deckLines = decks.stream().map(Tournament::deckLines).collect(Collectors.toList());
         final List<LogLine> results = log.stream().filter(l -> l.kind() == LogKind.RESULT && l.decided() != Decided.BYE).collect(Collectors.toList());
-        return new Saved(name, settings, seed, seatNames, deckLines, yours == null ? null : deckLines(yours), results);
-    }
-
-    /** A deck as lines of a deck file. serializeDeck gives each section's cards as one string, which parseSections would read as one line. */
-    private static List<String> deckLines(final Deck deck) {
-        return Arrays.asList(String.join("\n", DeckSerializer.serializeDeck(deck)).split("\r?\n"));
+        return new Saved(name, settings, seed, seatNames, results);
     }
 
     public synchronized void rename(final String newName) {
@@ -259,51 +247,14 @@ public final class Tournament {
         return engine.isTournamentOver();
     }
 
-    /** A seat's deck. Seat 0 is the player's. */
-    public synchronized Deck deck(final int seat) {
-        return seat == 0 && yours != null ? yours : decks.get(seat);
-    }
-
     public synchronized String seatName(final int seat) {
         return seatNames.get(seat);
     }
 
-    /** An entrant's seats, the first being the one its matches are named for. */
+    /** An entrant's seats, a team's in turn. */
     public synchronized List<Integer> seats(final int entrant) {
         final int size = settings.shape().teamSize();
         return IntStream.range(entrant * size, (entrant + 1) * size).boxed().collect(Collectors.toList());
-    }
-
-    /**
-     * Gives the player a changed deck for their next match, if the settings allow the change. With Sideboard only the deck and its
-     * sideboard must hold the same cards as the deck entered, counted by name, so cards only move between them. Basic lands are not
-     * counted, because a limited deck takes as many as it needs.
-     */
-    public synchronized boolean changeDeck(final Deck deck) {
-        final boolean allowed = switch (settings.between()) {
-            case LOCKED -> false;
-            case SIDEBOARD -> cardCounts(deck).equals(cardCounts(decks.get(0)));
-            case FREE -> true;
-        };
-        if (allowed) {
-            yours = new Deck(deck);
-        }
-        return allowed;
-    }
-
-    private static Map<String, Integer> cardCounts(final Deck deck) {
-        final Map<String, Integer> counts = new HashMap<>();
-        for (final DeckSection section : List.of(DeckSection.Main, DeckSection.Sideboard, DeckSection.Commander)) {
-            final CardPool pool = deck.get(section);
-            if (pool != null) {
-                pool.forEach(e -> {
-                    if (!e.getKey().getRules().getType().isBasicLand()) {
-                        counts.merge(e.getKey().getName(), e.getValue(), Integer::sum);
-                    }
-                });
-            }
-        }
-        return counts;
     }
 
     public synchronized String entrantName(final int entrant) {
@@ -323,10 +274,6 @@ public final class Tournament {
         humanReady = ready;
     }
 
-    public synchronized boolean isHumanReady() {
-        return humanReady;
-    }
-
     /** The pairing the human plays this round, whether or not it is ready to start, or null. */
     public synchronized TournamentPairing humanPairing() {
         return waiting().stream().filter(Tournament::hasHuman).findFirst().orElse(null);
@@ -337,11 +284,11 @@ public final class Tournament {
         if (live != null) {
             return null;
         }
-        final List<TournamentPairing> waiting = waiting();
-        final TournamentPairing human = waiting.stream().filter(Tournament::hasHuman).findFirst().orElse(null);
+        final TournamentPairing human = humanPairing();
         if (human != null && humanReady) {
             return human;
         }
+        final List<TournamentPairing> waiting = waiting();
         return queued.keySet().stream().filter(waiting::contains).findFirst().orElse(null);
     }
 
@@ -396,7 +343,6 @@ public final class Tournament {
         liveTurn = 0;
     }
 
-    /** Records the turn the live pairing's game has reached. */
     public synchronized void progress(final TournamentPairing pairing, final int turn) {
         if (live == pairing) {
             liveTurn = turn;
@@ -408,20 +354,16 @@ public final class Tournament {
         return live;
     }
 
-    /** A result for a weighted match: the side whose decks have the higher draft value wins most of the time, by a match-shaped score. */
-    public synchronized int[] weighted(final TournamentPairing pairing) {
+    /** A result for a weighted match: the side with the higher strength wins most of the time, by a match-shaped score. strength is each entrant's. */
+    private int[] weighted(final TournamentPairing pairing, final IntToDoubleFunction strength) {
         final List<Integer> who = entrants(pairing);
-        final double first = draftValue(who.get(0));
-        final double second = draftValue(who.get(1));
+        final double first = strength.applyAsDouble(who.get(0));
+        final double second = strength.applyAsDouble(who.get(1));
         final boolean firstWins = first == second ? random.nextBoolean()
                 : (first > second) == (random.nextInt(100) < STRONGER_WINS_PERCENT);
         final int needed = settings.games() / 2 + 1;
         final int loser = random.nextInt(needed);
         return firstWins ? new int[] {needed, loser} : new int[] {loser, needed};
-    }
-
-    private double draftValue(final int entrant) {
-        return seats(entrant).stream().mapToDouble(seat -> LimitedDeckEvaluator.getDeckDraftValue(decks.get(seat))).sum();
     }
 
     /** Records a match. winner is a position in the pairing. Byes that the next round brings are resolved at once. */
@@ -441,13 +383,52 @@ public final class Tournament {
         afterPairing();
     }
 
-    /** Gives the current round's AI matches that are not running weighted results. A round they complete is paired, but not decided. */
-    public synchronized void finishWeighted() {
+    private void reportWeighted(final TournamentPairing pairing, final IntToDoubleFunction strength) {
+        final int[] games = weighted(pairing, strength);
+        report(pairing, games[0] > games[1] ? 0 : 1, games, Decided.WEIGHTED);
+    }
+
+    /** Records a simulated match. One whose simulation failed, given as null games, or ended level gets a weighted result. */
+    public synchronized void reportSimulated(final TournamentPairing pairing, final int[] games, final IntToDoubleFunction strength) {
+        if (games == null || games[0] == games[1]) {
+            reportWeighted(pairing, strength);
+        } else {
+            report(pairing, games[0] > games[1] ? 0 : 1, games, Decided.SIMULATED);
+        }
+    }
+
+    /** Records a match as one side saw it. side is its place in the pairing, and score holds its game wins first. */
+    public synchronized void reportSide(final TournamentPairing pairing, final int side, final int[] score, final boolean won, final Decided how) {
+        report(pairing, won ? side : 1 - side, inPairingOrder(side, score), how);
+    }
+
+    /** A score held with one side's game wins first, in the pairing's order instead. */
+    public static int[] inPairingOrder(final int side, final int[] score) {
+        return side == 0 ? score.clone() : new int[] {score[1], score[0]};
+    }
+
+    /** The game wins in a match: those of seat's side first, then the other side's. A drawn game counts for neither. */
+    public static int[] score(final forge.game.Match match, final LobbyPlayer seat) {
+        final int mine = match.getGamesWonBy(seat);
+        return new int[] {mine, (int) match.getOutcomes().stream().filter(o -> !o.isDraw()).count() - mine};
+    }
+
+    /** The variants a match uses: the format's own, with Two-Headed Giant when the shape is played under it. */
+    public synchronized Set<GameType> variants(final Set<GameType> format) {
+        if (settings.shape() != MatchShape.TWO_HEADED_GIANT) {
+            return format;
+        }
+        final Set<GameType> all = new HashSet<>(format);
+        all.add(GameType.TwoHeadedGiant);
+        return all;
+    }
+
+    /** Gives each waiting AI match of the current round a weighted result. A round they complete is paired, but not decided. */
+    public synchronized void finishWeighted(final IntToDoubleFunction strength) {
         final int round = engine.getActiveRound();
         for (final TournamentPairing p : waiting()) {
             if (!hasHuman(p) && p.getRound() == round) {
-                final int[] games = weighted(p);
-                report(p, games[0] > games[1] ? 0 : 1, games, Decided.WEIGHTED);
+                reportWeighted(p, strength);
             }
         }
     }
@@ -588,7 +569,7 @@ public final class Tournament {
         for (int i = 0; i < n; i++) {
             final double omw = opponents.get(i).stream().mapToDouble(o -> matchShare[o]).average().orElse(0);
             final double gw = gamesPlayed[i] == 0 ? 0 : Math.max(FLOOR, (double) gamesWon[i] / gamesPlayed[i]);
-            standings.add(new Standing(i, wins[i], losses[i], byes[i], 3 * (wins[i] + byes[i]),
+            standings.add(new Standing(i, wins[i] + byes[i], losses[i], byes[i], 3 * (wins[i] + byes[i]),
                     (int) Math.round(omw * 100), (int) Math.round(gw * 100), List.of(strips.get(i))));
         }
         standings.sort(Comparator.comparingInt(Standing::points).thenComparingInt(Standing::omw).thenComparingInt(Standing::gw).reversed());

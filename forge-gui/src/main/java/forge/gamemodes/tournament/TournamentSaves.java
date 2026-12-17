@@ -28,13 +28,15 @@ public final class TournamentSaves implements IHasForgeLog {
      * A kept tournament and where it is played from. A pool's has the pool's kind and name. A table's has the variants its
      * matches use and the key of the player's deck. saved is the day it was last saved.
      */
-    public record SaveFile(Tournament.Saved tournament, EventFormat kind, String pool, List<GameType> variants, String deckKey, String saved) {
-        public SaveFile(final Tournament.Saved tournament, final EventFormat kind, final String pool, final List<GameType> variants, final String deckKey) {
-            this(tournament, kind, pool, List.copyOf(variants), deckKey, LocalDate.now().toString());
+    public record SaveFile(Tournament.Saved tournament, TournamentDecks.Saved decks, EventFormat kind, String pool, List<GameType> variants,
+            String deckKey, String saved) {
+        public SaveFile(final Tournament.Saved tournament, final TournamentDecks.Saved decks, final EventFormat kind, final String pool,
+                final List<GameType> variants, final String deckKey) {
+            this(tournament, decks, kind, pool, List.copyOf(variants), deckKey, LocalDate.now().toString());
         }
 
         public SaveFile named(final String name) {
-            return new SaveFile(tournament.named(name), kind, pool, variants, deckKey, saved);
+            return new SaveFile(tournament.named(name), decks, kind, pool, variants, deckKey, saved);
         }
     }
 

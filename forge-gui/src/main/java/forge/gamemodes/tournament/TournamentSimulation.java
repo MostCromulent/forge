@@ -20,18 +20,16 @@ public final class TournamentSimulation {
     private static final int STOP_WAIT_SECONDS = 10;
     private static final int PROGRESS_MILLIS = 500;
 
-
     /**
-     * Plays games until the match is over and returns each player's game wins in the order of players. afterGame is told the
-     * number of the game that ended and the score so far. turn is told the turn the game being played has reached, every half
-     * second. A game that runs past the rules' time limit is ended as a draw, and a
-     * match that keeps drawing stops after twice its length, so the result can be a tie.
-     * Interrupting the calling thread ends the game being played and throws.
+     * Plays games until the match is over and returns each side's game wins. Each player's team number is its side, 0 or 1.
+     * afterGame is told the number of the game that ended and the score so far. turn is told the turn the game being played has
+     * reached, every half second. A game that runs past the rules' time limit is ended as a draw, and a match that keeps drawing
+     * stops after twice its length, so the result can be a tie. Interrupting the calling thread ends the game being played and throws.
      */
     public static int[] play(final GameRules rules, final List<RegisteredPlayer> players, final BiConsumer<Integer, int[]> afterGame,
             final IntConsumer turn) throws InterruptedException {
         final Match match = new Match(rules, players, "Tournament simulation");
-        final int[] won = new int[players.size()];
+        final int[] won = new int[2];
         int game = 0;
         while (!match.isMatchOver() && game < 2 * rules.getGamesPerMatch()) {
             final Game g = match.createGame();
@@ -57,11 +55,7 @@ public final class TournamentSimulation {
             }
             game++;
             final LobbyPlayer winner = g.getOutcome() == null || g.getOutcome().isDraw() ? null : g.getOutcome().getWinningLobbyPlayer();
-            for (int i = 0; i < players.size(); i++) {
-                if (players.get(i).getPlayer().equals(winner)) {
-                    won[i]++;
-                }
-            }
+            players.stream().filter(p -> p.getPlayer().equals(winner)).findFirst().ifPresent(p -> won[p.getTeamNumber()]++);
             afterGame.accept(game, won.clone());
         }
         return won;

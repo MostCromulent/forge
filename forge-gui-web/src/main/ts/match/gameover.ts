@@ -206,7 +206,7 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   q(root, '.sub').textContent = limited
     ? t('lblWebBoardGauntletResult', sub, limited.round, limited.rounds, limited.wins, limited.losses)
     : tourney && !model.tourney?.watching && matchOver && mine && tourneyRound > 0
-      ? t('lblWebTourneyGameOverLine', sub, tourneyRound, tourney.rounds, mine.wins + mine.byes, mine.losses)
+      ? t('lblWebTourneyGameOverLine', sub, tourneyRound, tourney.rounds, mine.wins, mine.losses)
       : ending?.line ?? sub;
   if (ending?.detail) {
     const detail = make('p', 'stage');

@@ -83,19 +83,13 @@ public class TournamentSwiss extends AbstractTournament {
             plyrs.addAll(0, leftoverPlayers);
             groupPlayers.removeAll(plyrs);
 
-            if (this.activeRound < 3) {
-                // When ties are impossible, the first two rounds can be paired simply
-                // TODO Should games taking too long result in a tie?
-                leftoverPlayers = pairSwissGroup(plyrs);
-            } else {
-                // Complex pairings,
-                int playersToPair = plyrs.size();
-                leftoverPlayers = pairComplexSwissGroup(plyrs);
-                if (playersToPair == leftoverPlayers.size() && groupPlayers.isEmpty()) {
-                    // Couldn't pair anyone!
-                    System.out.println("Only players left already played each other. Force pairing?");
-                    leftoverPlayers = pairSwissGroup(leftoverPlayers);
-                }
+            // A player carried down from a higher group may already have met the players here, so every round avoids rematches
+            int playersToPair = plyrs.size();
+            leftoverPlayers = pairComplexSwissGroup(plyrs);
+            if (playersToPair == leftoverPlayers.size() && groupPlayers.isEmpty()) {
+                // Couldn't pair anyone!
+                System.out.println("Only players left already played each other. Force pairing?");
+                leftoverPlayers = pairSwissGroup(leftoverPlayers);
             }
 
             if (leftoverPlayers.isEmpty() && groupPlayers.isEmpty()) {

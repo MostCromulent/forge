@@ -38,7 +38,6 @@ import forge.web.protocol.ToBrowser.*;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -829,23 +828,17 @@ public final class Lobby {
 
     /**
      * The table's seats as a tournament's field, a team's seats in turn with the player's first. {@link #problems()} has checked
-     * that the table can play its tournament. Throws when there is no table.
+     * that the table can play its tournament. Null when there is no table.
      */
     public Field tournamentField() {
         final ServerGameLobby lobby = host();
         if (lobby == null) {
-            throw new IllegalStateException(Localizer.getInstance().getMessage("lblWebSessionNoLobby"));
+            return null;
         }
         final Set<GameType> variants = new HashSet<>();
         lobby.getAppliedVariants().forEach(variants::add);
         final int mine = local.webSeat();
-        final List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < lobby.getNumberOfSlots(); i++) {
-            order.add(i);
-        }
-        final int myTeam = lobby.getSlot(mine).getTeam();
-        order.sort(Comparator.comparing((Integer i) -> i != mine).thenComparing(i -> lobby.getSlot(i).getTeam() != myTeam)
-                .thenComparingInt(i -> lobby.getSlot(i).getTeam()));
+        final List<Integer> order = lobby.tournamentSeats(mine);
         final List<String> names = order.stream().map(i -> lobby.getSlot(i).getName()).collect(Collectors.toList());
         final List<Deck> decks = order.stream().map(this::deckAt).collect(Collectors.toList());
         return new Field(names, decks, variants, key(mine));

@@ -1,5 +1,7 @@
 package forge.gamemodes.tournament;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.List;
 
 import forge.gamemodes.tournament.Tournament.Decided;
@@ -35,8 +37,11 @@ public record TournamentView(String name, Settings settings, List<Entrant> entra
             int turn, int place) { }
 
     /** An event-log line, newest last. A RESULT line has players[winner] winning, with games in the order of players; a PAIRED line has no decided. */
-    public record LogLine(LogKind kind, int round, List<Integer> players, List<Integer> games, int winner, Decided decided) { }
+    public record LogLine(LogKind kind, int round, List<Integer> players, List<Integer> games, int winner, Decided decided) implements Serializable {
+        @Serial
+        private static final long serialVersionUID = 1L;
+    }
 
-    /** An entrant's line in the standings. omw and gw are percentages. strip has one mark per round. */
+    /** An entrant's line in the standings. wins counts byes, which byes also gives. omw and gw are percentages. strip has one mark per round. */
     public record Standing(int entrant, int wins, int losses, int byes, int points, int omw, int gw, List<Mark> strip) { }
 }

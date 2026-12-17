@@ -20,7 +20,7 @@ const DECIDED: Record<Decided, TextKey> = {
 const nameOf = (view: TournamentView, entrant: number) => view.entrants[entrant]?.name ?? '';
 const record = (view: TournamentView, entrant: number) => {
   const s = view.standings.find(x => x.entrant === entrant);
-  return s ? `${s.wins + s.byes}–${s.losses}` : '0–0';
+  return s ? `${s.wins}–${s.losses}` : '0–0';
 };
 const hasYou = (m: Match) => m.players.includes(0);
 const youTag = (entrant: number) => (entrant === 0 ? <span class="ty-you">{t('lblWebTourneyYouTag')}</span> : null);
@@ -614,7 +614,7 @@ function Standings({ view }: { view: TournamentView }) {
                 </span>}
                 <span class="ty-tb muted">{t('lblWebTourneyOmw')} {s.omw}% · {t('lblWebTourneyGw')} {s.gw}%</span>
               </td>
-              <td>{s.wins + s.byes}–{s.losses}</td><td>{s.points}</td><td class="tb">{s.omw}%</td><td class="tb">{s.gw}%</td>
+              <td>{s.wins}–{s.losses}</td><td>{s.points}</td><td class="tb">{s.omw}%</td><td class="tb">{s.gw}%</td>
             </tr>
           ))}
         </tbody>

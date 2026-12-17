@@ -41,6 +41,8 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.util.*;
 import java.util.function.IntFunction;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public abstract class GameLobby implements IHasGameType {
     private final static int MAX_PLAYERS = 8;
@@ -619,6 +621,13 @@ public abstract class GameLobby implements IHasGameType {
      * Why this table cannot play a tournament of this structure and shape against the computer, or null. you is the player's seat;
      * every other seat must be an AI's. A tournament plays its format without variants.
      */
+    /** The seats in the order a tournament takes them: the player's first, then the player's team, then each other team's together. */
+    public List<Integer> tournamentSeats(final int you) {
+        final int yours = getSlot(you).getTeam();
+        return IntStream.range(0, getNumberOfSlots()).boxed().sorted(Comparator.comparing((Integer i) -> i != you)
+                .thenComparing(i -> getSlot(i).getTeam() != yours).thenComparingInt(i -> getSlot(i).getTeam())).collect(Collectors.toList());
+    }
+
     public String tournamentProblem(final int you, final Structure structure, final MatchShape shape) {
         final Localizer localizer = Localizer.getInstance();
         final GameType format = getFormatChoice() instanceof GameType type ? type : GameType.Constructed;
