@@ -182,6 +182,9 @@ button.outline:hover { background: var(--accent-soft); }
 .ev-line.ty-underway { color: var(--accent-2); font-weight: 600; }
 
 .tourney { display: grid; gap: 16px; }
+.ty-title { display: flex; align-items: center; gap: 16px; }
+.ty-title > div { flex: 1; }
+.ty-title > button { white-space: nowrap; }
 .ty-title h2 { margin: 0; font-size: 18px; }
 .ty-title p { margin: 4px 0 0; }
 .tourney .short { display: none; }
@@ -191,7 +194,7 @@ button.outline:hover { background: var(--accent-soft); }
 .ty-tabs [role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent-2); }
 .ty-tab-sub { font-weight: 400; font-size: 12px; color: var(--faint); }
 .ty-tabs .ty-end { margin-left: auto; align-self: center; }
-.ty-panel { view-transition-name: page; }
+.ty-panel { view-transition-name: page; display: grid; gap: 14px; }
 .ty-error .dialog { width: min(90vw, 440px); box-sizing: border-box; }
 .ty-rounds { border-bottom: 1px solid var(--line); }
 .ty-round-row { display: flex; gap: 6px; padding: 10px 14px; overflow-x: auto; }
@@ -326,6 +329,18 @@ html[data-motion="reduced"] .ty-motes { display: none; }
 .ty-links { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .ty-links path { fill: none; stroke: var(--line-bright); stroke-width: 1.5; }
 .ty-links path.you { stroke: var(--accent-2); stroke-width: 2; }
+/* A new result: the winner's row lights, the line to the next match draws, and the winner's name arrives there */
+.ty-box.just .w { animation: ty-lit 1.2s var(--d, 0s) ease-out; }
+.ty-box.just .l > span:first-child { animation: ty-lose .6s var(--d, 0s) ease-in both; }
+.ty-links path.just { stroke-dasharray: 1; animation: ty-draw .5s calc(var(--d, 0s) + .35s) ease-out both, ty-line 1.4s calc(var(--d, 0s) + .35s) ease-out; }
+.ty-box .arrive, .ty-champ.arrive { animation: ty-lit 1.2s calc(var(--d, 0s) + .8s) ease-out; }
+:is(.ty-box .arrive, .ty-champ.arrive) > span:first-child { display: inline-block; animation: ty-arrive .45s calc(var(--d, 0s) + .8s) ease-out both; }
+@keyframes ty-lit { from { background: rgba(255,255,255,.16); } }
+@keyframes ty-lose { from { color: var(--text); text-decoration-color: transparent; } }
+@keyframes ty-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ty-line { from { stroke: var(--text); stroke-width: 2.5; } }
+@keyframes ty-arrive { from { opacity: 0; translate: -10px 0; } }
+html[data-motion="reduced"] :is(.ty-box.just .w, .ty-box.just .l > span, .ty-links path.just, .ty-box .arrive, .ty-champ.arrive, .ty-box .arrive > span, .ty-champ.arrive > span) { animation: none; }
 .ty-bcol { position: relative; }
 .ty-bcol { display: flex; flex-direction: column; gap: 8px; }
 .ty-bslots { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }

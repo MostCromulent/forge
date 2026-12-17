@@ -39,20 +39,17 @@ function RoundButtons({ view, actions, main }: { view: TournamentView; actions: 
   </>;
 }
 
-/** The page of a tournament started or loaded from a table. It is saved after every match, so quitting loses nothing. */
+/** The page of a tournament started or loaded from a table. */
 export function TableTourneyPage({ model, actions }: { model: Model; actions: Actions }) {
-  const [quitting, setQuitting] = useState(false);
   const view = model.tourney?.view;
   const trail = [{ label: t('lblStart') }, { label: t('lblConstructed') }, { label: t('lblTournament') }];
   return (
     <div class="limited-page">
-      <PageHeader class="limited-head"><div class="head-right"><HeadControls /><button onClick={() => setQuitting(true)}>{t('btnSaveQuit')}</button></div></PageHeader>
+      <PageHeader class="limited-head"><div class="head-right"><HeadControls /></div></PageHeader>
       <SetupHead trail={trail} title={view ? t('lblWebTourneyTableTitle', view.name) : t('lblTournament')} />
       {model.error && <ErrorDialog model={model} />}
       {view && <Tourney view={view} actions={actions} saved face={model.tourney?.avatar}
         edit={model.tourney?.deckKey ? () => actions.openEditor({ key: model.tourney!.deckKey! }) : undefined} />}
-      {quitting && <Confirm title={t('lblWebTourneyQuitAsk')} text={t('lblWebTourneyQuitSay')} back={() => setQuitting(false)} backLabel={t('lblWebTourneyKeep')}
-        go={() => { setQuitting(false); actions.tourneyEnd(); }} goLabel={t('btnSaveQuit')} />}
     </div>
   );
 }
@@ -82,13 +79,13 @@ const TAB_NAMES: Record<Tab, TextKey> = {
 
 function tabsOf(view: TournamentView): Tab[] {
   switch (view.settings.structure) {
-    case 'SINGLE_ELIMINATION': return ['bracket', 'matches', 'standings', 'log'];
+    case 'SINGLE_ELIMINATION': return ['bracket', 'standings', 'log'];
     case 'ROUND_ROBIN': return ['matches', 'schedule', 'standings', 'log'];
     default: return ['matches', 'standings', 'log'];
   }
 }
 
-/** A bracket opens on itself. Otherwise the page opens on the matches during play, and on the final standings once it is over. */
+/** A bracket opens on itself, which holds its matches too. Otherwise the page opens on the matches during play, and on the final standings once it is over. */
 const openingTab = (view: TournamentView): Tab =>
   view.settings.structure === 'SINGLE_ELIMINATION' ? 'bracket' : view.over ? 'standings' : 'matches';
 
@@ -96,11 +93,13 @@ const openingTab = (view: TournamentView): Tab =>
 const seen = new Map<string, { won: boolean; out: boolean }>();
 
 /**
- * saved is quit from the page header, because it is kept. An unsaved one is ended from the page, which asks first. edit opens the player's deck
+ * saved is kept after every match, so it is quit beside its title and can be loaded again. An unsaved one is ended from its tabs.
+ * Both ask first. edit opens the player's deck
  * between rounds. face is the player's avatar, shown when they win or are eliminated.
  */
 export function Tourney({ view, actions, saved, edit, face }: { view: TournamentView; actions: Actions; saved?: boolean; edit?: () => void; face?: number }) {
   const [ending, setEnding] = useState(false);
+  const [quitting, setQuitting] = useState(false);
   const [moment, setMoment] = useState<'won' | 'out' | null>(null);
   const [fresh, setFresh] = useState(false);
   const key = `${view.name}/${view.entrants.map(e => e.name).join('/')}`;
@@ -130,12 +129,15 @@ export function Tourney({ view, actions, saved, edit, face }: { view: Tournament
   return (
     <div class="tourney">
       <div class="ty-title">
-        <h2>{structureLabel(view.settings.structure, view.rounds)}</h2>
-        <p class="muted">{[gauntlet || view.over ? null : t('lblWebTourneyRoundOf', view.round, view.rounds),
-          teamed ? t('lblWebTourneyYouAndAiTeams', view.entrants.length - 1) : t('lblWebTourneyYouAndAi', view.entrants.length - 1),
-          teamed ? t(SHAPES.find(([id]) => id === view.settings.shape)![1]) : null, gamesLabel(view.settings.games),
-          gauntlet ? null : t(view.settings.ai === 'SIMULATED' ? 'lblWebTourneySimulated' : 'lblWebTourneyWeighted')]
-          .filter(Boolean).join(' · ')}</p>
+        <div>
+          <h2>{structureLabel(view.settings.structure, view.rounds)}</h2>
+          <p class="muted">{[gauntlet || view.over ? null : t('lblWebTourneyRoundOf', view.round, view.rounds),
+            teamed ? t('lblWebTourneyYouAndAiTeams', view.entrants.length - 1) : t('lblWebTourneyYouAndAi', view.entrants.length - 1),
+            teamed ? t(SHAPES.find(([id]) => id === view.settings.shape)![1]) : null, gamesLabel(view.settings.games),
+            gauntlet ? null : t(view.settings.ai === 'SIMULATED' ? 'lblWebTourneySimulated' : 'lblWebTourneyWeighted')]
+            .filter(Boolean).join(' · ')}</p>
+        </div>
+        {saved && <button onClick={() => setQuitting(true)}>{t('btnSaveQuit')}</button>}
       </div>
       {out && !view.over && lost && <Eliminated view={view} m={lost} fresh={fresh} />}
       {view.over ? <Finished view={view} fresh={fresh} /> : <YourMatch view={view} mine={mine} actions={actions} edit={view.settings.between === 'LOCKED' ? undefined : edit} />}
@@ -153,7 +155,7 @@ export function Tourney({ view, actions, saved, edit, face }: { view: Tournament
             {tabsOf(view).map(x => (
               <button key={x} role="tab" aria-selected={x === tab} onClick={() => pickTab(x)}>
                 {x === 'log' ? <><span class="long">{t('lblWebTourneyLog')}</span><span class="short">{t('lblLog')}</span></> : t(TAB_NAMES[x])}
-                {x === 'matches' && !view.over && <span class="ty-tab-sub">{t('lblWebTourneyDoneOf', round.filter(m => m.state === 'DONE').length, round.length)}</span>}
+                {(x === 'matches' || x === 'bracket') && !view.over && <span class="ty-tab-sub">{t('lblWebTourneyDoneOf', round.filter(m => m.state === 'DONE').length, round.length)}</span>}
               </button>
             ))}
             {leave}
@@ -161,7 +163,7 @@ export function Tourney({ view, actions, saved, edit, face }: { view: Tournament
           <div class="ty-panel">
             {tab === 'matches' && <Matches view={view} actions={actions} />}
             {tab === 'schedule' && <section class="ty-card"><Columns view={view} /></section>}
-            {tab === 'bracket' && <section class="ty-card"><Bracket view={view} /></section>}
+            {tab === 'bracket' && <><Matches view={view} actions={actions} /><section class="ty-card"><Bracket view={view} id={key} /></section></>}
             {tab === 'standings' && <Standings view={view} />}
             {tab === 'log' && <Log view={view} />}
           </div>
@@ -173,6 +175,8 @@ export function Tourney({ view, actions, saved, edit, face }: { view: Tournament
           line={moment === 'won' ? structureLabel(view.settings.structure, view.rounds) : lost ? beatLine(view, lost) : ''}
           done={() => { setMoment(null); setFresh(true); }} />
       )}
+      {quitting && <Confirm title={t('lblWebTourneyQuitAsk')} text={t('lblWebTourneyQuitSay')} back={() => setQuitting(false)} backLabel={t('lblWebTourneyKeep')}
+        go={() => { setQuitting(false); actions.tourneyEnd(); }} goLabel={t('btnSaveQuit')} />}
       {ending && <Confirm title={t('lblWebTourneyEnd')} text={t('lblWebTourneyEndAsk')} back={() => setEnding(false)} backLabel={t('lblWebTourneyKeep')}
         go={() => { setEnding(false); actions.tourneyEnd(); }} goLabel={t('lblWebTourneyEnd')} danger />}
     </div>
@@ -413,20 +417,25 @@ function MatchRow({ n, m, view, future, act }: { n: number; m: Match; view: Tour
 }
 
 /** A match as a box of two lines, the winner in bold and the loser dimmed. */
-function MatchBox({ m, view, dim }: { m?: Match; view: TournamentView; dim?: boolean }) {
+/**
+ * just is set when the match has only now finished, as the style that staggers its animation. arrive holds the players who have only now
+ * won their way into this match, each with its stagger.
+ */
+function MatchBox({ m, view, dim, just, arrive }: { m?: Match; view: TournamentView; dim?: boolean; just?: string; arrive?: Map<number, string> }) {
   if (!m) return <div class="ty-box empty" />;
   // The player's gold box ends at the match that put them out
   const yours = hasYou(m) && !(m.state === 'DONE' && m.players[m.winner] !== 0);
-  const cls = ['ty-box', yours ? 'you' : '', live(m) ? 'running' : '', dim ? 'future' : ''].filter(Boolean).join(' ');
+  const cls = ['ty-box', yours ? 'you' : '', live(m) ? 'running' : '', dim ? 'future' : '', just ? 'just' : ''].filter(Boolean).join(' ');
   if (m.decided === 'BYE' || m.players.length === 1) {
     return <div class={cls}><div><span>{nameOf(view, m.players[0])}</span><span class="ty-tag">{t('lblWebTourneyBye')}</span></div></div>;
   }
   return (
-    <div class={cls}>
+    <div class={cls} style={just}>
       {m.players.map((p, i) => {
         const state = m.state === 'DONE' ? (m.winner === i ? 'w' : 'l') : '';
         const score = m.state === 'DONE' || live(m) ? String(m.games[i] ?? 0) : m.state === 'NEXT' ? (i === 0 ? t('lblNext') : '') : '';
-        return <div key={p} class={state}><span>{nameOf(view, p)}{youTag(p)}</span><span class="g">{score}</span></div>;
+        const cls = [state, arrive?.has(p) ? 'arrive' : ''].filter(Boolean).join(' ');
+        return <div key={p} class={cls || undefined} style={arrive?.get(p) ?? just}><span>{nameOf(view, p)}{youTag(p)}</span><span class="g">{score}</span></div>;
       })}
     </div>
   );
@@ -453,11 +462,60 @@ function Columns({ view }: { view: TournamentView }) {
 }
 
 /** The bracket tree. Each round's column holds half the boxes of the one before, centred between the two that feed it. */
-function Bracket({ view }: { view: TournamentView }) {
+/** When each finished match of a bracket was first drawn, by tournament. A result drawn within FRESH_MS moves along the bracket. */
+const resultsSeen = new Map<string, Map<string, number>>();
+const FRESH_MS = 2600;
+
+/** The bracket's matches finished since it was last drawn, as round/slot. A bracket drawn for the first time, as when loaded, has none. */
+function freshResults(id: string, view: TournamentView): string[] {
+  const now = Date.now();
+  const known = resultsSeen.has(id);
+  const seen = resultsSeen.get(id) ?? new Map<string, number>();
+  resultsSeen.set(id, seen);
+  const fresh: string[] = [];
+  view.schedule.forEach((ms, r) => ms.forEach((m, k) => {
+    if (m.state !== 'DONE') return;
+    const at = `${r}/${k}`;
+    if (!seen.has(at)) seen.set(at, known ? now : 0);
+    if (now - seen.get(at)! < FRESH_MS) fresh.push(at);
+  }));
+  return fresh;
+}
+
+const winnerOf = (m?: Match) => (m?.state === 'DONE' ? m.players[m.winner] : undefined);
+
+/** A line from a match to the one its winner plays next. just is set while its result is new, as the style that staggers it. */
+type Link = { d: string; you: boolean; just?: string };
+
+function Bracket({ view, id }: { view: TournamentView; id: string }) {
   const first = view.schedule[0]?.length ?? 0;
+  const fresh = freshResults(id, view);
+  // Results that land together move one after another
+  const stagger = (at: string) => (fresh.includes(at) ? `--d: ${(fresh.indexOf(at) * .15).toFixed(2)}s` : undefined);
+  const final = view.schedule.length ? `${view.schedule.length - 1}/0` : '';
   const champion = view.over && view.champion >= 0 ? nameOf(view, view.champion) : null;
+  /** A slot of round i: its match, or before that is paired, the winners known so far of the two matches that feed it. */
+  const slot = (i: number, k: number) => {
+    const feeders = i ? [view.schedule[i - 1][2 * k], view.schedule[i - 1][2 * k + 1]] : [];
+    const arrive = new Map<number, string>();
+    feeders.forEach((f, j) => {
+      const w = winnerOf(f), at = `${i - 1}/${2 * k + j}`;
+      if (w !== undefined && fresh.includes(at)) arrive.set(w, stagger(at)!);
+    });
+    const m = view.schedule[i][k];
+    const ahead = feeders.map(winnerOf);
+    if (!m && ahead.some(w => w !== undefined)) {
+      return (
+        <div class="ty-box future">
+          {ahead.map((w, j) => <div key={j} class={w !== undefined && arrive.has(w) ? 'arrive' : undefined} style={w === undefined ? undefined : arrive.get(w)}>
+            <span>{w === undefined ? '\u00a0' : <>{nameOf(view, w)}{youTag(w)}</>}</span></div>)}
+        </div>
+      );
+    }
+    return <MatchBox m={m} view={view} just={stagger(`${i}/${k}`)} arrive={arrive} />;
+  };
   const ref = useRef<HTMLDivElement>(null);
-  const [links, setLinks] = useState<{ d: string; you: boolean }[]>([]);
+  const [links, setLinks] = useState<Link[]>([]);
   // Joins each match to the one its winner plays next: slot k of a round feeds slot k/2 of the next. The player's own path is gold
   useLayoutEffect(() => {
     const el = ref.current;
@@ -467,13 +525,14 @@ function Bracket({ view }: { view: TournamentView }) {
       const x = (v: number) => v - o.left + el.scrollLeft;
       const y = (r: DOMRect) => r.top + r.height / 2 - o.top;
       const cols = [...el.querySelectorAll('.ty-bcol')].map(c => [...c.querySelectorAll('.ty-box, .ty-champ')]);
-      const paths: { d: string; you: boolean }[] = [];
+      const paths: Link[] = [];
       cols.forEach((col, i) => col.forEach((from, k) => {
         const to = cols[i + 1]?.[k >> 1];
         if (!to) return;
         const a = from.getBoundingClientRect(), z = to.getBoundingClientRect();
         const mid = (x(a.right) + x(z.left)) / 2;
-        paths.push({ d: `M${x(a.right)},${y(a)} H${mid} V${y(z)} H${x(z.left)}`, you: from.classList.contains('you') && to.classList.contains('you') });
+        paths.push({ d: `M${x(a.right)},${y(a)} H${mid} V${y(z)} H${x(z.left)}`, you: from.classList.contains('you') && to.classList.contains('you'),
+          just: from.classList.contains('just') ? from.getAttribute('style') ?? '' : undefined });
       }));
       setLinks(paths);
     };
@@ -484,21 +543,24 @@ function Bracket({ view }: { view: TournamentView }) {
   }, [view]);
   return (
     <div class="ty-bracket" ref={ref}>
-      <svg class="ty-links" aria-hidden="true">{links.map((p, i) => <path key={i} d={p.d} class={p.you ? 'you' : undefined} />)}</svg>
+      <svg class="ty-links" aria-hidden="true">
+        {links.map((p, i) => <path key={i} d={p.d} pathLength={1} class={[p.you ? 'you' : '', p.just === undefined ? '' : 'just'].filter(Boolean).join(' ') || undefined} style={p.just} />)}
+      </svg>
       {view.schedule.map((matches, i) => {
         const slots = Math.max(1, first >> i);
         return (
           <div key={i} class="ty-bcol">
             <span class="kicker">{roundName(i + 1, view.rounds)}</span>
             <div class="ty-bslots">
-              {Array.from({ length: slots }, (_, k) => <div key={k} class="ty-bslot"><MatchBox m={matches[k]} view={view} /></div>)}
+              {Array.from({ length: slots }, (_, k) => <div key={k} class="ty-bslot">{slot(i, k)}</div>)}
             </div>
           </div>
         );
       })}
       <div class="ty-bcol">
         <span class="kicker">{t('lblWebTourneyChampionCol')}</span>
-        <div class="ty-bslots"><div class="ty-bslot"><div class={['ty-champ', champion ? 'won' : '', champion && view.champion === 0 ? 'you' : ''].filter(Boolean).join(' ')}>{champion}</div></div></div>
+        <div class="ty-bslots"><div class="ty-bslot"><div class={['ty-champ', champion ? 'won' : '', champion && view.champion === 0 ? 'you' : '', champion && fresh.includes(final) ? 'arrive' : ''].filter(Boolean).join(' ')}
+                style={stagger(final)}><span>{champion}</span></div></div></div>
       </div>
     </div>
   );
