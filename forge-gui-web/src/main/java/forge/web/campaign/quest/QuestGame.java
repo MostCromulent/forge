@@ -9,6 +9,7 @@ import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.deck.DeckSection;
+import forge.game.GameFormat;
 import forge.game.GameType;
 import forge.game.GameView;
 import forge.gamemodes.limited.BoosterDraft;
@@ -41,6 +42,7 @@ import forge.gamemodes.quest.data.QuestPreferences.QPref;
 import forge.gamemodes.quest.io.QuestDataIO;
 import forge.gui.util.SOptionPane;
 import forge.item.InventoryItem;
+import forge.item.PreconDeck;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
@@ -172,15 +174,13 @@ public final class QuestGame implements Campaign, IHasForgeLog {
     @Override
     public String rename(final String name, final String to) {
         final File file = find(name);
-        final String clean = NewQuestRules.cleanName(to);
         if (file == null) {
             return null;
         }
-        if (clean.isEmpty()) {
-            return Localizer.getInstance().getMessage("lblQuestNameEmpty");
-        }
-        if (new File(ForgeConstants.QUEST_SAVE_DIR, clean + ".dat").exists()) {
-            return Localizer.getInstance().getMessage("lblQuestExists");
+        final String clean = cleanName(to);
+        final String problem = NewQuestRules.nameProblem(clean);
+        if (problem != null) {
+            return problem;
         }
         final QuestData data = read(file);
         if (data == null) {
@@ -238,8 +238,25 @@ public final class QuestGame implements Campaign, IHasForgeLog {
                     prefs.getPrefInt(DifficultyPrefs.STARTING_COMMONS, i), prefs.getPrefInt(DifficultyPrefs.STARTING_UNCOMMONS, i),
                     prefs.getPrefInt(DifficultyPrefs.STARTING_RARES, i)));
         }
-        return new QuestOptions(worlds, NewQuestRules.formatWorlds(), sanctioned, NewQuestRules.casualFormats(), NewQuestRules.startingPrecons(),
-                sealed, draft, cubes, difficulties);
+        final List<String> formatWorlds = new ArrayList<>();
+        for (final QuestWorld world : FModel.getWorlds()) {
+            if (world.getFormat() != null) {
+                formatWorlds.add(world.getName());
+            }
+        }
+        // Leaves out a format whose sets are all unselectable, which would start the quest unrestricted
+        final List<String> casual = new ArrayList<>();
+        for (final GameFormat format : FModel.getFormats().getOrderedList()) {
+            if (!NewQuestRules.casualSets(format).isEmpty()) {
+                casual.add(format.getName());
+            }
+        }
+        return new QuestOptions(worlds, formatWorlds, sanctioned, casual, NewQuestRules.startingPrecons(), sealed, draft, cubes, difficulties);
+    }
+
+    /** A quest's name as its file is named. The browser's text may hold any character, and the edges of a typed name are often spaces. */
+    private static String cleanName(final String name) {
+        return name == null ? "" : QuestUtil.cleanString(name).trim();
     }
 
     /** The form's answers in the form the shared rules take. Null for a pool type the form does not offer. */
@@ -261,10 +278,43 @@ public final class QuestGame implements Campaign, IHasForgeLog {
         } catch (final IllegalArgumentException | NullPointerException e) {
             distribution = PoolType.BALANCED;
         }
-        return new NewQuestRules.Choices(c.name(), Math.max(0, Math.min(DIFFICULTIES.length - 1, c.difficulty())),
-                c.fantasy() ? QuestMode.Fantasy : QuestMode.Classic, c.commander(), c.world(), pool, c.format(), c.precon(), c.savedDeck(),
+        return new NewQuestRules.Choices(cleanName(c.name()), Math.max(0, Math.min(DIFFICULTIES.length - 1, c.difficulty())),
+                c.fantasy() ? QuestMode.Fantasy : QuestMode.Classic, c.commander(), c.commander() ? NewQuestRules.COMMANDER_WORLD : c.world(), pool,
+                format(c.format()), startingDeck(pool, c.precon(), c.savedDeck()),
                 new StartingPoolPreferences(distribution, colours, c.artifacts(), c.completeSet(), c.duplicates(), Math.max(0, c.boosters())),
-                poolType(c.prizes()), c.prizeFormat(), c.allowUnlocks());
+                poolType(c.prizes()), format(c.prizeFormat()), c.allowUnlocks());
+    }
+
+    private static GameFormat format(final String name) {
+        return name == null ? null : FModel.getFormats().getFormat(name);
+    }
+
+    private static Deck startingDeck(final StartingPoolType pool, final String precon, final String savedDeck) {
+        return switch (pool) {
+            case Precon -> {
+                final PreconDeck deck = precon == null ? null : QuestController.getPrecons().get(precon);
+                yield deck == null ? null : deck.getDeck();
+            }
+            case DraftDeck, SealedDeck -> {
+                final DeckGroup group = savedDeck == null ? null
+                        : (pool == StartingPoolType.DraftDeck ? FModel.getDecks().getDraft() : FModel.getDecks().getSealed()).get(savedDeck);
+                yield group == null ? null : group.getHumanDeck();
+            }
+            case Cube -> savedDeck == null ? null : FModel.getDecks().getCubes().get(savedDeck);
+            default -> null;
+        };
+    }
+
+    /** Why a quest cannot start from these choices, or null when it can. */
+    private static String problem(final NewQuestRules.Choices c) {
+        final String problem = NewQuestRules.nameProblem(c.name());
+        if (problem != null) {
+            return problem;
+        }
+        final QuestWorld world = FModel.getWorlds().get(c.world());
+        final boolean needsDeck = c.pool() == StartingPoolType.Precon || c.pool() == StartingPoolType.DraftDeck
+                || c.pool() == StartingPoolType.SealedDeck || c.pool() == StartingPoolType.Cube;
+        return needsDeck && c.deck() == null && (world == null || world.getFormat() == null) ? Localizer.getInstance().getMessage("lbldckStartPool") : null;
     }
 
     private static StartingPoolType poolType(final String name) {
@@ -961,7 +1011,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
             .on(QuestOptionsQuery.class, onShelf((c, ch, q) -> ch.send(options())))
             .on(QuestCreate.class, onShelf((c, ch, create) -> {
                 final NewQuestRules.Choices choices = choices(create);
-                final String problem = choices == null ? Localizer.getInstance().getMessage("lbldckStartPool") : NewQuestRules.problem(choices);
+                final String problem = choices == null ? Localizer.getInstance().getMessage("lbldckStartPool") : problem(choices);
                 if (problem != null) {
                     ch.send(c.host().error(problem));
                     return;
