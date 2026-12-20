@@ -50,16 +50,18 @@ public class TournamentSystemTest {
     }
 
     @Test
-    public void swissRoundTwoHasNoRematches() {
-        // Three winners leave one over, who must not meet the player they beat
-        for (long seed = 1; seed <= 20; seed++) {
+    public void swissAvoidsRematchesWhenItCan() {
+        // Six players can always be paired afresh for three rounds, but sometimes only by undoing a pair of higher scores
+        for (long seed = 1; seed <= 50; seed++) {
             TournamentSwiss swiss = seeded(new TournamentSwiss(players(6), 2), seed);
             swiss.initializeTournament();
-            playRound(swiss);
-            for (TournamentPairing p : swiss.getActivePairings()) {
-                TournamentPlayer a = p.getPairedPlayers().get(0);
-                TournamentPlayer b = p.getPairedPlayers().get(1);
-                assertFalse(a.getPreviousOpponents().contains(b.getIndex()), "seed " + seed);
+            for (int round = 1; round <= 3; round++) {
+                for (TournamentPairing p : swiss.getActivePairings()) {
+                    TournamentPlayer a = p.getPairedPlayers().get(0);
+                    TournamentPlayer b = p.getPairedPlayers().get(1);
+                    assertFalse(a.getPreviousOpponents().contains(b.getIndex()), "seed " + seed + ", round " + round);
+                }
+                playRound(swiss);
             }
         }
     }

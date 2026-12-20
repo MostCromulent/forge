@@ -284,7 +284,7 @@ function LoadMenu({ saves, actions }: { saves: TourneySave[]; actions: Actions }
                     <b>{s.name}</b>
                     <span class={s.over ? '' : 'ty-underway'}>{s.over ? t('lblWebTourneyFinishedLine', structureName(s.structure))
                       : t('lblWebTourneyUnderway', structureName(s.structure), s.round, s.rounds)}</span>
-                    <small>{[s.over ? t('lblWebTourneyYourPlace', s.place) : t('lblWebTourneyYouScore', s.wins, s.losses),
+                    <small>{[s.over && s.structure !== 'GAUNTLET' ? t('lblWebTourneyYourPlace', s.place) : t('lblWebTourneyYouScore', s.wins, s.losses),
                       t('lblWebLimitedSaved', shortDay(s.saved))].join(' · ')}</small>
                   </div>
                 )}

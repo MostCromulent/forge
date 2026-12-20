@@ -6,7 +6,11 @@ import java.util.List;
 @SuppressWarnings("serial")
 public class TournamentGauntlet extends AbstractTournament {
     public TournamentGauntlet(List<TournamentPlayer> allPlayers) {
-        super(allPlayers.size() - 1, allPlayers);
+        super(roundsFor(allPlayers.size()), allPlayers);
+    }
+
+    public static int roundsFor(int players) {
+        return players - 1;
     }
 
     @Override

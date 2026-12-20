@@ -617,10 +617,6 @@ public abstract class GameLobby implements IHasGameType {
         return problems;
     }
 
-    /**
-     * Why this table cannot play a tournament of this structure and shape against the computer, or null. you is the player's seat;
-     * every other seat must be an AI's. A tournament plays its format without variants.
-     */
     /** The seats in the order a tournament takes them: the player's first, then the player's team, then each other team's together. */
     public List<Integer> tournamentSeats(final int you) {
         final int yours = getSlot(you).getTeam();
@@ -628,6 +624,10 @@ public abstract class GameLobby implements IHasGameType {
                 .thenComparing(i -> getSlot(i).getTeam() != yours).thenComparingInt(i -> getSlot(i).getTeam())).collect(Collectors.toList());
     }
 
+    /**
+     * Why this table cannot play a tournament of this structure and shape against the computer, or null. you is the player's seat;
+     * every other seat must be an AI's. A tournament plays its format without variants.
+     */
     public String tournamentProblem(final int you, final Structure structure, final MatchShape shape) {
         final Localizer localizer = Localizer.getInstance();
         final GameType format = getFormatChoice() instanceof GameType type ? type : GameType.Constructed;

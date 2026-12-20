@@ -22,32 +22,34 @@ import forge.gamemodes.tournament.Tournament.BetweenRounds;
 import forge.util.FileSection;
 
 /**
- * The decks a tournament's seats entered, and the player's deck as changed between rounds. Seat 0 is the player's. It keeps
- * copies of the decks, so editing a saved deck does not change them. Every instance method is synchronized, as {@link Tournament}'s are.
+ * The decks a tournament's seats entered, and the decks changed between rounds. It keeps
+ * copies of the decks, so editing a saved deck does not change them. Methods that use the decks are synchronized, as {@link Tournament}'s are.
  */
 public final class TournamentDecks {
-    /** The decks as kept between sessions, in the deck file's lines. yours is null while the player's deck is unchanged. */
-    public record Saved(List<List<String>> entered, List<String> yours) { }
+    /** The decks as kept between sessions, in the deck file's lines. changed holds each changed deck by its seat. */
+    public record Saved(List<List<String>> entered, Map<Integer, List<String>> changed) { }
 
     private final List<Deck> entered;
-    private Deck yours;
+    private final Map<Integer, Deck> changed;
 
     public TournamentDecks(final List<Deck> entered) {
-        this(entered.stream().map(Deck::new).collect(Collectors.toList()), null);
+        this(entered.stream().map(Deck::new).collect(Collectors.toList()), new HashMap<>());
     }
 
-    private TournamentDecks(final List<Deck> entered, final Deck yours) {
+    private TournamentDecks(final List<Deck> entered, final Map<Integer, Deck> changed) {
         this.entered = entered;
-        this.yours = yours;
+        this.changed = changed;
     }
 
     public static TournamentDecks fromSaved(final Saved saved) {
-        return new TournamentDecks(saved.entered().stream().map(TournamentDecks::fromLines).collect(Collectors.toList()),
-                saved.yours() == null ? null : fromLines(saved.yours()));
+        final Map<Integer, Deck> changed = new HashMap<>();
+        saved.changed().forEach((seat, lines) -> changed.put(seat, fromLines(lines)));
+        return new TournamentDecks(saved.entered().stream().map(TournamentDecks::fromLines).collect(Collectors.toList()), changed);
     }
 
     public synchronized Saved save() {
-        return new Saved(entered.stream().map(TournamentDecks::lines).collect(Collectors.toList()), yours == null ? null : lines(yours));
+        return new Saved(entered.stream().map(TournamentDecks::lines).collect(Collectors.toList()),
+                changed.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> lines(e.getValue()))));
     }
 
     private static Deck fromLines(final List<String> lines) {
@@ -60,22 +62,22 @@ public final class TournamentDecks {
     }
 
     public synchronized Deck deck(final int seat) {
-        return seat == 0 && yours != null ? yours : entered.get(seat);
+        return changed.getOrDefault(seat, entered.get(seat));
     }
 
     /**
-     * Gives the player a changed deck for their next match, if between allows the change. With Sideboard only the deck and its
+     * Gives a seat a changed deck for its next match, if between allows the change. With Sideboard only the deck and its
      * sideboard must hold the same cards as the deck entered, counted by name, so cards only move between them. Basic lands are not
      * counted, because a limited deck takes as many as it needs.
      */
-    public synchronized boolean change(final Deck deck, final BetweenRounds between) {
+    public synchronized boolean change(final int seat, final Deck deck, final BetweenRounds between) {
         final boolean allowed = switch (between) {
             case LOCKED -> false;
-            case SIDEBOARD -> cardCounts(deck).equals(cardCounts(entered.get(0)));
+            case SIDEBOARD -> cardCounts(deck).equals(cardCounts(entered.get(seat)));
             case FREE -> true;
         };
         if (allowed) {
-            yours = new Deck(deck);
+            changed.put(seat, new Deck(deck));
         }
         return allowed;
     }

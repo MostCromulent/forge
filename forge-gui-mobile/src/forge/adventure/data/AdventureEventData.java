@@ -532,7 +532,7 @@ public class AdventureEventData implements Serializable {
         if (eventStatus == AdventureEventController.EventStatus.Ready) {
             final List<String> names = entrants().stream().map(AdventureEventParticipant::getName).collect(Collectors.toList());
             running = new Tournament(format.toString(), new Tournament.Settings(structure(), 0, eventRules.gamesPerMatch,
-                    Tournament.AiMatches.WEIGHTED, Tournament.BetweenRounds.FREE, Tournament.MatchShape.ONE_V_ONE), names);
+                    Tournament.AiMatches.WEIGHTED, Tournament.BetweenRounds.FREE, Tournament.MatchShape.ONE_V_ONE), names, 1);
             eventStatus = AdventureEventController.EventStatus.Started;
         }
     }
@@ -540,7 +540,7 @@ public class AdventureEventData implements Serializable {
     /** Ends the rounds, taking the player's record and whether they won from the tournament. */
     public void finish() {
         final TournamentView view = tournament().view();
-        final TournamentView.Standing mine = view.standings().stream().filter(s -> s.entrant() == 0).findFirst().orElseThrow();
+        final TournamentView.Standing mine = view.standings().stream().filter(s -> s.entrant() == 0).findFirst().get();
         matchesWon = mine.wins();
         matchesLost = mine.losses();
         playerWon = view.champion() == 0;
@@ -560,16 +560,19 @@ public class AdventureEventData implements Serializable {
     }
 
     /**
-     * The tournament the rounds are played in, from when the event starts. A saved one that no longer replays, because the
-     * pairings changed since it was saved, restarts the rounds.
+     * The tournament the rounds are played in, from when the event starts. If a saved one no longer replays, because the pairings
+     * changed since it was saved, an event in its rounds restarts them. One whose rounds are over keeps its result and has none.
      */
     public Tournament tournament() {
-        if (running == null && tournament != null) {
+        if (running == null && tournament != null && !replayFailed) {
             try {
                 running = Tournament.fromSaved(tournament);
             } catch (RuntimeException e) {
-                Logger.warn(e, "The event's rounds could not be replayed, so they restart");
-                restart();
+                Logger.warn(e, "The event's rounds could not be replayed");
+                replayFailed = true;
+                if (eventStatus == AdventureEventController.EventStatus.Started) {
+                    restart();
+                }
             }
         }
         return running;
@@ -766,6 +769,7 @@ public class AdventureEventData implements Serializable {
     /** The tournament as saved. running is the tournament it was rebuilt into, which is saved again with the event. */
     private Tournament.Saved tournament;
     private transient Tournament running;
+    private transient boolean replayFailed;
 
     public void giveRewards() {
         int wins = matchesWon;

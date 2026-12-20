@@ -8,18 +8,18 @@ import forge.gamemodes.tournament.Tournament.Decided;
 import forge.gamemodes.tournament.Tournament.Settings;
 
 /**
- * What a client is shown of a tournament. Entrants are numbered by their place in entrants; entrant 0 is the player the view is for.
+ * What a client is shown of a tournament. Entrants are numbered by their place in entrants.
  * schedule holds every round from 1 to rounds. A round not yet paired is empty, except in round robin, whose whole schedule is known.
  */
 public record TournamentView(String name, Settings settings, List<Entrant> entrants, int round, int rounds,
         List<List<Match>> schedule, List<Standing> standings, List<LogLine> log, boolean over, int champion) {
 
     /** out is true once the entrant can play no more matches: knocked out of a bracket, or a gauntlet run that ended. */
-    public record Entrant(String name, boolean you, boolean out) { }
+    public record Entrant(String name, boolean human, boolean out) { }
 
     /**
-     * STOPPED is an AI match whose simulation was stopped for the player's, QUEUED one the player asked for, and NEXT the player's
-     * own once they are ready.
+     * STOPPED is an AI match whose simulation was stopped for a human's, QUEUED one that was asked for, and NEXT a human's match
+     * once every human in it is ready.
      */
     public enum MatchState { WAITING, STOPPED, QUEUED, NEXT, PLAYING, SIMULATING, DONE }
 

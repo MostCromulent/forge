@@ -14,6 +14,7 @@ import forge.gamemodes.tournament.Tournament.Decided;
 import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.gamemodes.tournament.Tournament.Settings;
 import forge.gamemodes.tournament.TournamentDecks;
+import forge.gamemodes.tournament.TournamentQueue;
 import forge.gamemodes.tournament.TournamentSaves;
 import forge.gamemodes.tournament.TournamentSaves.Listed;
 import forge.gamemodes.tournament.TournamentSaves.SaveFile;
@@ -63,6 +64,9 @@ import java.util.stream.Stream;
  * player asks for, simulated or watched. Nothing runs until the player asks.
  */
 public final class OfflineTournament implements IHasForgeLog {
+    /** The player's entrant, and the player's seat. */
+    private static final int PLAYER = 0;
+
     private final WebSession session;
     private final WebGuiBase ui;
     private final OfflineLimited limited;
@@ -72,7 +76,7 @@ public final class OfflineTournament implements IHasForgeLog {
         t.setDaemon(true);
         return t;
     });
-    private volatile Tournament tournament;
+    private volatile TournamentQueue matches;
     private volatile Place place;
     /** The file the tournament saves to after each result. */
     private volatile String saveId;
@@ -86,6 +90,8 @@ public final class OfflineTournament implements IHasForgeLog {
     private TournamentPairing simulated;
     /** Whether the simulation being stopped gives way to the player's match. */
     private boolean stopForPlayer;
+    /** The changes of tournament on the queue. No match starts until they have run. Guarded by simLock. */
+    private int changes;
 
     /**
      * Where a tournament is played from, and its decks. back is the page its matches return to: a pool's, or the Tourney page of a
@@ -106,23 +112,15 @@ public final class OfflineTournament implements IHasForgeLog {
             .on(TourneyStart.class, OfflineTournament::start)
             .on(Plain.tourneyReady, (o, ch, c) -> o.ready(ch))
             .on(Plain.tourneySimulateAll, (o, ch, c) -> {
-                final Tournament t = o.tournament;
-                if (t != null) {
-                    t.queueRound();
+                final TournamentQueue q = o.matches;
+                if (q != null) {
+                    q.queueRound();
                     o.send();
                     o.queue.execute(o::step);
                 }
             })
             .on(TourneyMatch.class, OfflineTournament::matchAction)
-            .on(Plain.tourneyWeighted, (o, ch, c) -> o.queue.execute(() -> {
-                final Tournament t = o.tournament;
-                final Place where = o.place;
-                if (t != null && where != null) {
-                    t.finishWeighted(where.decks().strengths(t));
-                    o.save();
-                    o.send();
-                }
-            }))
+            .on(Plain.tourneyWeighted, (o, ch, c) -> o.finishWeighted())
             .on(Plain.tourneyEnd, (o, ch, c) -> o.end())
             .on(Plain.tourneySaves, (o, ch, c) -> ch.send(new TourneySaves(saves())))
             .on(TourneyLoad.class, (o, ch, c) -> o.ui.invokeInEdtLater(() -> o.load(ch, c.id())))
@@ -139,12 +137,12 @@ public final class OfflineTournament implements IHasForgeLog {
      * queue, so that save cannot overtake another. Any other save is renamed at once, without waiting for a match on the queue.
      */
     private void rename(final BrowserChannel channel, final String id, final String name) {
-        final Tournament t = tournament;
+        final TournamentQueue q = matches;
         if (name.isEmpty()) {
             channel.send(new TourneySaves(saves()));
-        } else if (t != null && id.equals(saveId)) {
+        } else if (q != null && id.equals(saveId)) {
             queue.execute(() -> {
-                t.rename(name);
+                q.tournament().rename(name);
                 save();
                 channel.send(new TourneySaves(saves()));
             });
@@ -157,13 +155,46 @@ public final class OfflineTournament implements IHasForgeLog {
         }
     }
 
-    /** Stops the AI match being simulated, which goes back to waiting, so that what comes next on the queue need not wait for it. */
-    private void stopSimulation() {
+    /** Decides the round's other AI matches. They leave the line at once, so that none starts while this waits for the one being played. */
+    private void finishWeighted() {
+        final TournamentQueue q = matches;
+        final Place where = place;
+        if (q == null || where == null) {
+            return;
+        }
+        q.clear();
+        queue.execute(() -> {
+            if (q == matches) {
+                q.finishWeighted(where.decks().strengths(q.tournament()));
+                save();
+                send();
+            }
+        });
+    }
+
+    /**
+     * Runs a change of tournament on the queue, without waiting for AI matches: the one being simulated stops and goes back to waiting,
+     * and steps already on the queue start no other.
+     */
+    private void change(final Runnable change) {
         synchronized (simLock) {
+            changes++;
             if (simulating != null) {
                 stopForPlayer = false;
                 simulating.interrupt();
             }
+        }
+        queue.execute(() -> {
+            synchronized (simLock) {
+                changes--;
+            }
+            change.run();
+        });
+    }
+
+    private boolean changing() {
+        synchronized (simLock) {
+            return changes > 0;
         }
     }
 
@@ -193,7 +224,7 @@ public final class OfflineTournament implements IHasForgeLog {
             decks.add(group.getAiDecks().get(i));
         }
         final Event back = new Event(e.kind(), start.pool());
-        begin(new Tournament(start.pool(), settings, names), new Place(back, back, back.type(), Set.of(), null, new TournamentDecks(decks)),
+        begin(new Tournament(start.pool(), settings, names, 1), new Place(back, back, back.type(), Set.of(), null, new TournamentDecks(decks)),
                 TournamentSaves.newId(), true);
     }
 
@@ -216,7 +247,7 @@ public final class OfflineTournament implements IHasForgeLog {
         if (!session.tableToTourney(setup, back)) {
             return;
         }
-        begin(new Tournament(name, settings, field.names()),
+        begin(new Tournament(name, settings, field.names(), 1),
                 new Place(back, null, GameType.Constructed, field.variants(), field.yourKey(), new TournamentDecks(field.decks())), TournamentSaves.newId(), false);
     }
 
@@ -276,12 +307,11 @@ public final class OfflineTournament implements IHasForgeLog {
      * tournaments saved before for its pool, because a pool keeps one.
      */
     private void begin(final Tournament t, final Place where, final String id, final boolean replacing) {
-        stopSimulation();
-        queue.execute(() -> {
+        change(() -> {
             if (replacing) {
                 forgetPool(where.pool().kind(), where.pool().pool(), id);
             }
-            tournament = t;
+            matches = new TournamentQueue(t);
             place = where;
             saveId = id;
             save();
@@ -292,21 +322,22 @@ public final class OfflineTournament implements IHasForgeLog {
 
     /** Readies the player for their match. A deck they edited since the last round is taken first, if Between rounds allows the change. */
     private void ready(final BrowserChannel channel) {
-        final Tournament t = tournament;
+        final TournamentQueue q = matches;
         final Place where = place;
-        if (t == null || where == null || hosting != null) {
+        if (q == null || where == null || hosting != null) {
             return;
         }
-        if (t.settings().between() != Tournament.BetweenRounds.LOCKED) {
+        final Tournament.BetweenRounds between = q.tournament().settings().between();
+        if (between != Tournament.BetweenRounds.LOCKED) {
             final Deck now = where.pool() != null ? poolDeck(where.pool()) : lobby.catalog().deck(where.deckKey());
-            if (now != null && !where.decks().change(now, t.settings().between())) {
+            if (now != null && !where.decks().change(PLAYER, now, between)) {
                 channel.send(WebSession.error(Localizer.getInstance().getMessage("lblWebTourneyDeckChangeRefused")));
                 return;
             }
         }
         // The player's match does not wait for a simulation: it stops, and that match goes back to waiting
         synchronized (simLock) {
-            t.setHumanReady(true);
+            q.setReady(PLAYER, true);
             if (simulating != null) {
                 stopForPlayer = true;
                 simulating.interrupt();
@@ -326,8 +357,7 @@ public final class OfflineTournament implements IHasForgeLog {
 
     /** Leaves the tournament. A table's stays saved and the table is set up again. A pool's is ended, and its save deleted. */
     private void end() {
-        stopSimulation();
-        queue.execute(() -> {
+        change(() -> {
             final Place where = place;
             if (hosting != null || where == null) {
                 return;
@@ -336,7 +366,7 @@ public final class OfflineTournament implements IHasForgeLog {
                 TournamentSaves.delete(saveId);
                 session.tell(new TourneySaves(saves()));
             }
-            tournament = null;
+            matches = null;
             place = null;
             saveId = null;
             send();
@@ -348,14 +378,14 @@ public final class OfflineTournament implements IHasForgeLog {
 
     /** Simulates or watches one AI match, or stops it: a running simulation ends, and a queued match leaves the line. */
     private void matchAction(final BrowserChannel channel, final TourneyMatch command) {
-        final Tournament t = tournament;
-        final TournamentPairing pairing = t == null || command.action() == null ? null : t.pairing(command.round(), command.match());
-        if (pairing == null || Tournament.hasHuman(pairing)) {
+        final TournamentQueue q = matches;
+        final TournamentPairing pairing = q == null || command.action() == null ? null : q.tournament().pairing(command.round(), command.match());
+        if (pairing == null || q.tournament().hasHuman(pairing)) {
             return;
         }
         switch (command.action()) {
             case SIMULATE, WATCH -> {
-                t.queue(pairing, command.action() == MatchAction.WATCH);
+                q.queue(pairing, command.action() == MatchAction.WATCH);
                 queue.execute(this::step);
             }
             case STOP -> {
@@ -364,7 +394,7 @@ public final class OfflineTournament implements IHasForgeLog {
                         stopForPlayer = false;
                         simulating.interrupt();
                     } else {
-                        t.unqueue(pairing);
+                        q.unqueue(pairing);
                     }
                 }
             }
@@ -374,55 +404,59 @@ public final class OfflineTournament implements IHasForgeLog {
 
     /** Runs the next match, if one can run. Runs on the queue thread, and queues itself again after each AI match. */
     private void step() {
-        final Tournament t = tournament;
-        if (t == null || hosting != null) {
+        final TournamentQueue q = matches;
+        if (q == null || hosting != null || changing()) {
             return;
         }
-        final TournamentPairing next = t.next();
+        final TournamentPairing next = q.next();
         if (next == null) {
             send();
             return;
         }
-        if (Tournament.hasHuman(next) || t.watched(next)) {
-            hostMatch(t, next);
+        if (q.tournament().hasHuman(next) || q.watched(next)) {
+            hostMatch(q, next);
             return;
         }
         synchronized (simLock) {
+            if (changing()) {
+                return;
+            }
             // A Ready or a Stop that came after next() chose this match changes what runs
-            if (t.next() != next) {
+            if (q.next() != next) {
                 queue.execute(this::step);
                 return;
             }
             simulating = Thread.currentThread();
             simulated = next;
         }
-        simulate(t, next);
+        simulate(q, next);
         save();
         send();
         queue.execute(this::step);
     }
 
-    private void simulate(final Tournament t, final TournamentPairing pairing) {
+    private void simulate(final TournamentQueue q, final TournamentPairing pairing) {
+        final Tournament t = q.tournament();
         final Place where = place;
         final List<RegisteredPlayer> players = where.decks().players(t, Tournament.entrants(pairing), where.variants(),
                 seat -> GamePlayerUtil.createAiPlayer(t.seatName(seat), 0, 0));
         final GameRules rules = new GameRules(where.type());
         rules.setGamesPerMatch(t.settings().games());
         rules.setAppliedVariants(t.variants(where.variants()));
-        t.live(pairing, 1, new int[2], true);
+        q.live(pairing, 1, new int[2], true);
         send();
         int[] games;
         try {
             games = TournamentSimulation.play(rules, players, (game, score) -> {
-                t.live(pairing, game + 1, score, true);
+                q.live(pairing, game + 1, score, true);
                 send();
             }, turn -> {
-                t.progress(pairing, turn);
+                q.progress(pairing, turn);
                 send();
             });
         } catch (final InterruptedException ex) {
             synchronized (simLock) {
-                t.stop(pairing, stopForPlayer);
+                q.stop(pairing, stopForPlayer);
             }
             return;
         } catch (final RuntimeException ex) {
@@ -443,11 +477,12 @@ public final class OfflineTournament implements IHasForgeLog {
      * Opens a match on the player's screen, on the host UI thread: the player's own, or an AI match they watch from its first
      * seat, which the AI plays. If it cannot start, the player is no longer ready and the queue moves on.
      */
-    private void hostMatch(final Tournament t, final TournamentPairing pairing) {
-        final boolean watch = !Tournament.hasHuman(pairing);
+    private void hostMatch(final TournamentQueue q, final TournamentPairing pairing) {
+        final Tournament t = q.tournament();
+        final boolean watch = !t.hasHuman(pairing);
         final List<Integer> who = Tournament.entrants(pairing);
         // The screen's own seat is the first of its side: the player's, or the watched match's first entrant's
-        final int side = watch || who.get(0) == 0 ? 0 : 1;
+        final int side = watch ? 0 : who.indexOf(PLAYER);
         final int mine = who.get(side);
         final int other = who.get(1 - side);
         final Place where = place;
@@ -463,22 +498,20 @@ public final class OfflineTournament implements IHasForgeLog {
         };
         hosting = pairing;
         watching = watch;
-        t.live(pairing, 1, new int[2], false);
+        q.live(pairing, 1, new int[2], false);
         send();
         ui.invokeInEdtLater(() -> {
             final List<String> names = where.pool() != null ? List.of(t.entrantName(other))
                     : Stream.concat(t.seats(mine).stream().skip(1), t.seats(other).stream()).map(t::seatName).collect(Collectors.toList());
             final String watchAs = !watch ? null : where.pool() != null ? t.entrantName(mine) : t.seatName(t.seats(mine).get(0));
             final boolean started = limited.playTournamentMatch(where.back(), limitedType, start, names, watchAs, t.settings().games(),
-                    (match, me) -> queue.execute(() -> afterGame(t, pairing, match, me, side)));
+                    (match, me) -> queue.execute(() -> afterGame(q, pairing, match, me, side)));
             if (!started) {
                 queue.execute(() -> {
                     hosting = null;
-                    if (watch) {
-                        t.stop(pairing, false);
-                    } else {
-                        t.live(null, 0, new int[2], false);
-                        t.setHumanReady(false);
+                    q.stop(pairing, false);
+                    if (!watch) {
+                        q.setReady(PLAYER, false);
                     }
                     send();
                     step();
@@ -488,16 +521,16 @@ public final class OfflineTournament implements IHasForgeLog {
     }
 
     /** After each game of the match on screen: the live score, then the result once the match is over. side is the screen's side. */
-    private void afterGame(final Tournament t, final TournamentPairing pairing, final Match match, final LobbyPlayer me, final int side) {
-        if (t != tournament || t.live() != pairing) {
+    private void afterGame(final TournamentQueue q, final TournamentPairing pairing, final Match match, final LobbyPlayer me, final int side) {
+        if (q != matches || q.live() != pairing) {
             return;
         }
         final int[] score = Tournament.score(match, seat(match, me));
         if (match.isMatchOver()) {
-            t.reportSide(pairing, side, score, score[0] > score[1], watching ? Decided.SIMULATED : Decided.PLAYED);
+            q.tournament().reportSide(pairing, side, score, score[0] > score[1], watching ? Decided.SIMULATED : Decided.PLAYED);
             save();
         } else {
-            t.live(pairing, match.getOutcomes().size() + 1, Tournament.inPairingOrder(side, score), false);
+            q.live(pairing, match.getOutcomes().size() + 1, Tournament.inPairingOrder(side, score), false);
         }
         send();
     }
@@ -508,17 +541,17 @@ public final class OfflineTournament implements IHasForgeLog {
      */
     public void leftMatch(final Match match, final LobbyPlayer me) {
         queue.execute(() -> {
-            final Tournament t = tournament;
+            final TournamentQueue q = matches;
             final TournamentPairing pairing = hosting;
             hosting = null;
-            if (t == null || pairing == null) {
+            if (q == null || pairing == null) {
                 return;
             }
-            if (t.live() == pairing && watching) {
-                t.stop(pairing, false);
-            } else if (t.live() == pairing) {
-                final int side = Tournament.entrants(pairing).get(0) == 0 ? 0 : 1;
-                t.reportSide(pairing, side, match == null ? new int[2] : Tournament.score(match, seat(match, me)), false, Decided.FORFEIT);
+            if (q.live() == pairing && watching) {
+                q.stop(pairing, false);
+            } else if (q.live() == pairing) {
+                q.tournament().reportSide(pairing, Tournament.entrants(pairing).indexOf(PLAYER),
+                        match == null ? new int[2] : Tournament.score(match, seat(match, me)), false, Decided.FORFEIT);
                 save();
             }
             send();
@@ -536,14 +569,14 @@ public final class OfflineTournament implements IHasForgeLog {
 
     /** Saves the tournament with its results so far. Runs on the queue, so saves cannot overtake one another. */
     private void save() {
-        final Tournament t = tournament;
+        final TournamentQueue q = matches;
         final Place where = place;
         final String id = saveId;
-        if (t == null || where == null || id == null) {
+        if (q == null || where == null || id == null) {
             return;
         }
         final Event pool = where.pool();
-        TournamentSaves.write(id, new SaveFile(t.save(), where.decks().save(), pool == null ? null : pool.kind(), pool == null ? null : pool.pool(),
+        TournamentSaves.write(id, new SaveFile(q.tournament().save(), where.decks().save(), pool == null ? null : pool.kind(), pool == null ? null : pool.pool(),
                 List.copyOf(where.variants()), where.deckKey()));
     }
 
@@ -558,8 +591,8 @@ public final class OfflineTournament implements IHasForgeLog {
                 netLog.warn(ex, "Saved tournament {} could not be replayed", s.id());
                 continue;
             }
-            final Standing mine = v.standings().stream().filter(x -> x.entrant() == 0).findFirst().orElse(null);
-            final int finished = !v.over() ? 0 : v.champion() == 0 ? 1 : v.standings().indexOf(mine) + 1;
+            final Standing mine = v.standings().stream().filter(x -> x.entrant() == PLAYER).findFirst().orElse(null);
+            final int finished = !v.over() ? 0 : v.champion() == PLAYER ? 1 : v.standings().indexOf(mine) + 1;
             out.add(new TourneySave(s.id(), s.file().kind(), s.file().pool(), v.name(), v.settings().structure(), v.round(), v.rounds(),
                     v.over(), mine == null ? 0 : mine.wins(), mine == null ? 0 : mine.losses(), finished, s.file().saved()));
         }
@@ -583,12 +616,12 @@ public final class OfflineTournament implements IHasForgeLog {
     }
 
     public TourneyState state() {
-        final Tournament t = tournament;
+        final TournamentQueue q = matches;
         final Place p = place;
-        if (t == null || p == null) {
+        if (q == null || p == null) {
             return new TourneyState(null, null, null, null, false, false, 0);
         }
-        return new TourneyState(p.pool() == null ? null : p.pool().kind(), p.pool() == null ? null : p.pool().pool(), p.deckKey(), t.view(),
+        return new TourneyState(p.pool() == null ? null : p.pool().kind(), p.pool() == null ? null : p.pool().pool(), p.deckKey(), q.view(),
                 hosting != null, hosting != null && watching, session.avatarIndex());
     }
 

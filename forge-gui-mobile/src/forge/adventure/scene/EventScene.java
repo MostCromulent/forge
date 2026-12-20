@@ -584,10 +584,10 @@ public class EventScene extends MenuScene implements IAfterMatch {
     public void startRound() {
         Tournament tournament = currentEvent.tournament();
         //Todo: Actually run match simulation here. Equal strengths give each side half the wins.
-        tournament.finishWeighted(entrant -> 0);
-        TournamentPairing humanMatch = tournament.humanPairing();
+        tournament.finishWeighted(entrant -> 0, null);
+        TournamentPairing humanMatch = tournament.pairingOf(0);
         if (humanMatch != null) {
-            int opponent = Tournament.entrants(humanMatch).stream().filter(e -> e != 0).findFirst().orElseThrow();
+            int opponent = Tournament.entrants(humanMatch).stream().filter(e -> e != 0).findFirst().get();
             TournamentView view = tournament.view();
             DuelScene duelScene = DuelScene.instance();
             AdventureEventData.AdventureEventParticipant other = currentEvent.participant(opponent);
@@ -611,7 +611,7 @@ public class EventScene extends MenuScene implements IAfterMatch {
 
     public void setWinner(boolean winner, boolean isArena) {
         Tournament tournament = currentEvent.tournament();
-        TournamentPairing humanMatch = tournament.humanPairing();
+        TournamentPairing humanMatch = tournament.pairingOf(0);
         tournament.reportSide(humanMatch, Tournament.entrants(humanMatch).indexOf(0), DuelScene.instance().score(), winner, Tournament.Decided.PLAYED);
 
 //        if (winner) {
@@ -644,7 +644,7 @@ public class EventScene extends MenuScene implements IAfterMatch {
         if (view == null) {
             return "0-0";
         }
-        TournamentView.Standing standing = view.standings().stream().filter(s -> s.entrant() == entrant).findFirst().orElseThrow();
+        TournamentView.Standing standing = view.standings().stream().filter(s -> s.entrant() == entrant).findFirst().get();
         return String.format("%d-%d", standing.wins(), standing.losses());
     }
 

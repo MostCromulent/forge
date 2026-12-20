@@ -19,8 +19,12 @@ public class TournamentRoundRobin extends AbstractTournament {
     }
 
     public TournamentRoundRobin(List<TournamentPlayer> allPlayers, int pairingAmount) {
-        super(allPlayers.size() % 2 == 0 ? allPlayers.size() - 1 : allPlayers.size(), allPlayers);
+        super(roundsFor(allPlayers.size()), allPlayers);
         this.playersInPairing = pairingAmount;
+    }
+
+    public static int roundsFor(int players) {
+        return players % 2 == 0 ? players - 1 : players;
     }
 
     @Override
