@@ -552,7 +552,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
             return null;
         }
         // injectRandomMatchOutcome returns true forever once the player is out, so the loop ends when the player has no matches left
-        while (draft.playerHasMatchesLeft() && QuestDraftUtils.injectRandomMatchOutcome(false)) {
+        while (draft.playerHasMatchesLeft() && QuestDraftUtils.injectRandomMatchOutcome()) {
         }
         quest().save();
         if (!draft.playerHasMatchesLeft()) {

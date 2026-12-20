@@ -9,6 +9,7 @@ import forge.gamemodes.match.PreparedMatch;
 import forge.gamemodes.quest.NewQuestRules;
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.QuestDraftUtils;
+import forge.gamemodes.quest.QuestEventDraft;
 import forge.gamemodes.quest.QuestEventDuel;
 import forge.gamemodes.quest.QuestMode;
 import forge.gamemodes.quest.QuestSpellShop;
@@ -36,6 +37,7 @@ import java.util.List;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertNotEquals;
 import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertSame;
@@ -76,6 +78,26 @@ public class QuestRulesTest {
         assertEquals(match.players().get(1).getDeck().getName(), duel.getEventDeck().getName());
         assertEquals(match.players().get(1).getPlayer().getName(), duel.getOpponentName() == null ? duel.getTitle() : duel.getOpponentName());
         assertEquals(match.rules().getGamesPerMatch(), quest.getMatchLength());
+    }
+
+    // Fails if a draft loses a result recorded after an undecided match, refuses a result that does not fit, or decides its AI matches alike on every load
+    @Test
+    public void aDraftTournamentIsRebuiltFromItsStandings() throws IOException {
+        final QuestController quest = FModel.getQuest();
+        quest.load(QuestFixture.install());
+        final QuestEventDraft draft = QuestFixture.tournament(quest);
+        final String h = QuestEventDraft.HUMAN;
+        final String u = QuestEventDraft.UNDETERMINED;
+        final String[] gap = {"1", "2", h, "3", "4", "5", "6", "7", u, h, u, "7", u, u, u};
+        draft.setStandings(gap);
+        assertEquals(draft.getStandings(), gap);
+        assertEquals(draft.getPlayerPlacement(), 3);
+        final long seed = draft.getTournament().save().seed();
+        draft.setStandings(gap);
+        assertNotEquals(draft.getTournament().save().seed(), seed);
+        // Computer 5 is in the final without having won its first match
+        draft.setStandings(new String[] {"1", "2", h, "3", "4", "5", "6", "7", "1", h, "4", "6", h, "5", h});
+        assertEquals(draft.getStandings(), new String[] {"1", "2", h, "3", "4", "5", "6", "7", "1", h, "4", "6", h, u, u});
     }
 
     // Fails if the plant chosen in the save is not put on the battlefield at the start

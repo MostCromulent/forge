@@ -84,14 +84,15 @@ public final class Tournament {
     /**
      * A tournament as it is kept between sessions: what it started from, and each result in the order it was reported.
      * entrants are each seat's name, a team's seats in turn. The first humans entrants are human. A match that was being played when
-     * it was saved is played again.
+     * it was saved is played again. seating is the entrants in the order the first round pairs them, or null to draw it from the seed.
      */
-    public record Saved(String name, Settings settings, long seed, List<String> entrants, int humans, List<LogLine> results) implements Serializable {
+    public record Saved(String name, Settings settings, long seed, List<String> entrants, int humans, List<Integer> seating,
+            List<LogLine> results) implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
 
         public Saved named(final String newName) {
-            return new Saved(newName, settings, seed, entrants, humans, results);
+            return new Saved(newName, settings, seed, entrants, humans, seating, results);
         }
     }
 
@@ -106,6 +107,7 @@ public final class Tournament {
     /** Each seat's name, a team's seats in turn. */
     private final List<String> seatNames;
     private final int humans;
+    private final List<Integer> seating;
     private final List<TournamentPlayer> players = new ArrayList<>();
     private final AbstractTournament engine;
     private final Map<TournamentPairing, Decided> decided = new IdentityHashMap<>();
@@ -119,11 +121,12 @@ public final class Tournament {
 
     /** seatNames are each seat's, a team's seats in turn. The first humans entrants are human. */
     public Tournament(final String name, final Settings settings, final List<String> seatNames, final int humans) {
-        this(name, settings, seatNames, humans, MyRandom.getRandom().nextLong());
+        this(name, settings, seatNames, humans, MyRandom.getRandom().nextLong(), null);
     }
 
     /** seed decides the pairings, so the same seed and the same results pair the same matches. */
-    private Tournament(final String name, final Settings settings, final List<String> seatNames, final int humans, final long seed) {
+    private Tournament(final String name, final Settings settings, final List<String> seatNames, final int humans, final long seed,
+            final List<Integer> seating) {
         final int size = settings.shape().teamSize();
         final List<Integer> teamOf = IntStream.range(0, seatNames.size()).mapToObj(i -> i / size).collect(Collectors.toList());
         final String problem = problem(settings.structure(), settings.shape(), teamOf);
@@ -139,23 +142,29 @@ public final class Tournament {
         this.random = new Random(seed);
         this.seatNames = distinct(seatNames);
         this.humans = humans;
+        this.seating = seating;
         for (int i = 0; i < seatNames.size() / size; i++) {
             final String team = String.join(" & ", this.seatNames.subList(i * size, (i + 1) * size));
             players.add(new TournamentPlayer(new LobbyPlayerAi(team, null), i));
         }
         lots = IntStream.range(0, players.size()).boxed().collect(Collectors.toList());
         Collections.shuffle(lots, random);
+        final List<TournamentPlayer> field = seating == null ? players : seating.stream().map(players::get).collect(Collectors.toList());
         engine = switch (settings.structure()) {
-            case SWISS -> new TournamentSwiss(players, 2);
-            case SINGLE_ELIMINATION -> new TournamentBracket(players, 2);
-            case ROUND_ROBIN -> new TournamentRoundRobin(players, 2);
-            case GAUNTLET -> new TournamentGauntlet(players);
+            case SWISS -> new TournamentSwiss(field, 2);
+            case SINGLE_ELIMINATION -> new TournamentBracket(field, 2);
+            case ROUND_ROBIN -> new TournamentRoundRobin(field, 2);
+            case GAUNTLET -> new TournamentGauntlet(field);
         };
         engine.setRandom(new Random(seed));
         final int rounds = rounds(settings.structure(), players.size(), settings.rounds());
         engine.setTotalRounds(rounds);
         this.settings = new Settings(settings.structure(), rounds, settings.games(), settings.ai(), settings.between(), settings.shape());
-        engine.initializeTournament();
+        if (seating == null) {
+            engine.initializeTournament();
+        } else {
+            engine.start();
+        }
         afterPairing();
     }
 
@@ -222,7 +231,7 @@ public final class Tournament {
 
     /** Rebuilds a saved tournament by reporting its results again, from the same seed. */
     public static Tournament fromSaved(final Saved saved) {
-        final Tournament t = new Tournament(saved.name(), saved.settings(), saved.entrants(), saved.humans(), saved.seed());
+        final Tournament t = new Tournament(saved.name(), saved.settings(), saved.entrants(), saved.humans(), saved.seed(), saved.seating());
         for (final LogLine result : saved.results()) {
             final TournamentPairing pairing = t.engine.getActivePairings().stream()
                     .filter(p -> p.getRound() == result.round() && entrants(p).equals(result.players())).findFirst()
@@ -235,7 +244,7 @@ public final class Tournament {
     /** The tournament for saving. Byes are left out of the results, because pairing brings them back. */
     public synchronized Saved save() {
         final List<LogLine> results = log.stream().filter(l -> l.kind() == LogKind.RESULT && l.decided() != Decided.BYE).collect(Collectors.toList());
-        return new Saved(name, settings, seed, seatNames, humans, results);
+        return new Saved(name, settings, seed, seatNames, humans, seating, results);
     }
 
     public synchronized void rename(final String newName) {
@@ -277,6 +286,20 @@ public final class Tournament {
         return pairing.getPairedPlayers().stream().map(TournamentPlayer::getIndex).collect(Collectors.toList());
     }
 
+    /** Whether the entrant can play no more matches: knocked out of a bracket, or a gauntlet run that ended. */
+    public synchronized boolean isOut(final int entrant) {
+        return switch (settings.structure()) {
+            case SINGLE_ELIMINATION -> !players.get(entrant).isActive();
+            case GAUNTLET -> entrant == 0 && !players.get(entrant).isActive();
+            default -> false;
+        };
+    }
+
+    /** The matches the entrant has won, without byes. */
+    public synchronized int wins(final int entrant) {
+        return players.get(entrant).getWins();
+    }
+
     /** The match the entrant has still to play this round, or null. */
     public synchronized TournamentPairing pairingOf(final int entrant) {
         return undecided().stream().filter(p -> entrants(p).contains(entrant)).findFirst().orElse(null);
@@ -313,7 +336,7 @@ public final class Tournament {
         afterPairing();
     }
 
-    private void reportWeighted(final TournamentPairing pairing, final IntToDoubleFunction strength) {
+    public synchronized void reportWeighted(final TournamentPairing pairing, final IntToDoubleFunction strength) {
         final int[] games = weighted(pairing, strength);
         report(pairing, games[0] > games[1] ? 0 : 1, games, Decided.WEIGHTED);
     }
@@ -386,7 +409,7 @@ public final class Tournament {
     }
 
     /** The current round's matches with no result yet. */
-    synchronized List<TournamentPairing> undecided() {
+    public synchronized List<TournamentPairing> undecided() {
         return engine.getActivePairings().stream().filter(p -> !p.isBye()).collect(Collectors.toList());
     }
 
@@ -399,12 +422,7 @@ public final class Tournament {
     synchronized TournamentView view(final Function<TournamentPairing, Match> undecided) {
         final List<Entrant> entrants = new ArrayList<>();
         for (final TournamentPlayer p : players) {
-            final boolean out = switch (settings.structure()) {
-                case SINGLE_ELIMINATION -> !p.isActive();
-                case GAUNTLET -> p.getIndex() == 0 && !p.isActive();
-                default -> false;
-            };
-            entrants.add(new Entrant(p.getPlayer().getName(), isHuman(p.getIndex()), out));
+            entrants.add(new Entrant(p.getPlayer().getName(), isHuman(p.getIndex()), isOut(p.getIndex())));
         }
         final List<List<Match>> schedule = new ArrayList<>();
         for (int round = 1; round <= settings.rounds(); round++) {

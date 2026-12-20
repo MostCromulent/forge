@@ -99,11 +99,22 @@ public class TournamentTest {
     }
 
     @Test
+    public void seatedBracketPairsNeighboursAndKeepsItsSeatingWhenSaved() {
+        Tournament.Saved drawn = tournament(Structure.SINGLE_ELIMINATION, 4).save();
+        Tournament t = Tournament.fromSaved(new Tournament.Saved(drawn.name(), drawn.settings(), drawn.seed(), drawn.entrants(), 1,
+                List.of(2, 0, 3, 1), List.of()));
+        assertEquals(t.view().schedule().get(0).stream().map(Match::players).toList(), List.of(List.of(2, 0), List.of(3, 1)));
+        playRound(t, -1);
+        assertEquals(t.view().schedule().get(1).get(0).players(), List.of(2, 3));
+        assertEquals(Tournament.fromSaved(t.save()).view(), t.view());
+    }
+
+    @Test
     public void bracketRoundKeepsItsOrderWhileMatchesFinish() {
         Tournament.Saved saved = tournament(Structure.SINGLE_ELIMINATION, 8).save();
         // Seeds give different places for the player's match, which is played last here
         for (long seed = 1; seed <= 8; seed++) {
-            Tournament t = Tournament.fromSaved(new Tournament.Saved(saved.name(), saved.settings(), seed, saved.entrants(), 1, List.of()));
+            Tournament t = Tournament.fromSaved(new Tournament.Saved(saved.name(), saved.settings(), seed, saved.entrants(), 1, null, List.of()));
             List<List<Integer>> before = t.view().schedule().get(0).stream().map(Match::players).toList();
             TournamentPairing mine = t.pairingOf(0);
             t.undecided().stream().filter(p -> p != mine).forEach(p -> t.report(p, 0, new int[] {2, 0}, Decided.PLAYED));
@@ -212,7 +223,7 @@ public class TournamentTest {
         Tournament.Saved saved = tournament(Structure.ROUND_ROBIN, 3).save();
         Set<Integer> champions = new HashSet<>();
         for (long seed = 1; seed <= 20; seed++) {
-            Tournament t = Tournament.fromSaved(new Tournament.Saved(saved.name(), saved.settings(), seed, saved.entrants(), 1, List.of()));
+            Tournament t = Tournament.fromSaved(new Tournament.Saved(saved.name(), saved.settings(), seed, saved.entrants(), 1, null, List.of()));
             while (!t.isOver()) {
                 TournamentPairing p = t.undecided().get(0);
                 // 0 beats 1, 1 beats 2 and 2 beats 0, so all three finish level
