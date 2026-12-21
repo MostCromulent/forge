@@ -267,7 +267,7 @@ public final class QuestGame implements Campaign, IHasForgeLog {
     private static Deck startingDeck(final StartingPoolType pool, final String precon, final String savedDeck) {
         return switch (pool) {
             case Precon -> {
-                final PreconDeck deck = precon == null ? null : QuestController.getPrecons().get(precon);
+                final PreconDeck deck = precon == null ? null : QuestController.getShopPrecon(precon);
                 yield deck == null ? null : deck.getDeck();
             }
             case DraftDeck, SealedDeck -> {

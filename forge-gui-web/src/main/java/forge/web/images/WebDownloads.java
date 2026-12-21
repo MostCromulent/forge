@@ -24,7 +24,7 @@ public final class WebDownloads implements IHasForgeLog {
         final Progress progress = new Progress(service.getTitle(), toBrowser);
         try {
             // No dialog waits for Start and Close, so the service is set up and run to completion on this thread
-            service.initialize(new Text(""), new Text(""), progress, new QuietButton(), () -> { }, null, () -> { });
+            service.initialize(new EmptyField(), new EmptyField(), progress, new QuietButton(), () -> { }, null, () -> { });
             service.run();
         } catch (final RuntimeException e) {
             netLog.error(e, "Download failed");
@@ -37,10 +37,11 @@ public final class WebDownloads implements IHasForgeLog {
     }
 
     /** Reports a download's progress as a notice, which the browser already knows how to show. */
-    private static final class Progress extends QuietBar {
+    private static final class Progress implements IProgressBar {
         private final String title;
         private final Consumer<JsonObject> toBrowser;
         private String description;
+        private volatile int maximum = 1;
 
         Progress(final String title, final Consumer<JsonObject> toBrowser) {
             this.title = title;
@@ -59,13 +60,7 @@ public final class WebDownloads implements IHasForgeLog {
             description = s;
             say(s);
         }
-    }
 
-    /** A download dialog's progress bar that shows nothing. A subclass overrides the calls it reports. */
-    public static class QuietBar implements IProgressBar {
-        private volatile int maximum = 1;
-
-        @Override public void setDescription(final String s) { }
         @Override public void setValue(final int progress) { }
         @Override public void reset() { }
         @Override public void setShowETA(final boolean b) { }
@@ -75,8 +70,8 @@ public final class WebDownloads implements IHasForgeLog {
         @Override public int getMaximum() { return maximum; }
     }
 
-    /** A download dialog's Start button that nobody sees. Its commands are dropped unless a subclass runs them. */
-    public static class QuietButton implements IButton {
+    /** A download dialog's Start button that nobody sees. Its commands are dropped. */
+    private static final class QuietButton implements IButton {
         @Override public boolean isEnabled() { return true; }
         @Override public void setEnabled(final boolean b) { }
         @Override public boolean isVisible() { return true; }
@@ -94,8 +89,8 @@ public final class WebDownloads implements IHasForgeLog {
     }
 
     /** The proxy address and port fields of a download dialog, left empty because no proxy is chosen here. */
-    public record Text(String value) implements ITextField {
-        @Override public String getText() { return value; }
+    private static final class EmptyField implements ITextField {
+        @Override public String getText() { return ""; }
         @Override public void setText(final String text) { }
         @Override public boolean isEnabled() { return false; }
         @Override public void setEnabled(final boolean b) { }

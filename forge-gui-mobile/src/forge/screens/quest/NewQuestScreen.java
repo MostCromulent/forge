@@ -481,7 +481,7 @@ public class NewQuestScreen extends FScreen {
                 break;
 
             case Precon:
-                dckStartPool = QuestController.getPrecons().get(getSelectedPrecon()).getDeck();
+                dckStartPool = QuestController.getShopPrecon(getSelectedPrecon()).getDeck();
                 break;
 
             default:

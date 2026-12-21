@@ -37,7 +37,7 @@ public final class NewQuestRules {
     /** The precons that need no wins, which a quest may start with. */
     public static List<String> startingPrecons() {
         final List<String> names = new ArrayList<>();
-        for (final PreconDeck deck : QuestController.getPrecons()) {
+        for (final PreconDeck deck : QuestController.getAllShopPrecons()) {
             if (QuestController.getPreconDeals(deck).getMinWins() <= 0) {
                 names.add(deck.getName());
             }

@@ -3,7 +3,6 @@ package forge.web.console;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gui.FThreads;
-import forge.gui.download.CdnUuidCache;
 import forge.gui.interfaces.IProgressBar;
 import forge.localinstance.properties.ForgeNetPreferences.FNetPref;
 import forge.localinstance.properties.ForgeProfileProperties;
@@ -15,7 +14,6 @@ import forge.web.WebGuiBase;
 import forge.web.WebMain;
 import forge.web.ServerTraffic;
 import forge.web.ServerControl;
-import forge.web.images.ImageIndex;
 
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -41,8 +39,6 @@ import java.net.BindException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.text.DateFormat;
-import java.util.Date;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -77,14 +73,11 @@ import javax.swing.WindowConstants;
 import javax.swing.filechooser.FileSystemView;
 import javax.swing.plaf.basic.BasicArrowButton;
 import javax.swing.plaf.basic.BasicButtonUI;
-import javax.swing.plaf.basic.BasicHTML;
-import javax.swing.text.View;
 
 import static forge.web.console.ConsoleWidgets.FIELD_EDGE;
 import static forge.web.console.ConsoleWidgets.NOTE;
 import static forge.web.console.ConsoleWidgets.WARN;
 import static forge.web.console.ConsoleWidgets.WARN_TEXT;
-import static forge.web.console.ConsoleWidgets.asLink;
 import static forge.web.console.ConsoleWidgets.button;
 import static forge.web.console.ConsoleWidgets.copyButton;
 import static forge.web.console.ConsoleWidgets.field;
@@ -145,12 +138,6 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
     private final JComboBox<String> way = new JComboBox<>(new String[]{TEXT.getMessage("lblWebConsoleByRouter"), TEXT.getMessage("lblWebConsoleByCloudflare")});
     private final Light tunnelLight = new Light();
     private final JTextArea tunnelState = wrapped("", UIManager.getColor("Label.foreground"), TEXT_WIDTH - 20);
-    private final Light picturesLight = new Light(WARN);
-    private final JLabel picturesState = new JLabel();
-    private final JLabel picturesUpdated = muted(" ");
-    private final JProgressBar picturesBar = new JProgressBar(0, 100);
-    private final JButton picturesButton = new JButton();
-    private final ImageIndex index = new ImageIndex(now -> SwingUtilities.invokeLater(() -> showPictures(now)));
     private final JCheckBox quitWhenEmpty = new JCheckBox(TEXT.getMessage("lblWebConsoleQuitWhenEmpty"),
             !ServerControl.KEEP_OPEN && FModel.getNetPreferences().getPrefBoolean(FNetPref.WEB_QUIT_WHEN_EMPTY));
     private final JCheckBox openOnStart = new JCheckBox(TEXT.getMessage("lblWebConsoleOpenOnStart"),
@@ -171,8 +158,6 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
     private final JPanel details = new JPanel(new BorderLayout(0, 8));
     private final TrafficGraph graph = new TrafficGraph();
     private final StatsBox stats = new StatsBox();
-    private final JButton imagesButton = new JButton(TEXT.getMessage("lblWebImagesButton"));
-    private final CardImageDownloads images = new CardImageDownloads(label -> SwingUtilities.invokeLater(() -> imagesButton.setText(label)));
     /** One thread, so two quick clicks on the port option reach the router in the order they were made. */
     private final ExecutorService router = Executors.newSingleThreadExecutor(
             new ThreadFactoryBuilder().setNameFormat("ForgePortForward").setDaemon(true).build());
@@ -192,7 +177,6 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
     private JPanel tunnelMissing;
     private JPanel tunnelFailed;
     private CloudflareTunnel.State tunnelling = CloudflareTunnel.State.OFF;
-    private boolean downloadingIndex;
     private int widest;
     private JPanel main;
     private volatile boolean quitting;
@@ -230,7 +214,6 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
     /** Hands the console the service after the first start attempt, and the buttons control it from now on. failure is the reason it could not start, or null. */
     public void attach(final ServerControl driven, final Exception failure) {
         service = driven;
-        images.ready();
         SwingUtilities.invokeLater(() -> {
             quitWhenEmpty.setEnabled(true);
             reset.setEnabled(true);
@@ -238,10 +221,7 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
             fillBrowsers(WebMain.chosenBrowser());
             browserBox.setEnabled(true);
             forwardPort.setEnabled(true);
-            imagesButton.setEnabled(true);
             way.setEnabled(true);
-            picturesButton.setEnabled(true);
-            showPictures(new ImageIndex.State(false, -1, false));
         });
         driven.onForwarding(this::forwarding);
         driven.onTunnel(this::tunnelling);
@@ -388,44 +368,6 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
         if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
             service.cloudflaredAt(chooser.getSelectedFile());
         }
-    }
-
-    /** Shows where card pictures come from. They come from Scryfall's image servers once its card data has been downloaded. */
-    private void showPictures(final ImageIndex.State now) {
-        final long updated = ImageIndex.updated();
-        picturesBar.setVisible(now.downloading());
-        picturesBar.setIndeterminate(now.percent() < 0);
-        picturesBar.setValue(Math.max(0, now.percent()));
-        picturesLight.lit(updated > 0);
-        final String words;
-        final String action;
-        if (now.downloading()) {
-            words = now.percent() < 0 ? TEXT.getMessage("lblWebConsolePicturesStarting") : TEXT.getMessage("lblWebConsolePicturesDownloading", now.percent());
-            action = TEXT.getMessage("lblCancel");
-        } else if (now.failed()) {
-            words = TEXT.getMessage("lblWebConsolePicturesFailed");
-            action = TEXT.getMessage("lblTryAgain");
-        } else if (updated > 0) {
-            words = TEXT.getMessage("lblWebConsolePicturesFast");
-            action = TEXT.getMessage("lblWebImagesIndexUpdate");
-        } else {
-            words = TEXT.getMessage("lblWebConsolePicturesSlow");
-            action = TEXT.getMessage("lblWebConsolePicturesSpeedUp");
-        }
-        picturesButton.setText(action);
-        // The text takes the space the button leaves, so the row is as wide as the others whatever the button says
-        picturesState.setText("<html>" + words + "</html>");
-        // A label wraps HTML only when it is given a width, and a width set in the HTML itself is not in screen pixels
-        final View laidOut = (View) picturesState.getClientProperty(BasicHTML.propertyKey);
-        final int room = TEXT_WIDTH - 60 - picturesButton.getPreferredSize().width;
-        laidOut.setSize(room, 0);
-        final Dimension size = new Dimension(room, (int) Math.ceil(laidOut.getPreferredSpan(View.Y_AXIS)));
-        picturesState.setPreferredSize(size);
-        picturesState.setMaximumSize(size);
-        downloadingIndex = now.downloading();
-        picturesUpdated.setText(updated > 0 && !now.downloading()
-                ? TEXT.getMessage("lblWebConsolePicturesUpdated", DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(updated))) + "  " : "");
-        refit();
     }
 
     /** The port is closed, so there is nothing to link to until the server starts again. failure is the reason a start failed, or null. */
@@ -760,19 +702,6 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
                         button(TEXT.getMessage("lblWebConsoleUseRouter"), () -> choose(false))));
         tunnelFailed.setVisible(false);
 
-        picturesBar.setVisible(false);
-        picturesBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 8));
-        picturesButton.setEnabled(false);
-        picturesButton.addActionListener(e -> {
-            if (downloadingIndex) {
-                index.cancel();
-            } else {
-                // Desktop and mobile then stop offering the same download
-                CdnUuidCache.markBulkSyncPromptAnswered();
-                index.download();
-            }
-        });
-
         quitWhenEmpty.setEnabled(false);
         quitWhenEmpty.addActionListener(e -> service.quitWhenEmpty(quitWhenEmpty.isSelected(), true));
         openOnStart.addActionListener(e -> keep(FNetPref.WEB_OPEN_BROWSER, openOnStart.isSelected()));
@@ -783,9 +712,6 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
         browserBox.getAccessibleContext().setAccessibleName(TEXT.getMessage("lblWebConsoleBrowser"));
         browserBox.addActionListener(e -> pickBrowser());
         reset.addActionListener(e -> resetToken());
-        imagesButton.addActionListener(e -> images.show(frame));
-        imagesButton.setEnabled(false);
-        asLink(imagesButton);
         detailsToggle = link("", () -> showDetails(!details.isVisible()));
         labelDetails();
 
@@ -835,9 +761,6 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
                 row(new JLabel(TEXT.getMessage("lblWebConsoleBrowser")), Box.createHorizontalStrut(12), browserBox, Box.createHorizontalStrut(12),
                         ownWindow, Box.createHorizontalGlue()),
                 openOnStart, quitWhenEmpty);
-        section(main, row(picturesLight, Box.createHorizontalStrut(10),
-                stack(picturesState, stack(picturesBar, row(picturesUpdated, imagesButton))),
-                Box.createHorizontalGlue(), picturesButton));
         final JPanel foot = row(Box.createHorizontalGlue(), detailsToggle);
         // A row left centred would push every left-aligned row in by half its width
         foot.setAlignmentX(0f);
@@ -1098,16 +1021,9 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
     /** A lamp, filled while lit and an empty ring while not. */
     private static final class Light extends JComponent {
         private static final int SIZE = 11;
-        private final Color off;
         private boolean on;
 
         Light() {
-            this(DARK);
-        }
-
-        /** off is the colour of the empty ring. Use it for a lamp whose unlit state is not an error. */
-        Light(final Color off) {
-            this.off = off;
             final Dimension size = new Dimension(SIZE, SIZE);
             setPreferredSize(size);
             setMinimumSize(size);
@@ -1123,7 +1039,7 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
         protected void paintComponent(final Graphics g) {
             final Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(on ? LIT : off);
+            g2.setColor(on ? LIT : DARK);
             if (on) {
                 g2.fillOval(0, 0, SIZE - 1, SIZE - 1);
             } else {
