@@ -1,9 +1,7 @@
 # Forge Web GUI
 
-> **This is a development branch.** The web GUI is being built on the `forge-gui-web` branch of the
-> [MostCromulent/forge](https://github.com/MostCromulent/forge) fork, with the ultimate aim of merging it into
-> [Card-Forge/forge](https://github.com/Card-Forge/forge) as a new module beside the desktop and mobile clients.
-> Until then it is not part of a Card-Forge release, and it changes often.
+> **This is a development branch.** The web GUI is now part of [Card-Forge/forge](https://github.com/Card-Forge/forge).
+> New features are built here first.
 
 **[Download the current pre-release build](https://github.com/MostCromulent/forge/releases/tag/web-snapshot)**
 
@@ -35,20 +33,18 @@ Mobile support is a work in progress, and not all features work on a phone yet.
   eight players.
 - Vanguard, Planechase, Archenemy, Archenemy Rumble and Two-Headed Giant.
 - Draft and Sealed for up to eight. The computer fills any empty seats.
-- Planar Conquest, Quest and Rogue Commander.
+- Planar Conquest, Quest and Rogue Commander (pre-release only).
 
 Not yet: Adventure, puzzles, constructed gauntlets and Winston draft.
 
 ### Starting it
 
-1. Install Java 17 or newer.
-2. Download `forge-web.zip` from the [pre-release](https://github.com/MostCromulent/forge/releases/tag/web-snapshot)
-   and unzip it anywhere.
-3. Run `forge-web.exe` on Windows, `forge-web.command` on macOS or `forge-web.sh` on Linux.
+Run `forge-web.exe` (Windows), `forge-web.command` (macOS) or `forge-web.sh` (Linux) from your Forge folder. For the
+pre-release, unzip `forge-web.zip` anywhere and run the same file. Both need Java 17 or newer.
 
 The game opens in your browser and a server window opens beside it. Closing that window quits Forge. Forge also
 quits when the last browser leaves, unless you untick **Close Forge when everyone has left, including you** or
-start it with `-Dforge.web.keepOpen=true`. To update, replace the folder with the new zip.
+start it with `-Dforge.web.keepOpen=true`. To update the pre-release, replace its folder with the new zip.
 
 Forge downloads each card image from Scryfall the first time it is shown. By default this uses Scryfall's
 rate-limited API. The first time it runs, the server window offers to download the image index (around 75 MB),
