@@ -1,8 +1,10 @@
 package forge.gamemodes.tournament;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertNull;
+import static org.testng.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -15,8 +17,14 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 
+import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
+import forge.card.CardRarity;
+import forge.card.CardRules;
+import forge.deck.Deck;
+import forge.deck.DeckSection;
+import forge.game.GameType;
 import forge.gamemodes.tournament.Tournament.AiMatches;
 import forge.gamemodes.tournament.Tournament.BetweenRounds;
 import forge.gamemodes.tournament.Tournament.Decided;
@@ -24,12 +32,19 @@ import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.gamemodes.tournament.Tournament.Settings;
 import forge.gamemodes.tournament.Tournament.Structure;
 import forge.gamemodes.tournament.TournamentView.Match;
+import forge.gamemodes.tournament.TournamentView.MatchState;
 import forge.gamemodes.tournament.TournamentView.Standing;
 import forge.gamemodes.tournament.system.TournamentPairing;
+import forge.item.PaperCard;
 import forge.util.Localizer;
 import forge.util.MyRandom;
 
 public class TournamentTest {
+    @BeforeClass
+    public void loadLanguage() {
+        Localizer.getInstance().initialize("en-US", "res/languages/");
+    }
+
     private static Tournament tournament(Structure structure, int entrants) {
         return tournament(structure, entrants, MatchShape.ONE_V_ONE, 1);
     }
@@ -47,6 +62,10 @@ public class TournamentTest {
         } finally {
             MyRandom.setRandom(before);
         }
+    }
+
+    private static PaperCard card(String name, String types) {
+        return new PaperCard(CardRules.fromScript(List.of("Name:" + name, "ManaCost:1", "Types:" + types)), "TST", CardRarity.Common);
     }
 
     /** Plays every match of the current round, the first-listed player winning 2–0, except the given entrant's match, won 2–1. */
@@ -116,6 +135,117 @@ public class TournamentTest {
     }
 
     @Test
+    public void sideboardOnlyMovesCardsAndIgnoresBasics() {
+        PaperCard bear = card("Bear", "Creature Bear");
+        PaperCard elf = card("Elf", "Creature Elf");
+        Deck entered = new Deck("Mine");
+        entered.getMain().add(bear);
+        entered.getOrCreate(DeckSection.Sideboard).add(elf);
+        TournamentDecks decks = new TournamentDecks(GameType.Draft, Set.of(), List.of(entered));
+
+        Deck swapped = new Deck("Mine");
+        swapped.getMain().add(elf);
+        swapped.getMain().add(card("Forest", "Basic Land Forest"), 3);
+        swapped.getOrCreate(DeckSection.Sideboard).add(bear);
+        assertTrue(decks.change(0, swapped, BetweenRounds.SIDEBOARD));
+
+        Deck added = new Deck("Mine");
+        added.getMain().add(bear);
+        added.getMain().add(card("Giant", "Creature Giant"));
+        added.getOrCreate(DeckSection.Sideboard).add(elf);
+        assertFalse(decks.change(0, added, BetweenRounds.SIDEBOARD), "a card from outside the pool is refused");
+        added.getMain().remove(card("Giant", "Creature Giant"));
+        added.getOrCreate(DeckSection.Conspiracy).add(card("Plot", "Conspiracy"));
+        assertFalse(decks.change(0, added, BetweenRounds.SIDEBOARD), "so is a conspiracy");
+    }
+
+    /** A runner that is never started, so a test starts its matches with begin. */
+    private static TournamentRunner runner(Tournament t) {
+        List<Deck> decks = t.save().entrants().stream().map(Deck::new).toList();
+        return new TournamentRunner(t, new TournamentDecks(GameType.Draft, Set.of(), decks), new TournamentRunner.Host() {
+            @Override
+            public void open(TournamentPairing pairing) { }
+            @Override
+            public void save() { }
+            @Override
+            public void changed() { }
+        });
+    }
+
+    @Test
+    public void aiMatchesRunOnlyOnceAskedForAndTheReadyHumanGoesFirst() {
+        Tournament t = tournament(Structure.SWISS, 4);
+        TournamentRunner r = runner(t);
+        assertNull(r.begin(), "nothing runs until the player asks");
+        r.simulateRound();
+        r.ready(0);
+        assertTrue(t.hasHuman(r.begin()));
+        assertNull(r.begin(), "one match at a time");
+    }
+
+    @Test
+    public void matchBetweenHumansWaitsForBoth() {
+        TournamentRunner r = runner(tournament(Structure.SINGLE_ELIMINATION, 2, MatchShape.ONE_V_ONE, 2));
+        r.ready(0);
+        assertNull(r.begin());
+        r.ready(1);
+        assertNotNull(r.begin());
+    }
+
+    @Test
+    public void readyingStopsASimulationWhichGoesBackToWaiting() {
+        Tournament t = tournament(Structure.SWISS, 4);
+        TournamentRunner r = runner(t);
+        r.simulateRound();
+        TournamentPairing ai = r.begin();
+        r.ready(0);
+        r.release();
+        Match row = r.view().schedule().get(0).stream().filter(m -> m.players().equals(Tournament.entrants(ai))).findFirst().orElseThrow();
+        assertEquals(row.state(), MatchState.STOPPED);
+        r.left(r.begin(), 0);
+        assertNull(r.begin(), "a stopped match leaves the line");
+    }
+
+    @Test
+    public void leavingAMatchForfeitsItAndEndsReadiness() {
+        Tournament t = tournament(Structure.SWISS, 4);
+        TournamentRunner r = runner(t);
+        r.ready(0);
+        r.left(r.begin(), 0);
+        Standing human = t.view().standings().stream().filter(s -> s.entrant() == 0).findFirst().orElseThrow();
+        assertEquals(human.losses(), 1);
+        r.finishWeighted();
+        assertEquals(t.view().round(), 2);
+        assertNull(r.begin(), "the player has not readied for round 2");
+    }
+
+    @Test
+    public void skippingSimulationsDecidesOnlyTheCurrentRound() {
+        Tournament t = tournament(Structure.SWISS, 4);
+        t.report(t.pairingOf(0), 0, new int[] {2, 0}, Decided.PLAYED);
+        TournamentRunner r = runner(t);
+        r.simulateRound();
+        TournamentPairing ai = r.begin();
+        r.finishWeighted();
+        assertEquals(t.undecided(), List.of(ai), "the match being played is left to finish");
+        r.release();
+        r.finishWeighted();
+        assertEquals(t.view().round(), 2);
+        assertTrue(t.view().schedule().get(1).stream().noneMatch(m -> m.state() == MatchState.DONE), "round 2 is paired but not decided");
+    }
+
+    @Test
+    public void reloadedTournamentDrawsTheSameWeightedResults() {
+        Tournament t = tournament(Structure.ROUND_ROBIN, 8);
+        t.undecided().forEach(p -> t.reportWeighted(p, entrant -> 0));
+        Tournament loaded = Tournament.fromSaved(t.save());
+        for (Tournament each : List.of(t, loaded)) {
+            each.undecided().forEach(p -> each.reportWeighted(p, entrant -> 0));
+        }
+        assertEquals(loaded.view(), t.view());
+    }
+
+    @Test
     public void entrantsLevelOnEveryTiebreakerAreDrawnFor() {
         Tournament.Saved saved = tournament(Structure.ROUND_ROBIN, 3).save();
         Set<Integer> champions = new HashSet<>();
@@ -143,11 +273,26 @@ public class TournamentTest {
 
     @Test
     public void fieldsThatCannotPlayAreBlocked() {
-        Localizer.getInstance().initialize("en-US", "res/languages/");
         assertNull(Tournament.problem(Structure.SWISS, MatchShape.ONE_V_ONE, List.of(0, 1, 2)));
         assertNotNull(Tournament.problem(Structure.SWISS, MatchShape.ONE_V_ONE, List.of(0, 1)), "Swiss needs three entrants");
         assertNull(Tournament.problem(Structure.SINGLE_ELIMINATION, MatchShape.TWO_V_TWO, List.of(0, 0, 1, 1)));
         assertNotNull(Tournament.problem(Structure.SINGLE_ELIMINATION, MatchShape.TWO_V_TWO, List.of(0, 0, 0, 1)), "a team of three");
         assertNotNull(Tournament.problem(Structure.SINGLE_ELIMINATION, MatchShape.TWO_V_TWO, List.of(0, 0, 1, 1, 2)), "an odd seat");
+    }
+
+    @Test
+    public void forfeitGivesTheWinnerTheGamesTheyNeeded() {
+        Tournament t = tournament(Structure.SWISS, 4);
+        TournamentPairing mine = t.pairingOf(0);
+        // The player won the first game and left the match in the second
+        int place = Tournament.entrants(mine).indexOf(0);
+        int[] games = new int[2];
+        games[place] = 1;
+        t.forfeit(mine, place, games);
+        Standing human = t.view().standings().stream().filter(s -> s.entrant() == 0).findFirst().orElseThrow();
+        assertEquals(human.losses(), 1);
+        assertEquals(human.gw(), 33);
+        Match done = t.view().schedule().get(0).stream().filter(m -> m.players().contains(0)).findFirst().orElseThrow();
+        assertEquals(done.decided(), Decided.FORFEIT);
     }
 }
