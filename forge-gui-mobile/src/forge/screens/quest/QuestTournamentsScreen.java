@@ -1,6 +1,7 @@
 package forge.screens.quest;
 
-import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Align;
@@ -18,11 +19,12 @@ import forge.deck.DeckGroup;
 import forge.deck.FDeckEditor;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.quest.IQuestTournamentView;
-import forge.gamemodes.quest.QuestDraftUtils;
 import forge.gamemodes.quest.QuestDraftUtils.Mode;
 import forge.gamemodes.quest.QuestEventDraft;
 import forge.gamemodes.quest.QuestTournamentController;
 import forge.gamemodes.quest.data.QuestEventDraftContainer;
+import forge.gamemodes.tournament.Tournament;
+import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.itemmanager.CardManager;
@@ -229,14 +231,6 @@ public class QuestTournamentsScreen extends QuestLaunchScreen implements IQuestT
 
     @Override
     protected void startMatch() {
-        if (mode == Mode.TOURNAMENT_ACTIVE /*&& FModel.getQuestPreferences().getPrefInt(QuestPreferences.QPref.SIMULATE_AI_VS_AI_RESULTS) == 1*/ && QuestDraftUtils.isNextMatchAIvsAI()) {
-            // Special handling for simulating AI vs. AI match outcome - do not invoke in background thread (since the match is not played out)
-            // and instead revalidate right after the outcome is decided in order to refresh the tournament screen.
-            controller.startNextMatch();
-            revalidate();
-            return;
-        }
-
         //must run in background thread to handle alerts
         FThreads.invokeInBackgroundThread(() -> {
             switch (mode) {
@@ -370,15 +364,10 @@ public class QuestTournamentsScreen extends QuestLaunchScreen implements IQuestT
             } else {
                 getBtnLeaveTournamentInTourn().setText(Forge.getLocalizer().getMessage("btnLeaveTournament"));
 
-                String sid1, sid2, pairedPlayer1 = "NONE", pairedPlayer2 = "NONE";
-                int pos = Arrays.asList(standings).indexOf(QuestEventDraft.UNDETERMINED);
-                if (pos != -1) {
-                    int offset = (pos - 8) * 2;
-                    sid1 = standings[offset];
-                    sid2 = standings[offset + 1];
-                    pairedPlayer1 = sid1.equals(QuestEventDraft.HUMAN) ? FModel.getPreferences().getPref(FPref.PLAYER_NAME) : qd.getAINames()[Integer.parseInt(sid1) - 1];
-                    pairedPlayer2 = sid2.equals(QuestEventDraft.HUMAN) ? FModel.getPreferences().getPref(FPref.PLAYER_NAME) : qd.getAINames()[Integer.parseInt(sid2) - 1];
-                }
+                // The player's own match is played first
+                Tournament tournament = qd.getTournament();
+                TournamentPairing next = tournament.pairingOf(0) != null ? tournament.pairingOf(0) : tournament.undecided().get(0);
+                List<String> paired = Tournament.entrants(next).stream().map(QuestEventDraft::standing).collect(Collectors.toList());
 
                 for (int i = 0; i < 15; i++) {
                     String playerID = standings[i];
@@ -423,8 +412,7 @@ public class QuestTournamentsScreen extends QuestLaunchScreen implements IQuestT
                             break;
                     }
 
-                    boolean currentMatch = (playerIDs[j].equals(pairedPlayer1) || playerIDs[j + 1].equals(pairedPlayer1))
-                            && (playerIDs[j].equals(pairedPlayer2) || playerIDs[j + 1].equals(pairedPlayer2));
+                    boolean currentMatch = paired.equals(List.of(standings[j], standings[j + 1]));
                     String labelText = playerIDs[j] + " vs. " + playerIDs[j + 1];
 
                     if (Forge.isLandscapeMode()) {

@@ -49,7 +49,6 @@ import forge.gamemodes.tournament.Tournament.Structure;
 import forge.gamemodes.tournament.TournamentView.LogKind;
 import forge.gamemodes.tournament.TournamentView.LogLine;
 import forge.gamemodes.tournament.TournamentView.Match;
-import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.gui.GuiBase;
 import forge.item.BoosterPack;
 import forge.item.PaperCard;
@@ -200,7 +199,8 @@ public class QuestEventDraft implements IQuestEvent {
         return standings;
     }
 
-    private static String standing(final int entrant) {
+    /** An entrant as {@link #getStandings} gives them. */
+    public static String standing(final int entrant) {
         return entrant == 0 ? HUMAN : String.valueOf(entrant);
     }
 
@@ -284,15 +284,6 @@ public class QuestEventDraft implements IQuestEvent {
 
     private static Deck copyDeck(final Deck deck, final String deckName) {
         return new Deck(deck, deckName);
-    }
-
-    /** Records the winner of the match they are in. A name that is not an AI's is the player's. */
-    public void setWinner(final String playerName) {
-        final int entrant = Arrays.asList(aiNames).indexOf(playerName) + 1;
-        final TournamentPairing pairing = tournament.pairingOf(entrant);
-        if (pairing != null) {
-            tournament.report(pairing, Tournament.entrants(pairing).indexOf(entrant), new int[] {0, 0}, Decided.PLAYED);
-        }
     }
 
     /**

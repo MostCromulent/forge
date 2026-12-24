@@ -89,6 +89,8 @@ public final class TournamentDecks {
     /** The rules of the tournament's matches. */
     public GameRules rules(final Tournament t) {
         final GameRules rules = HostedMatch.getDefaultRules(type);
+        // A deck is the same in every match, so no card is won or lost
+        rules.setPlayForAnte(false);
         rules.setGamesPerMatch(t.settings().games());
         rules.setAppliedVariants(variants(t));
         return rules;
