@@ -140,10 +140,9 @@ public class Match {
     public boolean isMatchOver() {
         int[] victories = new int[players.size()];
         for (GameOutcome go : getOutcomes()) {
-            LobbyPlayer winner = go.getWinningLobbyPlayer();
             int i = 0;
             for (RegisteredPlayer p : players) {
-                if (p.getPlayer().equals(winner)) {
+                if (sideWon(go, p)) {
                     victories[i]++;
                     if (victories[i] >= rules.getGamesToWinMatch()) {
                         return true;
@@ -158,14 +157,26 @@ public class Match {
     }
 
     public int getGamesWonBy(LobbyPlayer questPlayer) {
+        final RegisteredPlayer who = players.stream().filter(p -> p.getPlayer().equals(questPlayer)).findFirst().orElse(null);
+        if (who == null) {
+            return 0;
+        }
         int sum = 0;
         for (GameOutcome go : getOutcomes()) {
-            if (questPlayer.equals(go.getWinningLobbyPlayer())) {
+            if (sideWon(go, who)) {
                 sum++;
             }
         }
         return sum;
     }
+
+    /** Whether the player's side won the game. A game gives each player without a team a number of their own. */
+    private static boolean sideWon(final GameOutcome go, final RegisteredPlayer p) {
+        final RegisteredPlayer winner = go.getWinningPlayer();
+        return winner != null && winner.getTeamNumber() == p.getTeamNumber();
+    }
+
+    /** Each player's own game wins, which the title lists player by player. isMatchOver counts a side's. */
     public Multiset<RegisteredPlayer> getGamesWon() {
         final Multiset<RegisteredPlayer> won = HashMultiset.create(players.size());
         for (final GameOutcome go : getOutcomes()) {
