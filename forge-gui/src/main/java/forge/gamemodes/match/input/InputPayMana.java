@@ -49,7 +49,7 @@ public abstract class InputPayMana extends InputSyncronizedBase {
     private CardCollection autoPayManaSources = null;
     private boolean autoPayManaSourcesKnown = false;
 
-    private boolean locked = false;
+    private volatile boolean locked = false;
 
     protected InputPayMana(final PlayerControllerHuman controller, final SpellAbility saPaidFor0, final Player player0, final boolean effect) {
         super(controller);
@@ -436,6 +436,8 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         // Just-tapped sources leave the highlights, and the AI's auto-tap plan is emphasized
         showSelection();
         showMessage(getMessage(), saPaidFor.getView());
+        // The waiting thread skips end requests while a payment is busy
+        wake();
     }
 
     @Override

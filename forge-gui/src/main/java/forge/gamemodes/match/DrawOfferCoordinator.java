@@ -13,8 +13,9 @@ import forge.gamemodes.match.input.InputBase;
 import forge.gamemodes.match.input.InputQueue;
 import forge.gui.interfaces.IGuiGame;
 import forge.player.PlayerControllerHuman;
+import forge.util.ThreadUtil;
 
-/** Orchestrates an in-flight draw offer: build, broadcast tally, collect votes, resolve. */
+/** Orchestrates an in-flight draw offer: build, broadcast tally, collect votes, resolve. Also applies concessions. */
 public final class DrawOfferCoordinator {
     private DrawOfferCoordinator() {}
 
@@ -100,14 +101,30 @@ public final class DrawOfferCoordinator {
         if (!accepted) {
             return;
         }
-        game.setGameOver(GameEndReason.Draw);
-        releaseInputQueues(game);
+        requestEnd(game, () -> game.setGameOver(GameEndReason.Draw));
+    }
+
+    /** Has the engine thread end the game at its open prompt or next state check, or another game thread if it reaches neither. */
+    public static void requestEnd(final Game game, final Runnable end) {
+        game.getEndRequests().add(() -> {
+            end.run();
+            releaseInputQueues(game);
+        });
+        for (final Player p : game.getRegisteredPlayers()) {
+            if (p.getController() instanceof PlayerControllerHuman pch) {
+                pch.getInputQueue().wake();
+            }
+        }
+        // An open dialog holds the engine thread up, and conceding must not wait for another player's answer.
+        // An AI holds it up as well, so with one in the game the delay leaves time for a decision.
+        final int delay = game.getPlayers().anyMatch(Player::isAI) ? 6000 : 1000;
+        ThreadUtil.delay(delay, () -> game.getAction().invoke(game.getEndRequests()::apply));
     }
 
     // Releases the prompts of players who are out of the game, or every prompt once the game is over.
     // Remote-client controllers have no FControlGameEventHandler to release theirs.
     // Iterates registered players, because getPlayers() no longer holds a player who left.
-    public static void releaseInputQueues(final Game game) {
+    private static void releaseInputQueues(final Game game) {
         for (final Player p : game.getRegisteredPlayers()) {
             if (!(p.getController() instanceof PlayerControllerHuman pch)) {
                 continue;

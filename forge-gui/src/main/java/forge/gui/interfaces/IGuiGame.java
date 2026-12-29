@@ -355,7 +355,7 @@ public interface IGuiGame {
     }
 
     /**
-     * Blocks the game thread until a synchronized input is done. Answers normally arrive on
+     * Blocks the game thread until a synchronized input is done or woken. Answers normally arrive on
      * another thread. A GUI whose peer can only answer on this thread (a single-threaded host)
      * overrides this to take those answers here until {@code done} opens.
      */

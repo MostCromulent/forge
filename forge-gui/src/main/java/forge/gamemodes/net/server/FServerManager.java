@@ -986,7 +986,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         p.getRegisteredPlayer().setPlayer(aiLobbyPlayer);
         netLog.info("[Reconnect] Converted slot {} ({}) to AI controller", slotIndex, p.getName());
 
-        // Clear InputQueue to unblock the game thread (waiting on cdlDone)
+        // Clear InputQueue to unblock the game thread
         pch.getInputQueue().clearInputs();
         netLog.info("[Reconnect] Cleared input queue for slot {}", slotIndex);
         hostedMatch.tallyNextGameDecisions();

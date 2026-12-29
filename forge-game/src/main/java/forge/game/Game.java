@@ -160,6 +160,7 @@ public class Game {
     private GameStage age = GameStage.BeforeMulligan;
     private GameOutcome outcome;
     private DrawOffer drawOffer;
+    private final EndRequests endRequests = new EndRequests(this);
 
     private final Game maingame;
     private final GameView view;
@@ -180,6 +181,10 @@ public class Game {
     }
     public void setStartingPlayer(final Player p) {
         startingPlayer = p;
+    }
+
+    public EndRequests getEndRequests() {
+        return endRequests;
     }
 
     public DrawOffer getDrawOffer() {

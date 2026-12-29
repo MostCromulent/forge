@@ -76,7 +76,7 @@ public class InputQueue extends Observable implements IHasForgeLog {
         for (final InputSynchronized inp : cleared) {
             inp.stop();
         }
-        // Only this seat's prompt is refreshed. The other observers read the game state, and the caller is not the game thread
+        // Only this seat's prompt is refreshed. The other observers read the game state, and the caller may not be the game thread
         inputProxy.update(this, null);
     }
 
@@ -110,6 +110,10 @@ public class InputQueue extends Observable implements IHasForgeLog {
         synchronized (this) {
             // acquire and release lock, so that actions from Game thread happen before EDT reads their results
         }
+    }
+
+    public void wake() {
+        inputStack.forEach(InputSynchronized::wake);
     }
 
     public void onGameOver(final boolean releaseAllInputs) {

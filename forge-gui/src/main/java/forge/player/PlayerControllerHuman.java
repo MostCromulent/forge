@@ -4037,9 +4037,10 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     @Override
     public void concede() {
         if (player != null) {
-            player.concede();
-            getGame().getAction().checkGameOverCondition();
-            DrawOfferCoordinator.releaseInputQueues(getGame());
+            DrawOfferCoordinator.requestEnd(getGame(), () -> {
+                player.concede();
+                getGame().getAction().checkGameOverCondition();
+            });
         }
     }
 

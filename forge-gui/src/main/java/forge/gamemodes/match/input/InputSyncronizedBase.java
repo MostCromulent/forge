@@ -11,11 +11,11 @@ import java.util.concurrent.CountDownLatch;
 public abstract class InputSyncronizedBase extends InputBase implements InputSynchronized, IHasForgeLog {
 
     private static final long serialVersionUID = 8756177361251703052L;
-    private final CountDownLatch cdlDone;
+    private volatile boolean done;
+    private volatile CountDownLatch wakeLatch = new CountDownLatch(1);
 
     public InputSyncronizedBase(final PlayerControllerHuman controller) {
         super(controller);
-        cdlDone = new CountDownLatch(1);
     }
 
     @Override
@@ -23,7 +23,14 @@ public abstract class InputSyncronizedBase extends InputBase implements InputSyn
         FThreads.assertExecutedByEdt(false);
         netLog.trace("awaitLatchRelease() starting on {}, thread = {}", this.getClass().getSimpleName(), Thread.currentThread().getName());
         try {
-            getController().getGui().awaitInput(cdlDone);
+            // Each latch is taken before the checks, so a wake during them ends the wait at once
+            for (CountDownLatch next = wakeLatch; !done; next = wakeLatch) {
+                // While a payment is busy, its mana ability resolves on another thread
+                if (!isBusy()) {
+                    getController().getGame().getEndRequests().apply();
+                }
+                getController().getGui().awaitInput(next);
+            }
         } catch (final InterruptedException e) {
             BugReporter.reportException(e);
         }
@@ -31,8 +38,16 @@ public abstract class InputSyncronizedBase extends InputBase implements InputSyn
     }
 
     @Override
+    public final synchronized void wake() {
+        final CountDownLatch current = wakeLatch;
+        wakeLatch = new CountDownLatch(1);
+        current.countDown();
+    }
+
+    @Override
     public final void relaseLatchWhenGameIsOver() {
-        cdlDone.countDown();
+        done = true;
+        wake();
     }
 
     public void showAndWait() {
@@ -55,7 +70,8 @@ public abstract class InputSyncronizedBase extends InputBase implements InputSyn
         if (getController().getInputQueue().getInput() != null) {
             getController().getInputQueue().removeInput(InputSyncronizedBase.this);
         }
-        cdlDone.countDown();
+        done = true;
+        wake();
     }
 
     protected void onStop() { }

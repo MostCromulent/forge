@@ -33,9 +33,7 @@ public class VGameMenu extends FDropDownMenu {
         addItem(new FMenuItem(MatchController.instance.getConcedeCaption(), FSkinImage.CONCEDE, e ->
                 ThreadUtil.invokeInGameThread(MatchController.instance::concede)
         ));
-        // Called directly, not via invokeInGameThread like concede: the offer must register even while
-        // the game thread is busy (a frozen thread would never drain a queued task). It's applied
-        // off-thread like concede, safe because a human acts only while the game thread is parked at priority.
+        // Called directly, unlike concede, because it opens no dialog that waits for an answer
         addItem(new FMenuItem(Forge.getLocalizer().getMessage("lblOfferDraw"), FSkinImage.OFFERDRAW, e ->
                 MatchController.instance.getGameController().drawOfferAction(DrawOfferMessage.Action.OFFER)
         ));

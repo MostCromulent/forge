@@ -431,10 +431,7 @@ public abstract class AbstractGuiGame implements IGuiGame, IMayViewCards {
                 if (showConfirmDialog(Localizer.getInstance().getMessage("lblLeaveEndsGame"), Localizer.getInstance().getMessage("btnQuitMatch"), Localizer.getInstance().getMessage("btnQuitMatch"), Localizer.getInstance().getMessage("lblCancel"))) {
                     // Leaving after losing ends the game for everyone still in it
                     final Game game = gameView.getGame();
-                    game.getAction().invoke(() -> {
-                        game.setGameOver(GameEndReason.AllHumansLost);
-                        DrawOfferCoordinator.releaseInputQueues(game);
-                    });
+                    DrawOfferCoordinator.requestEnd(game, () -> game.setGameOver(GameEndReason.AllHumansLost));
                 }
                 return false;
             }
