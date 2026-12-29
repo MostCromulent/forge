@@ -51,7 +51,7 @@ public class BidLifeEffect extends SpellAbilityEffect {
         while (willBid) {
             willBid = false;
             for (final Player p : bidPlayers) {
-                final boolean result = p.getController().confirmBidAction(sa, PlayerActionConfirmMode.BidLife,
+                final boolean result = p.isInGame() && p.getController().confirmBidAction(sa, PlayerActionConfirmMode.BidLife,
                         Localizer.getInstance().getMessage("lblDoYouWantTopBid") + bid, bid, winner);
                 willBid |= result;
                 if (result) { // a different choose number

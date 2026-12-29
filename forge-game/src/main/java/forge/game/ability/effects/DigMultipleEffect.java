@@ -89,7 +89,7 @@ public class DigMultipleEffect extends SpellAbilityEffect {
                                 Localizer.getInstance().getMessage("lblPlayerPickedCardFrom", chooser.getName()));
                         break;
                     }
-                    if (chooseOptional) break;
+                    if (chooseOptional || !chooser.isInGame()) break;
                     chooser.getController().notifyOfValue(sa, null,
                             Localizer.getInstance().getMessage("lblMustChoose"));
                 }

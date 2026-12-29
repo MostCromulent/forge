@@ -77,8 +77,12 @@ public class InputLondonMulligan extends InputSyncronizedBase {
     /** {@inheritDoc} */
     @Override
     protected final void onOk() {
-        getController().getGame().getView().updateIsMulligan(false);
         stop();
+    }
+
+    @Override
+    protected final void onStop() {
+        getController().getGame().getView().updateIsMulligan(false);
     }
 
     @Override

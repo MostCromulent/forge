@@ -605,7 +605,7 @@ public class PhaseHandler implements IHasForgeLog {
         if (getActivePlayers().anyMatch(CombatUtil::canAttack)) {
             boolean success = false;
             do {
-                if (game.isGameOver()) { // they just like to close window at any moment
+                if (game.isGameOver() || playerTurn.hasLost()) { // they just like to close window at any moment
                     return;
                 }
 
@@ -772,11 +772,9 @@ public class PhaseHandler implements IHasForgeLog {
     }
 
     private void declareBlockersTurnBasedAction() {
-        Player p = playerTurn;
         final PlayerCollection declared = new PlayerCollection();
 
-        do {
-            p = game.getNextPlayerAfter(p);
+        for (final Player p : game.getPlayersInTurnOrder(game.getNextPlayerAfter(playerTurn))) {
             if (!combat.isPlayerAttacked(p) || declared.contains(p)) {
                 continue;
             }
@@ -857,7 +855,7 @@ public class PhaseHandler implements IHasForgeLog {
                 }
                 game.fireEvent(new GameEventBlockersDeclared(defender, blockers));
             }
-        } while (p != playerTurn);
+        }
 
         // CR 509.2
         combat.orderBlockersForDamageAssignment();

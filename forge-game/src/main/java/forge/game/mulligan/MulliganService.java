@@ -72,11 +72,11 @@ public class MulliganService {
         do {
             allKept = true;
             for (AbstractMulligan mulligan : mulligans) {
-                if (mulligan.hasKept()) {
+                Player p = mulligan.getPlayer();
+
+                if (mulligan.hasKept() || !p.isInGame()) {
                     continue;
                 }
-
-                Player p = mulligan.getPlayer();
 
                 boolean keep = !mulligan.canMulligan() ||
                         p.getController().mulliganKeepHand(
@@ -87,6 +87,9 @@ public class MulliganService {
                 if (game.isGameOver()) {
                     // conceded during mulligan prompt
                     return;
+                }
+                if (!p.isInGame()) {
+                    continue;
                 }
 
                 if (keep) {
@@ -102,7 +105,9 @@ public class MulliganService {
 
     private void runPostMulligans() {
         for (AbstractMulligan mulligan : mulligans) {
-            mulligan.afterMulligan();
+            if (mulligan.getPlayer().isInGame()) {
+                mulligan.afterMulligan();
+            }
         }
     }
 }

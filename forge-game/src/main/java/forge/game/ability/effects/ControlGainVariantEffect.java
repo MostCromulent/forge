@@ -66,7 +66,7 @@ public class ControlGainVariantEffect extends SpellAbilityEffect {
                     gainControl.put(p, new CardCollection(c));
                 }
                 p = game.getNextPlayerAfter(p, source.getChosenDirection());
-            } while (!p.equals(sa.getActivatingPlayer()));
+            } while (!p.equals(sa.getActivatingPlayer()) && sa.getActivatingPlayer().isInGame());
         } else if ("ChooseFromPlayerToTheirRight".equals(controller)) {// Inniaz, the Gale Force
             for (final Player p : players) {
                 final CardCollection valid = CardLists.filterControlledBy(tgtCards, game.getNextPlayerAfter(p, Direction.Right));

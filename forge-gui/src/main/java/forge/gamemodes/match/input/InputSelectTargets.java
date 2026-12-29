@@ -46,7 +46,7 @@ public final class InputSelectTargets extends InputSyncronizedBase {
     private boolean mustTargetFiltered;
     private static final long serialVersionUID = -1091595663541356356L;
 
-    public boolean hasCancelled() { return bCancel; }
+    public boolean hasCancelled() { return bCancel || getController().hasLeft(); }
     public boolean hasPressedOk() { return bOk; }
 
     public InputSelectTargets(final PlayerControllerHuman controller, final List<Card> choices, final SpellAbility sa, final boolean mandatory, Integer numTargets, Collection<Integer> divisionValues, Predicate<GameObject> filter, boolean mustTargetFiltered) {

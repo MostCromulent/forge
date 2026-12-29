@@ -130,7 +130,10 @@ public class ChooseSourceEffect extends SpellAbilityEffect {
                 Card o = null;
                 do {
                     o = p.getController().chooseSingleEntityForEffect(sourcesToChooseFrom, sa, choiceTitle, null);
-                } while (o == null || o.getName().startsWith("--"));
+                } while (p.isInGame() && (o == null || o.getName().startsWith("--")));
+                if (!p.isInGame()) {
+                    break;
+                }
                 chosen.add(o);
                 sourcesToChooseFrom.remove(o);
             }

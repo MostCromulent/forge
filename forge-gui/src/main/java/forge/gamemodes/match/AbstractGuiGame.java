@@ -438,10 +438,6 @@ public abstract class AbstractGuiGame implements IGuiGame, IMayViewCards {
                 }
                 return false;
             }
-            if (gameView.isMulligan()) { //prevent UI freezing when conceding while the game is waiting for inputs/action
-                showErrorDialog(Localizer.getInstance().getMessage("lblWaitingforActions"));
-                return false;
-            }
             if (!showConfirmDialog(Localizer.getInstance().getMessage("lblConcedeCurrentGame"), Localizer.getInstance().getMessage("lblConcedeTitle"), Localizer.getInstance().getMessage("lblConcede"), Localizer.getInstance().getMessage("lblCancel"))) {
                 return false;
             }

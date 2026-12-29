@@ -2448,6 +2448,9 @@ public class GameAction {
                 new MulliganService(first).perform();
             }
             if (game.isGameOver()) { break; } // conceded during "mulligan" prompt
+            if (!first.isInGame()) {
+                first = game.getNextPlayerAfter(first);
+            }
 
             // after the mulligans, which shuffle the hand away and redraw up to the maximum hand size
             for (final Player p1 : game.getPlayers()) {
@@ -2542,13 +2545,13 @@ public class GameAction {
                 p.getController().awaitNextInput(); //show "Waiting for opponent..." while first player chooses whether to go first or keep their hand
             }
         }
-        goesFirst = goesFirst.getController().chooseStartingPlayer(isFirstGame);
-        return goesFirst;
+        final Player chosen = goesFirst.getController().chooseStartingPlayer(isFirstGame);
+        // the chooser or the chosen player can concede while the prompt is open
+        return chosen == null || !chosen.isInGame() ? game.getNextPlayerAfter(goesFirst) : chosen;
     }
 
     private void runPreOpeningHandActions(final Player first) {
-        Player takesAction = first;
-        do {
+        for (final Player takesAction : game.getPlayersInTurnOrder(first)) {
             List<Card> ploys = CardLists.filter(takesAction.getCardsIn(ZoneType.Command), input -> input.getName().equals("Emissary's Ploy"));
             CardCollectionView all = CardLists.filterControlledBy(game.getCardsInGame(), takesAction);
             List<Card> spires = CardLists.filter(all, input -> input.getName().equals("Cryptic Spires"));
@@ -2578,15 +2581,13 @@ public class GameAction {
                     }
                 }
             }
-            takesAction = game.getNextPlayerAfter(takesAction);
-        } while (takesAction != first);
+        }
     }
 
     // Returns the new player to go first
     private Player runOpeningHandActions(final Player first) {
-        Player takesAction = first;
         Player newFirst = first;
-        do {
+        for (final Player takesAction : game.getPlayersInTurnOrder(first)) {
             List<SpellAbility> usableFromOpeningHand = Lists.newArrayList();
 
             // Select what can be activated from a given hand
@@ -2623,8 +2624,7 @@ public class GameAction {
                     newFirst = takesAction;
                 }
             }
-            takesAction = game.getNextPlayerAfter(takesAction);
-        } while (takesAction != first);
+        }
         // state effects are checked only when someone gets priority
         return newFirst;
     }

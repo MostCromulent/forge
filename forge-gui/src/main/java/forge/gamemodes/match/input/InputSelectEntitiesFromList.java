@@ -49,6 +49,21 @@ public class InputSelectEntitiesFromList<T extends GameEntity> extends InputSele
     }
 
     @Override
+    public void showAndWait() {
+        super.showAndWait();
+        if (allowCancel || !getController().hasLeft()) {
+            return;
+        }
+        // Effects rely on a mandatory choice being made
+        for (final T choice : validChoices) {
+            if (hasEnoughTargets()) {
+                break;
+            }
+            selected.add(choice);
+        }
+    }
+
+    @Override
     protected Selection getSelection() {
         final List<CardView> cards = new ArrayList<>();
         final List<TrackableObject> players = new ArrayList<>();

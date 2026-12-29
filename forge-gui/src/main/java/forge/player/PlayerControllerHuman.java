@@ -125,6 +125,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     private final YieldController yieldController = new YieldController(this);
 
+    /** Whose turn control this is, or null for a player's own controller. */
+    private final PlayerControllerHuman inControl;
     protected final InputQueue inputQueue;
     protected final InputProxy inputProxy;
 
@@ -134,16 +136,23 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     public PlayerControllerHuman(final Game game0, final Player p, final LobbyPlayer lp) {
         super(game0, p, lp);
+        inControl = null;
         inputProxy = new InputProxy(this);
         inputQueue = new InputQueue(game0.getView(), inputProxy);
     }
 
     public PlayerControllerHuman(final Player p, final LobbyPlayer lp, final PlayerControllerHuman owner) {
         super(owner.getGame(), p, lp);
+        inControl = owner;
         gui = owner.gui;
         replayGui = owner.replayGui;
         inputProxy = owner.inputProxy;
         inputQueue = owner.getInputQueue();
+    }
+
+    /** Whether nobody answers here any more: the player is out of the game, or the one in control of them is. */
+    public final boolean hasLeft() {
+        return player != null && !player.isInGame() || inControl != null && inControl.hasLeft();
     }
 
     public final IGuiGame getGui() {
@@ -1027,6 +1036,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     protected void reveal(final CardCollectionView cards, final ZoneType zone, final PlayerView owner, String message, boolean addSuffix) {
+        if (hasLeft()) {
+            return;
+        }
         getGame().getUndoManager().barrier("Information revealed");
         yieldController.maybeInterruptOnReveal();
         if (StringUtils.isBlank(message)) {

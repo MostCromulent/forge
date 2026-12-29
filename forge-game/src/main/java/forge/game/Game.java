@@ -1135,6 +1135,11 @@ public class Game {
         ingamePlayers.remove(p);
         lostPlayers.add(p);
 
+        // Another player's undo must not bring back someone who chose to leave
+        if (p.conceded()) {
+            getUndoManager().barrier("A player conceded");
+        }
+
         // free any mindslaves
         for (Player pl : getPlayers()) {
             pl.removeController(p);

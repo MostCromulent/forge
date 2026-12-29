@@ -105,7 +105,7 @@ public abstract class InputSelectManyBase<T extends GameEntity> extends InputSyn
     }
 
     public final boolean hasCancelled() {
-        return bCancelled;
+        return bCancelled || getController().hasLeft() && (allowCancel || !hasEnoughTargets());
     }
 
     public abstract Collection<T> getSelected();

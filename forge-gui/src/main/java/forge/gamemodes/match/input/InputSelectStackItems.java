@@ -39,7 +39,7 @@ public class InputSelectStackItems extends InputSyncronizedBase {
 
     public void setMessage(final String message0) { message = message0; }
     public void setCancelAllowed(final boolean allow) { allowCancel = allow; }
-    public boolean hasCancelled() { return cancelled; }
+    public boolean hasCancelled() { return cancelled || getController().hasLeft(); }
     public List<SpellAbilityStackInstance> getSelected() { return selected; }
 
     /**

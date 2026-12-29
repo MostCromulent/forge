@@ -9,6 +9,8 @@ import forge.game.DrawOffer;
 import forge.game.Game;
 import forge.game.GameEndReason;
 import forge.game.player.Player;
+import forge.gamemodes.match.input.InputBase;
+import forge.gamemodes.match.input.InputQueue;
 import forge.gui.interfaces.IGuiGame;
 import forge.player.PlayerControllerHuman;
 
@@ -102,17 +104,23 @@ public final class DrawOfferCoordinator {
         releaseInputQueues(game);
     }
 
-    // Remote-client controllers on the server have no FControlGameEventHandler,
-    // so their input queues won't be released by the normal event path.
-    // Iterate registered players (not getPlayers(), which excludes the
-    // conceding player after onPlayerLost removes them from ingamePlayers).
+    // Releases the prompts of players who are out of the game, or every prompt once the game is over.
+    // Remote-client controllers have no FControlGameEventHandler to release theirs.
+    // Iterates registered players, because getPlayers() no longer holds a player who left.
     public static void releaseInputQueues(final Game game) {
-        if (!game.isGameOver()) {
-            return;
-        }
         for (final Player p : game.getRegisteredPlayers()) {
-            if (p.getController() instanceof PlayerControllerHuman pch) {
-                pch.getInputQueue().onGameOver(true);
+            if (!(p.getController() instanceof PlayerControllerHuman pch)) {
+                continue;
+            }
+            final InputQueue queue = pch.getInputQueue();
+            if (game.isGameOver()) {
+                queue.onGameOver(true);
+                continue;
+            }
+            // A controlled player shares the queue of the player in control, whose own prompt has to stay
+            if (queue.getInput() instanceof InputBase prompt && prompt.getController().hasLeft()) {
+                queue.clearInputs();
+                pch.awaitNextInput();
             }
         }
     }

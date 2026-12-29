@@ -36,6 +36,9 @@ public abstract class InputSyncronizedBase extends InputBase implements InputSyn
     }
 
     public void showAndWait() {
+        if (getController().hasLeft()) {
+            return;
+        }
         getController().getInputQueue().setInput(this);
         awaitLatchRelease();
     }
