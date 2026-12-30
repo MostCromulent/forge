@@ -31,6 +31,9 @@ public class AiCostDecision extends CostDecisionMakerBase {
     private final CardCollection tapped;
     /** What the sacrifice parts decided so far have chosen: a permanent can be sacrificed for one of them only. */
     private final CardCollection sacrificed = new CardCollection();
+    /** What the exile parts decided so far have chosen. */
+    private final CardCollection exiled = new CardCollection();
+    private final Map<CostPart, PaymentDecision> decided = new LinkedHashMap<>(0);
 
     public AiCostDecision(Player ai0, SpellAbility sa, final boolean effect) {
         this(ai0, sa, effect, false);
@@ -44,6 +47,32 @@ public class AiCostDecision extends CostDecisionMakerBase {
         if (!payMana && tappedForMana != null) {
             tapped.addAll(tappedForMana);
         }
+    }
+
+    /** Pays these parts of the cost as they were decided ahead instead of deciding them again. */
+    void payAsDecided(final Map<CostPart, PaymentDecision> decisions) {
+        decided.putAll(decisions);
+    }
+
+    @Override
+    public PaymentDecision decide(final CostPart part) {
+        // the cost that is paid is a copy, so a part decided ahead is found by its kind and text
+        for (final Iterator<Map.Entry<CostPart, PaymentDecision>> it = decided.entrySet().iterator(); it.hasNext();) {
+            final Map.Entry<CostPart, PaymentDecision> entry = it.next();
+            if (entry.getKey().getClass() == part.getClass() && entry.getKey().toString().equals(part.toString())) {
+                it.remove();
+                return entry.getValue();
+            }
+        }
+        return super.decide(part);
+    }
+
+    /** Keeps the cards from being chosen: the first for a tap cost, the second for a cost that gives a card up. */
+    void exclude(final Collection<Card> fromTapping, final Collection<Card> fromGivingUp) {
+        tapped.addAll(fromTapping);
+        sacrificed.addAll(fromGivingUp);
+        discarded.addAll(fromGivingUp);
+        exiled.addAll(fromGivingUp);
     }
 
     @Override
@@ -232,8 +261,16 @@ public class AiCostDecision extends CostDecisionMakerBase {
             // TODO Determine exile from same zone for AI
             return null;
         } else {
-            CardCollectionView chosen = ComputerUtil.chooseExileFrom(player, cost, source, c, ability, isEffect());
-            return null == chosen ? null : PaymentDecision.card(chosen);
+            CardCollection choices = new CardCollection(cost.zoneRestriction != 1
+                    ? player.getGame().getCardsIn(cost.from) : player.getCardsIn(cost.from));
+            choices = CardLists.getValidCards(choices, cost.getType().split(";"), source.getController(), source, ability);
+            choices.removeAll(exiled);
+            CardCollectionView chosen = ComputerUtil.chooseExileFromList(player, choices, source, c, ability, isEffect());
+            if (chosen == null) {
+                return null;
+            }
+            exiled.addAll(chosen);
+            return PaymentDecision.card(chosen);
         }
     }
 

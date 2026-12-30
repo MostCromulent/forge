@@ -191,7 +191,7 @@ public class CostPayment extends ManaConversionMatrix {
         final Game game = decisionMaker.getPlayer().getGame();
 
         for (final CostPart part : parts) {
-            PaymentDecision decision = part.accept(decisionMaker);
+            PaymentDecision decision = decisionMaker.decide(part);
             if (null == decision) return false;
 
             try {

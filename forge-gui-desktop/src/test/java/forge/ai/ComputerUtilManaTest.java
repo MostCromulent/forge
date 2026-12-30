@@ -9,6 +9,8 @@ import forge.game.ability.AbilityFactory;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.CardLists;
+import forge.game.card.CardPredicates;
 import forge.game.card.CounterEnumType;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseType;
@@ -18,6 +20,12 @@ import forge.game.zone.ZoneType;
 import forge.gamesimulationtests.util.PlayerControllerForTests;
 import org.mockito.MockedStatic;
 import org.testng.annotations.Test;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockStatic;
@@ -69,8 +77,8 @@ public class ComputerUtilManaTest extends SimulationTest {
 
         try (MockedStatic<ComputerUtilMana> mana = mockStatic(ComputerUtilMana.class, CALLS_REAL_METHODS)) {
             assertFalse(ComputerUtilMana.canPayManaCost(wheel, player, 0, false));
-            // One scan to find payment candidates and one to decide whether to spend a Lotus.
-            mana.verify(() -> ComputerUtilMana.getAvailableManaSources(player, true), times(2));
+            // One scan to decide whether to spend a Lotus, not one for each Lotus.
+            mana.verify(() -> ComputerUtilMana.getAvailableManaSources(player, true), times(1));
         }
 
         bloom.setTapped(true);
@@ -519,5 +527,168 @@ public class ComputerUtilManaTest extends SimulationTest {
         // the Forest pays {G}, so the extra mana has to be blue
         assertTrue(canPay(p, "Voidslime"));
         payForReal(p, "G U U");
+    }
+
+    @Test
+    public void sacrificeManaIsPlannedWhenTheSourceCouldAlsoSacrificeItself() {
+        final Player p = sacrificeBoard(0, "Mountain", "Skirk Prospector", "Mogg War Marshal");
+        addToken("r_1_1_goblin", p);
+        // the Prospector can also sacrifice itself, which rules out its other sacrifices but not the Marshal and the token
+        assertTrue(canPay(p, "Ashnod's Altar"));
+        payForReal(p, "3");
+    }
+
+    @Test
+    public void manaOfDifferentColorsDoesNotPayOneColorTwice() {
+        final Player p = sacrificeBoard(0, "Firemind Vessel");
+        assertTrue(canPay(p, "Izzet Charm"));
+        assertFalse(canPay(p, "Counterspell"));
+    }
+
+    @Test
+    public void theCreatureTappedForAnotherSourceIsTheOneThatIsNotNeededForItsOwnMana() {
+        final Player p = sacrificeBoard(0, "Mountain", "Birds of Paradise", "Palladium Myr", "Springleaf Drum");
+        p.getCreaturesInPlay().forEach(c -> c.setSickness(false));
+        // the Drum taps the Myr, because the Birds have to make the second colored mana
+        assertTrue(canPay(p, "Azorius Charm"));
+        payForReal(p, "W U");
+    }
+
+    @Test
+    public void twoSourcesEachTapACreatureOfTheSameTwo() {
+        final Player p = sacrificeBoard(0, "Springleaf Drum", "Springleaf Drum", "Llanowar Elves", "Llanowar Elves");
+        p.getCreaturesInPlay().forEach(c -> c.setSickness(false));
+        assertTrue(canPay(p, "Azorius Charm"));
+        payForReal(p, "W U");
+    }
+
+    /** What one tap of a card adds, a choice per entry: "1>" in front is mana it costs first, "*" another creature it taps. */
+    private static final Map<String, String[]> TAPS = Map.ofEntries(
+            Map.entry("Forest", new String[] {"G"}), Map.entry("Island", new String[] {"U"}),
+            Map.entry("Tundra", new String[] {"W", "U"}), Map.entry("Savannah", new String[] {"G", "W"}),
+            Map.entry("Sol Ring", new String[] {"CC"}), Map.entry("Simic Growth Chamber", new String[] {"GU"}),
+            Map.entry("Gilded Lotus", new String[] {"WWW", "UUU", "BBB", "RRR", "GGG"}),
+            Map.entry("Lotus Petal", new String[] {"W", "U", "B", "R", "G"}),
+            Map.entry("Azorius Signet", new String[] {"1>wu"}),
+            Map.entry("Llanowar Elves", new String[] {"G"}), Map.entry("Birds of Paradise", new String[] {"W", "U", "B", "R", "G"}),
+            Map.entry("Springleaf Drum", new String[] {"*W", "*U", "*B", "*R", "*G"}));
+    private static final List<String> CREATURES = List.of("Llanowar Elves", "Birds of Paradise");
+    private static final String[] COSTS = {"1 G", "G G", "3", "W U", "2 W U", "G/U G/U", "2/G 2/G", "1 W U U", "G W U", "5", "C 1"};
+
+    /** Tries every choice of taps for the cards from {@code i} on: whether one of them pays the shards. */
+    private static boolean somePaymentExists(final List<String> cards, final int i, final String pool, final int idleCreatures,
+            final List<String> shards) {
+        if (i == cards.size()) {
+            return idleCreatures >= 0 && matches(shards, 0, pool);
+        }
+        final boolean creature = CREATURES.contains(cards.get(i));
+        if (somePaymentExists(cards, i + 1, pool, idleCreatures + (creature ? 1 : 0), shards)) {
+            return true;
+        }
+        for (final String tap : TAPS.get(cards.get(i))) {
+            final List<String> owed = new ArrayList<>(shards);
+            if (tap.startsWith("1>")) {
+                owed.add("filter");
+            }
+            if (somePaymentExists(cards, i + 1, pool + tap.replaceAll("[^a-zA-Z]", ""), idleCreatures - (tap.startsWith("*") ? 1 : 0), owed)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether each shard from {@code i} on gets its own mana of the pool. Lower case is a filter's mana, which pays no filter. */
+    private static boolean matches(final List<String> shards, final int i, final String pool) {
+        if (i == shards.size()) {
+            return true;
+        }
+        final String shard = shards.get(i);
+        for (int k = 0; k < pool.length(); k++) {
+            final String rest = pool.substring(0, k) + pool.substring(k + 1);
+            final char mana = pool.charAt(k);
+            final boolean fits = shard.equals("filter") ? Character.isUpperCase(mana)
+                    : shard.equals("1") || shard.substring(shard.indexOf('/') + 1).indexOf(Character.toUpperCase(mana)) >= 0
+                    || shard.startsWith("G/U") && Character.toUpperCase(mana) == 'G';
+            if (fits && matches(shards, i + 1, rest)) {
+                return true;
+            }
+        }
+        if (shard.startsWith("2/")) {
+            final List<String> asGeneric = new ArrayList<>(shards);
+            asGeneric.set(i, "1");
+            asGeneric.add("1");
+            return matches(asGeneric, i, pool);
+        }
+        return false;
+    }
+
+    @Test
+    public void theCheckAgreesWithTryingEveryPaymentOnRandomBoards() {
+        final Random random = new Random(11);
+        final List<String> names = new ArrayList<>(TAPS.keySet());
+        Collections.sort(names);
+        for (int board = Boolean.getBoolean("run.stress.tests") ? 20000 : 60; board > 0; board--) {
+            final List<String> cards = new ArrayList<>();
+            for (int n = 2 + random.nextInt(5); n > 0; n--) {
+                final String name = names.get(random.nextInt(names.size()));
+                // one filter at most, because a filter does not pay for another
+                if (!name.equals("Azorius Signet") || !cards.contains(name)) {
+                    cards.add(name);
+                }
+            }
+            final String cost = COSTS[random.nextInt(COSTS.length)];
+            final List<String> shards = new ArrayList<>();
+            for (final String shard : cost.split(" ")) {
+                shards.addAll(Character.isDigit(shard.charAt(0)) && shard.length() == 1
+                        ? Collections.nCopies(Integer.parseInt(shard), "1") : List.of(shard));
+            }
+            final Player p = sacrificeBoard(0, cards.toArray(new String[0]));
+            p.getCreaturesInPlay().forEach(c -> c.setSickness(false));
+            final SpellAbility sa = addCardToZone("Grizzly Bears", p, ZoneType.Hand).getFirstSpellAbility();
+            sa.setActivatingPlayer(p);
+            final boolean payable = somePaymentExists(cards, 0, "", 0, shards);
+            final ManaCostBeingPaid toPay = new ManaCostBeingPaid(new ManaCost(new ManaCostParser(cost)));
+            assertEquals(ComputerUtilMana.canPayManaCost(new ManaCostBeingPaid(toPay), sa, p, false), payable, cost + " with " + cards);
+            if (payable) {
+                final CardCollection preview = ComputerUtilMana.getManaSourcesToPayCost(new ManaCostBeingPaid(toPay), sa, p, false);
+                assertTrue(ComputerUtilMana.payManaCost(toPay, sa, p, false) && toPay.isPaid(), cost + " with " + cards);
+                // a source that is used up has left the battlefield
+                preview.removeIf(c -> !c.isInPlay());
+                final CardCollection tapped = CardLists.filter(p.getCardsIn(ZoneType.Battlefield), CardPredicates.TAPPED);
+                // a Drum also taps a creature, which the preview does not list
+                assertTrue(tapped.containsAll(preview) && (tapped.size() == preview.size() || cards.contains("Springleaf Drum")),
+                        "tapped for " + cost + " with " + cards);
+            }
+        }
+    }
+
+    @Test
+    public void theCardThePlanGivesUpIsTheOneThePaymentGivesUp() {
+        final Player p = sacrificeBoard(0, "Forest", "Forest", "Cadaverous Bloom");
+        addCardToZone("Air Elemental", p, ZoneType.Hand);
+        // the Bloom exiles the other card in hand, not the spell that is being paid for
+        payForReal(p, "4");
+        assertEquals(p.getCardsIn(ZoneType.Hand).size(), 1);
+        assertEquals(p.getCardsIn(ZoneType.Hand).get(0).getName(), "Grizzly Bears");
+    }
+
+    @Test
+    public void aFilterIsPaidWithTheManaThePlanGivesIt() {
+        final Player p = sacrificeBoard(0, "Prismatic Lens");
+        enchant(p, "Wild Growth", addCard("Snow-Covered Island", p));
+        // the Lens takes the green mana, because the snow mana has to pay {S}
+        payForReal(p, "S U");
+    }
+
+    @Test
+    public void aPaymentIsExplained() {
+        final Player p = sacrificeBoard(0, "Island", "Eldrazi Temple", "Lotus Petal");
+        final Card island = addCard("Island", p);
+        final SpellAbility sa = addCardToZone("Counterspell", p, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        final String text = ComputerUtilMana.explainPayment(sa, p, Lists.newArrayList(island));
+        assertTrue(text.contains("its mana can't be spent on this"), text);
+        // without one Island the Petal has to be used up
+        assertTrue(text.contains("the plan is better in LOSS"), text);
     }
 }

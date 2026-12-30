@@ -20,6 +20,8 @@ import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -316,6 +318,14 @@ public class ComputerUtilManaOrderTest extends SimulationTest {
     }
 
     @Test
+    public void twoCheapCardsAreKeptOverOneExpensiveCard() {
+        // {2}: tapping two Elves keeps Savannah Lions and Flying Men castable, tapping the lands keeps only Leatherback Baloth {G}{G}{G}
+        final Map<String, Integer> untapped = payAndCountUntapped("2", 2,
+                new String[] { "Savannah Lions", "Flying Men", "Leatherback Baloth" }, "Plains:1", "Island:1", "Llanowar Elves:3");
+        assertLeft(untapped, "Plains", "Island");
+    }
+
+    @Test
     public void hybridShardLeavesBothColoursAvailable() {
         // {U/B} with 1 Swamp + 2 Island: pay with an Island so the Swamp stays
         assertLeft(payAndCountUntapped("U/B", 1, "Swamp:1", "Island:2"), "Swamp", "Island");
@@ -553,5 +563,38 @@ public class ComputerUtilManaOrderTest extends SimulationTest {
         assertTrue(mountain.isTapped(), "expected to pay with Mountain");
         assertFalse(steamVents.isTapped(), "did not expect to pay with Steam Vents");
         assertTrue(shelldock.isTapped(), "expected to pay with Shelldock Isle");
+    }
+
+    /** The names of the sources that pay the cost at this life, on a board with only these permanents. */
+    private List<String> paidWith(final int life, final String cost, final String... permanents) {
+        final Player p = initAndCreateGame().getPlayers().get(1);
+        p.getGame().getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+        p.setLife(life, null);
+        for (final String name : permanents) {
+            addCard(name, p);
+        }
+        final List<String> names = new ArrayList<>();
+        sourcesToPay(p, "Grizzly Bears", cost).forEach(c -> names.add(c.getName()));
+        Collections.sort(names);
+        return names;
+    }
+
+    @Test
+    public void aSourceThatIsUsedUpIsWorthOneLife() {
+        assertEquals(paidWith(20, "W", "Adarkar Wastes", "Lotus Petal"), List.of("Adarkar Wastes"), "1 life is paid before a Petal");
+        assertEquals(paidWith(20, "1", "Ancient Tomb", "Lotus Petal"), List.of("Lotus Petal"), "a Petal is spent before 2 life");
+        assertEquals(paidWith(20, "2", "Ancient Tomb", "Lotus Petal", "Lotus Petal"), List.of("Ancient Tomb"),
+                "2 life is paid before two Petals");
+    }
+
+    @Test
+    public void lifeCostsMoreNearDeath() {
+        assertEquals(paidWith(11, "W", "Adarkar Wastes", "Lotus Petal"), List.of("Adarkar Wastes"), "1 life that leaves 10");
+        assertEquals(paidWith(10, "W", "Adarkar Wastes", "Lotus Petal"), List.of("Lotus Petal"), "1 life that leaves 9");
+    }
+
+    @Test
+    public void aFilterLandIsTappedBeforeALandThatWastesMana() {
+        assertEquals(paidWith(20, "W U", "Plains", "Mystic Gate", "Simic Growth Chamber"), List.of("Mystic Gate", "Plains"));
     }
 }

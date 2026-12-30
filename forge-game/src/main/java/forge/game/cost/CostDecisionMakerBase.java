@@ -19,6 +19,10 @@ public abstract class CostDecisionMakerBase implements ICostVisitor<PaymentDecis
     }
 
     public Player getPlayer() { return player; }
+    /** Decides how one part of the cost is paid. */
+    public PaymentDecision decide(final CostPart part) {
+        return part.accept(this);
+    }
     public abstract boolean paysRightAfterDecision();
     public boolean isEffect() {
         return effect;

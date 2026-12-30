@@ -90,6 +90,11 @@ public class PlayerControllerAi extends PlayerController {
         }
     }
 
+    // mana of a type another source produced, like Mana Flare's, is not made by a Mana effect
+    private boolean paysShardWith(ColorSet colors) {
+        return shardBeingPaid != null && (colors.getColor() & shardBeingPaid.getColorMask()) != 0;
+    }
+
     public void setupAutoProfile(Deck deck) {
         pilotsNonAggroDeck = deck.getName().contains("Control") || deck.getAverageCMC() > 3;
     }
@@ -1303,6 +1308,9 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public byte chooseColorAllowColorless(String message, Card card, ColorSet colors) {
+        if (paysShardWith(colors)) {
+            return ComputerUtilMana.chooseColorForShard(shardBeingPaid, colors.getColor());
+        }
         final String c = ComputerUtilCard.getMostProminentColor(player.getCardsIn(ZoneType.Hand));
         byte chosenColorMask = MagicColor.fromName(c);
         if ((colors.getColor() & chosenColorMask) != 0) {
@@ -1346,6 +1354,9 @@ public class PlayerControllerAi extends PlayerController {
             if (lacking != 0) {
                 return lacking;
             }
+        }
+        if (paysShardWith(colors)) {
+            return ComputerUtilMana.chooseColorForShard(shardBeingPaid, colors.getColor());
         }
         final String c = ComputerUtilCard.getMostProminentColor(hand);
         byte chosenColorMask = MagicColor.fromName(c);

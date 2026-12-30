@@ -1,23 +1,11 @@
 package forge.ai;
 
-import com.google.common.collect.ArrayListMultimap;
-import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
-import com.google.common.collect.Multimap;
-import com.google.common.collect.MultimapBuilder;
-import com.google.common.collect.SetMultimap;
 import forge.ai.AiCardMemory.MemorySet;
-import forge.ai.ability.AnimateAi;
-import forge.ai.simulation.ComboCatalog;
-import forge.ai.simulation.ComboPlan;
-import forge.ai.simulation.VetoLog;
-import forge.card.ColorSet;
 import forge.card.MagicColor;
 import forge.card.mana.ManaAtom;
 import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
-import forge.game.CardTraitPredicates;
 import forge.game.Game;
 import forge.game.GameActionUtil;
 import forge.game.ability.AbilityKey;
@@ -25,7 +13,6 @@ import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.ability.effects.ReplaceManaEffect;
 import forge.game.card.*;
-import forge.game.combat.CombatUtil;
 import forge.game.cost.*;
 import forge.game.keyword.Keyword;
 import forge.game.mana.Mana;
@@ -52,8 +39,6 @@ import forge.util.TextUtil;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
-import java.util.function.ToIntFunction;
-import java.util.stream.Collectors;
 
 public class ComputerUtilMana {
     private final static boolean DEBUG_MANA_PAYMENT = false;
@@ -79,7 +64,8 @@ public class ComputerUtilMana {
     public static boolean canPayManaCost(ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
         //check copy of cost so it doesn't modify the exist cost being paid
         cost = new ManaCostBeingPaid(cost);
-        return payManaCost(cost, sa, ai, true, true, effect) != null;
+        return solve(ManaPlanner.Mode.CHECK, cost, sa, ai, true, effect, Collections.emptySet(), null,
+                Collections.emptySet(), Collections.emptySet(), 0) != null;
     }
     public static boolean canPayManaCost(final SpellAbility sa, final Player ai, final int extraMana, final boolean effect) {
         return canPayManaCost(sa.getPayCosts(), sa, ai, extraMana, effect);
@@ -125,26 +111,26 @@ public class ComputerUtilMana {
     }
 
     public static boolean payManaCost(ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
-        return payManaCost(cost, sa, ai, false, true, effect) != null;
+        return solve(ManaPlanner.Mode.PAY, cost, sa, ai, true, effect, Collections.emptySet(), null,
+                Collections.emptySet(), Collections.emptySet(), 0) != null;
     }
     public static boolean payManaCost(final Cost cost, final Player ai, final SpellAbility sa, final boolean effect) {
         return payManaCost(cost, sa, ai, false, 0, true, effect);
     }
     private static boolean payManaCost(final Cost cost, final SpellAbility sa, final Player ai, final boolean test, final int extraMana, boolean checkPlayable, final boolean effect) {
         ManaCostBeingPaid manaCost = calculateManaCost(cost, sa, ai, test, extraMana, effect);
-        return payManaCost(manaCost, sa, ai, test, checkPlayable, effect) != null;
+        return solve(test ? ManaPlanner.Mode.CHECK : ManaPlanner.Mode.PAY, manaCost, sa, ai, checkPlayable, effect,
+                Collections.emptySet(), null, Collections.emptySet(), Collections.emptySet(), 0) != null;
     }
 
     /**
      * Return the number of colors used for payment for Converge
      */
     public static int getConvergeCount(final SpellAbility sa, final Player ai) {
-        ManaCostBeingPaid cost = calculateManaCost(sa.getPayCosts(), sa, ai, true, 0, false);
-        if (payManaCost(cost, sa, ai, true, true, false) != null) {
-            return cost.getSunburst();
-        }
+        final ManaCostBeingPaid cost = calculateManaCost(sa.getPayCosts(), sa, ai, true, 0, false);
+        preparePayment(cost, sa, ai, true, Collections.emptySet(), Collections.emptySet(), false);
         // TODO return -1 so API can bail out since it's unpayable
-        return 0;
+        return ManaPlanner.colorsSpent(cost, sa, ai);
     }
 
     // Does not check if mana sources can be used right now, just checks for potential chance.
@@ -156,11 +142,22 @@ public class ComputerUtilMana {
     }
 
     public static CardCollection getManaSourcesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
-        final List<SpellAbility> payment = payManaCost(cost, sa, ai, true, true, effect);
+        final List<SpellAbility> payment = solve(ManaPlanner.Mode.PLAN, cost, sa, ai, true, effect, Collections.emptySet(), null,
+                Collections.emptySet(), Collections.emptySet(), 0);
         if (payment == null) {
             return null;
         }
         return new CardCollection(payment.stream().map(s -> s.getHostCard()));
+    }
+
+    /**
+     * For debugging a payment that looks wrong: which mana sources were left out and why, what the others cost, and
+     * the plan. With cards to avoid, also the plan without them and where it is worse or better.
+     */
+    public static String explainPayment(final SpellAbility sa, final Player ai, final Collection<Card> avoid) {
+        final ManaCostBeingPaid cost = calculateManaCost(sa.getPayCosts(), sa, ai, true, 0, false);
+        preparePayment(cost, sa, ai, true, Collections.emptySet(), Collections.emptySet(), false);
+        return ManaPlanner.explain(cost, sa, ai, avoid);
     }
 
     // payment plan for a forecast that leaves out sources and permanents already committed to earlier activations
@@ -168,8 +165,63 @@ public class ComputerUtilMana {
             final Player ai, final boolean effect, final Collection<Card> unavailableSources,
             final List<Mana> floatingManaSpent, final Collection<Card> reservedTappedCards,
             final Collection<Card> reservedSacrificedCards, final int reservedLife) {
-        return payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, true, effect, unavailableSources,
+        return solve(ManaPlanner.Mode.PLAN, new ManaCostBeingPaid(cost), sa, ai, true, effect, unavailableSources,
                 floatingManaSpent, reservedTappedCards, reservedSacrificedCards, reservedLife);
+    }
+
+    private static List<SpellAbility> solve(final ManaPlanner.Mode mode, final ManaCostBeingPaid cost, final SpellAbility sa,
+            final Player ai, final boolean checkPlayable, final boolean effect, final Collection<Card> unavailableSources,
+            final List<Mana> floatingManaSpent, final Collection<Card> reservedTappedCards,
+            final Collection<Card> reservedSacrificedCards, final int reservedLife) {
+        final boolean test = mode != ManaPlanner.Mode.PAY;
+        preparePayment(cost, sa, ai, test, reservedTappedCards, reservedSacrificedCards, effect);
+        final List<SpellAbility> payment = ManaPlanner.run(mode, cost, sa, ai, checkPlayable, effect, unavailableSources,
+                floatingManaSpent, reservedTappedCards, reservedSacrificedCards, reservedLife);
+        if (payment == null && test) {
+            // TODO should probably only record when canPlayAndPayFor
+            final Set<ManaCostBeingPaid> unpaid = AiCardMemory.getMemorySet(ai, AiCardMemory.MemorySetMana.UNPAID_COSTS);
+            if (unpaid != null) {
+                unpaid.add(cost);
+            }
+        }
+        return payment;
+    }
+
+    /** Resets the cost memory and applies the mana conversions that hold for this payment. */
+    private static void preparePayment(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
+            final Collection<Card> reservedTappedCards, final Collection<Card> reservedSacrificedCards, final boolean effect) {
+        // A filter's own cost is paid in the middle of another payment, which still needs what it has set aside.
+        // The filter is among that; if it isn't, the ability is being activated on its own and starts afresh like any other.
+        if (test || !sa.isManaAbility() || !AiCardMemory.isRememberedCard(ai, sa.getHostCard(), MemorySet.PAYS_TAP_COST)) {
+            AiCardMemory.clearMemorySet(ai, MemorySet.PAYS_TAP_COST);
+            AiCardMemory.clearMemorySet(ai, MemorySet.PAYS_SAC_COST);
+        }
+        // payments clear the shared cost memory, so put back what the forecast already committed
+        for (final Card card : reservedTappedCards) {
+            AiCardMemory.rememberCard(ai, card, MemorySet.PAYS_TAP_COST);
+        }
+        for (final Card card : reservedSacrificedCards) {
+            AiCardMemory.rememberCard(ai, card, MemorySet.PAYS_SAC_COST);
+        }
+        adjustManaCostToAvoidNegEffects(cost, sa.getHostCard(), ai);
+        final ManaPool manapool = ai.getManaPool();
+        // Apply color/type conversion matrix if necessary (already done via autopay)
+        if (ai.getControllingPlayer() == null) {
+            manapool.restoreColorReplacements();
+            CardPlayOption mayPlay = sa.getMayPlayOption();
+            if (!effect) {
+                if (sa.isSpell() && mayPlay != null) {
+                    mayPlay.applyManaConvert(manapool);
+                } else if (sa.isActivatedAbility() && sa.getGrantorStatic() != null && sa.getGrantorStatic().hasParam("ManaConversion")) {
+                    AbilityUtils.applyManaColorConversion(manapool, sa.getGrantorStatic().getParam("ManaConversion"));
+                }
+            }
+            if (sa.hasParam("ManaConversion")) {
+                AbilityUtils.applyManaColorConversion(manapool, sa.getParam("ManaConversion"));
+            }
+            StaticAbilityManaConvert.manaConvert(manapool, ai, sa.getHostCard(), effect && !sa.isCastFromPlayEffect() ? null : sa);
+            applyOwnManaConvert(manapool, ai, sa, effect);
+        }
     }
 
     // like above, but the host also uses its own mana ability, e.g. a lone Mishra's Factory animating itself
@@ -216,402 +268,6 @@ public class ComputerUtilMana {
     private static boolean takesOnlyFromHost(final Cost cost) {
         return cost.getCostParts().stream()
                 .allMatch(part -> part instanceof CostTap || part instanceof CostPayLife || part.payCostFromSource());
-    }
-
-    private static Integer scoreManaProducingCard(final Card card) {
-        int score = 0;
-
-        for (SpellAbility ability : card.getSpellAbilities()) {
-            ability.setActivatingPlayer(card.getController());
-            if (ability.isManaAbility()) {
-                score += ability.calculateScoreForManaAbility();
-                // TODO check TriggersWhenSpent: decrease score depending on context
-            }
-            else if (!ability.isTrigger() && ability.isPossible()) {
-                // don't bother leaving up non-mana abilities of cards like Ugin's Labyrinth or the cycle-lrw-hideaway-land cards
-                // if there's nothing exiled with them anymore
-                if (!"ExiledWith".equals(ability.getParam("Defined")) || card.hasExiledCard()) {
-                    score += 13; //add 13 for any non-mana activated abilities
-                }
-            }
-        }
-
-        if (card.isCreature()) {
-            boolean canAttack = CombatUtil.canAttack(card);
-            boolean canBlock = CombatUtil.canBlock(card);
-            // treat attacking and blocking as though they're non-mana abilities
-            if (canAttack) {
-                score += 13;
-            }
-            if (canBlock) {
-                score += 13;
-            }
-            if (canAttack || canBlock) {
-                // the more the creature is worth, the more tapping it costs. Without this a mana creature with a
-                // broad mana ability (Noble Hierarch) is kept untapped over a big equipped land creature (Dryad Arbor)
-                score += ComputerUtilCard.evaluateCreature(card) / 10;
-            }
-        }
-
-        return score;
-    }
-
-    // mana from the sources that don't need other mana to activate (filter lands do)
-    private static int freeMana(final Collection<Card> sources) {
-        return sources.stream().map(ComputerUtilMana::getAIPlayableMana)
-                .filter(abilities -> abilities.stream().noneMatch(m -> getManaToActivate(m) > 0))
-                .mapToInt(abilities -> abilities.stream().mapToInt(ComputerUtilMana::mostManaGenerated).max().orElse(0)).sum();
-    }
-
-    private static CardCollection otherCardsInHand(final Player ai, final SpellAbility sa) {
-        final CardCollection hand = new CardCollection(ai.getCardsIn(ZoneType.Hand));
-        hand.remove(sa.getHostCard());
-        return hand;
-    }
-
-    /** The colored cards in hand whose mana value fits in the mana left after this payment. */
-    private static CardCollection affordableAfterPaying(final CardCollectionView hand, final Player ai,
-            final Multimap<ManaCostShard, SpellAbility> sourcesForShards, final ManaCostBeingPaid cost) {
-        final Set<Card> sources = sourcesForShards.values().stream().map(SpellAbility::getHostCard).collect(Collectors.toSet());
-        final int manaLeft = freeMana(sources) + ai.getManaPool().totalMana() - cost.getConvertedManaCost();
-        return CardLists.filter(hand, c -> !c.isLand() && !c.getColor().isColorless() && c.getCMC() <= manaLeft);
-    }
-
-    /**
-     * How many sources of each color (WUBRG) to keep untapped: as many as an affordable card has pips of it,
-     * or, with no affordable card, one for each color in hand.
-     */
-    private static int[] keepSources(final CardCollectionView hand, final CardCollectionView affordable) {
-        final CardCollectionView cards = affordable.isEmpty() ? hand : affordable;
-        final int[] keep = affordable.isEmpty() ? new int[MagicColor.WUBRG.length]
-                : Arrays.copyOf(AiDeckStatistics.fromCards(affordable).maxPips, MagicColor.WUBRG.length);
-        for (final Card c : cards) {
-            for (int i = 0; i < keep.length; i++) {
-                if (c.getColor().hasAnyColor(MagicColor.WUBRG[i])) {
-                    keep[i] = Math.max(keep[i], 1);
-                }
-            }
-        }
-        return keep;
-    }
-
-    private static void sortManaAbilities(final Multimap<ManaCostShard, SpellAbility> sourcesForShards, final ListMultimap<Integer, SpellAbility> manaAbilityMap, final Player ai, final SpellAbility sa, final ManaCostBeingPaid cost) {
-        final Map<Card, Integer> manaCardMap = Maps.newHashMap();
-        final List<Card> orderedCards = Lists.newArrayList();
-
-        for (final ManaCostShard shard : sourcesForShards.keySet()) {
-            for (SpellAbility ability : sourcesForShards.get(shard)) {
-                final Card hostCard = ability.getHostCard();
-                if (!manaCardMap.containsKey(hostCard)) {
-                    // TODO +1 when reserved
-                    manaCardMap.put(hostCard, scoreManaProducingCard(hostCard));
-                    orderedCards.add(hostCard);
-                }
-            }
-        }
-
-        // lower value means better choice
-        orderedCards.sort(Comparator.comparingInt(manaCardMap::get));
-
-        if (DEBUG_MANA_PAYMENT) {
-            System.out.print("Ordered Cards: " + orderedCards.size());
-            for (Card card : orderedCards) {
-                System.out.print(card.getName() + ", ");
-            }
-            System.out.println();
-        }
-
-        List<Integer> colorsMostCommon;
-        if (sourcesForShards.keySet().stream().anyMatch(ManaCostShard::isGeneric)) {
-            // early tempo is more important so we only look at hand here
-            final CardCollection hand = otherCardsInHand(ai, sa);
-            final CardCollection affordable = affordableAfterPaying(hand, ai, sourcesForShards, cost);
-            AiDeckStatistics stats = AiDeckStatistics.fromCards(affordable.isEmpty() ? hand : affordable);
-            Integer[] orderedColorsIdx = {0, 1, 2, 3, 4};
-            // order common colors to the front, increases chance AI can play a second spell after
-            colorsMostCommon = Arrays.stream(orderedColorsIdx).sorted(Comparator.comparingInt(o -> stats.maxPips[(int) o]).reversed())
-                    .filter(idx -> stats.maxPips[idx] > 0)
-                    .map(idx -> (int) MagicColor.WUBRG[idx])
-                    .collect(Collectors.toList());
-        } else {
-            colorsMostCommon = null;
-        }
-
-        // Filter abilities need another source to pay for them, so they're the worse pick
-        // while ordinary sources can cover the cost on their own. Once they can't, the filters have to be
-        // activated first, while there are still sources left to pay for them. A filter land's own colorless
-        // mana doesn't count, since tapping the land for it uses up the filter.
-        final boolean filtersFirst = freeMana(orderedCards) < cost.getConvertedManaCost();
-
-        for (final ManaCostShard shard : sourcesForShards.keySet()) {
-            final List<SpellAbility> newAbilities = new ArrayList<>(sourcesForShards.get(shard));
-
-            if (DEBUG_MANA_PAYMENT) {
-                System.out.println("Unsorted Abilities: " + newAbilities);
-            }
-
-            newAbilities.sort((ability1, ability2) -> {
-                int preOrder = orderedCards.indexOf(ability1.getHostCard()) - orderedCards.indexOf(ability2.getHostCard());
-                boolean checkFurther = false;
-
-                // Mana abilities on different cards
-                if (preOrder != 0) {
-                    // on identical score (most likely basics) try keep access to more colors longer
-                    if (shard.isGeneric() && manaCardMap.get(ability1.getHostCard()).equals(manaCardMap.get(ability2.getHostCard()))) {
-                        for (Integer col : colorsMostCommon) {
-                            boolean fromCommonColorSource1 = manaAbilityMap.get(col).stream().anyMatch(ma -> ma.getHostCard().equals(ability1.getHostCard()));
-                            boolean fromCommonColorSource2 = manaAbilityMap.get(col).stream().anyMatch(ma -> ma.getHostCard().equals(ability2.getHostCard()));
-                            if (fromCommonColorSource1 && !fromCommonColorSource2) {
-                                return 1;
-                            }
-                            if (!fromCommonColorSource1 && fromCommonColorSource2) {
-                                return -1;
-                            }
-                        }
-                        // prefer to spend color
-                        checkFurther = shard.isOr2Generic();
-                    }
-                    if (!checkFurther) {
-                        // sources were previously sorted, so add their index to connect those values to some degree
-                        // This has been disabled because it makes the AI more likely to sacrifice lands than use creatures for mana
-                        // preOrder += abilities.indexOf(ability1) - abilities.indexOf(ability2);
-                        return preOrder;
-                    }
-                } else if (ability1.getPayCosts().isReusuableResource() == ability2.getPayCosts().isReusuableResource()
-                        && ability1.getSubAbility() == null && ability2.getSubAbility() == null) {
-                    // more mana is only better when it costs the same kind of resource and does nothing else
-                    final int moreMana = ability2.amountOfManaGenerated(true) - ability1.amountOfManaGenerated(true);
-                    if (moreMana != 0) {
-                        return moreMana;
-                    }
-                }
-
-                String shardMana = shard.toShortString();
-
-                boolean payWithAb1 = shardMana.contains(manaOf(ability1));
-                boolean payWithAb2 = shardMana.contains(manaOf(ability2));
-
-                if (payWithAb1 && !payWithAb2) {
-                    return -1;
-                } else if (payWithAb2 && !payWithAb1) {
-                    return 1;
-                } else if (checkFurther) {
-                    return preOrder;
-                }
-
-                return ability1.compareTo(ability2);
-            });
-
-            // stable partition: filters to the back (or the front when needed), and color fixers always last
-            final List<SpellAbility> filters = new ArrayList<>();
-            final List<SpellAbility> fixers = new ArrayList<>();
-            newAbilities.removeIf(m -> getManaToActivate(m) > 0 && (onlyFixesColor(m) ? fixers : filters).add(m));
-            newAbilities.addAll(filtersFirst ? 0 : newAbilities.size(), filters);
-            newAbilities.addAll(fixers);
-
-            if (DEBUG_MANA_PAYMENT) {
-                System.out.println("Sorted Abilities: " + newAbilities);
-            }
-
-            // Sort the first N abilities so that the preferred shard is selected, e.g. Adamant
-            String manaPref = sa.getParamOrDefault("AIManaPref", "");
-            if (manaPref.isEmpty() && sa.getHostCard() != null && sa.getHostCard().hasSVar("AIManaPref")) {
-                manaPref = sa.getHostCard().getSVar("AIManaPref");
-            }
-            if (!manaPref.isEmpty()) {
-                final String[] prefShardInfo = manaPref.split(":");
-                final String preferredShard = prefShardInfo[0];
-                final int preferredShardAmount = prefShardInfo.length > 1 ? Integer.parseInt(prefShardInfo[1]) : 3;
-                if (!preferredShard.isEmpty()) {
-                    final List<SpellAbility> prefAbilities = newAbilities.stream().filter(ab -> manaOf(ab).contains(preferredShard)).limit(preferredShardAmount).collect(Collectors.toList());
-                    newAbilities.removeAll(prefAbilities);
-                    newAbilities.addAll(0, prefAbilities);
-                }
-            }
-
-            sourcesForShards.replaceValues(shard, newAbilities);
-        }
-    }
-
-    // the any-color mana ability of a source like Cavern of Souls, whose mana makes this spell uncounterable
-    private static SpellAbility getUncounterableManaAbility(Card source, SpellAbility sa) {
-        for (final SpellAbility ab : source.getManaAbilities()) {
-            final AbilityManaPart mp = ab.getManaPart();
-            if (mp != null && mp.isAnyMana() && mp.cannotCounterPaidWith(sa) && mp.meetsManaRestrictions(sa)) {
-                return ab;
-            }
-        }
-        return null;
-    }
-
-    public static SpellAbility chooseManaAbility(ManaCostBeingPaid cost, SpellAbility sa, Player ai, ManaCostShard toPay,
-            Collection<SpellAbility> maList, boolean checkCosts, List<SpellAbility> paidSoFar) {
-        Card saHost = sa.getHostCard();
-
-        // CastTotalManaSpent (AIPreference:ManaFrom$Type or AIManaPref$ Type)
-        String manaSourceType = "";
-        if (saHost.hasSVar("AIPreference")) {
-            String condition = saHost.getSVar("AIPreference");
-            if (condition.startsWith("ManaFrom")) {
-                manaSourceType = TextUtil.split(condition, '$')[1];
-            }
-        } else if (sa.hasParam("AIManaPref")) {
-            manaSourceType = sa.getParam("AIManaPref");
-        }
-        if (!"".equals(manaSourceType)) {
-            List<SpellAbility> filteredList = Lists.newArrayList(maList);
-            switch (manaSourceType) {
-                case "Snow":
-                    filteredList.sort((ab1, ab2) -> ab1.getHostCard() != null && ab1.getHostCard().isSnow()
-                            && ab2.getHostCard() != null && !ab2.getHostCard().isSnow() ? -1 : 1);
-                    maList = filteredList;
-                    break;
-                case "Treasure":
-                    // Try to spend only one Treasure if possible
-                    boolean treasurePaid = false;
-                    for (SpellAbility paid : paidSoFar) {
-                        if (paid.getHostCard() != null && paid.getHostCard().getType().hasSubtype("Treasure")) {
-                            treasurePaid = true;
-                            break;
-                        }
-                    }
-                    if (treasurePaid) {
-                        break;
-                    }
-                    filteredList.sort((ab1, ab2) -> ab1.getHostCard() != null && ab1.getHostCard().getType().hasSubtype("Treasure")
-                            && ab2.getHostCard() != null && !ab2.getHostCard().getType().hasSubtype("Treasure") ? -1 : 1);
-                    SpellAbility first = filteredList.get(0);
-                    if (first.getHostCard() != null && first.getHostCard().getType().hasSubtype("Treasure")) {
-                        maList.remove(first);
-                        List<SpellAbility> updatedList = Lists.newArrayList();
-                        updatedList.add(first);
-                        updatedList.addAll(maList);
-                        maList = updatedList;
-                    }
-                    break;
-                case "TreasureMax":
-                    // Ok to spend as many Treasures as possible
-                    filteredList.sort((ab1, ab2) -> ab1.getHostCard() != null && ab1.getHostCard().getType().hasSubtype("Treasure")
-                            && ab2.getHostCard() != null && !ab2.getHostCard().getType().hasSubtype("Treasure") ? -1 : 1);
-                    maList = filteredList;
-                    break;
-                case "NotSameCard":
-                    String hostName = sa.getHostCard().getName();
-                    maList = filteredList.stream()
-                            .filter(saPay -> !saPay.getHostCard().getName().equals(hostName))
-                            .collect(Collectors.toList());
-                    break;
-                default:
-                    break;
-            }
-        }
-
-        if (toPay == ManaCostShard.COLORLESS && cost.getUnpaidShards().contains(ManaCostShard.GENERIC)) {
-            // sources like Cavern of Souls go last, so another source pays {C} if it can and they pay generic uncounterably
-            List<SpellAbility> uncounterableLast = Lists.newArrayList(maList);
-            uncounterableLast.sort(Comparator.comparing(ma -> getUncounterableManaAbility(ma.getHostCard(), sa) != null));
-            maList = uncounterableLast;
-        }
-
-        for (final SpellAbility ma : maList) {
-            // this rarely seems like a good idea
-            if (ma.getHostCard() == saHost) {
-                continue;
-            }
-
-            if (ma.getPayCosts().hasTapCost() && AiCardMemory.isRememberedCard(ai, ma.getHostCard(), MemorySet.PAYS_TAP_COST)) {
-                continue;
-            }
-
-            int amount = ma.hasParam("Amount") ? AbilityUtils.calculateAmount(ma.getHostCard(), ma.getParam("Amount"), ma) : 1;
-            if (amount <= 0 && removableCounters(ma) <= 0) {
-                // wrong gamestate for variable amount
-                continue;
-            }
-
-            if (sa.getApi() == ApiType.Animate) {
-                // For abilities like Genju of the Cedars, make sure that we're not activating the aura ability by tapping the enchanted card for mana
-                if (saHost.isAura() && "Enchanted".equals(sa.getParam("Defined"))
-                        && ma.getHostCard() == saHost.getEnchantingCard()
-                        && ma.getPayCosts().hasTapCost()) {
-                    continue;
-                }
-
-                // If a manland was previously animated this turn, do not tap it to animate another manland
-                if (saHost.isLand() && ma.getHostCard().isLand()
-                        && ai.isAI()
-                        && AnimateAi.isAnimatedThisTurn(ai, ma.getHostCard())) {
-                    continue;
-                }
-            } else if (sa.getApi() == ApiType.Pump) {
-                if ((saHost.isInstant() || saHost.isSorcery())
-                        && ma.getHostCard().isCreature()
-                        && ai.isAI()
-                        && ma.getPayCosts().hasTapCost()
-                        && sa.getTargets().getTargetCards().contains(ma.getHostCard())) {
-                    // do not activate pump instants/sorceries targeting creatures by tapping targeted
-                    // creatures for mana (for example, Servant of the Conduit)
-                    continue;
-                }
-            } else if (sa.getApi() == ApiType.Attach && sa.isEquip()
-                    && ai.isAI()
-                    && ma.getPayCosts().hasTapCost()
-                    && ma.getHostCard().equals(sa.getTargetCard())
-                    && ai.getGame().getPhaseHandler().isPlayerTurn(ai)
-                    && ai.getGame().getPhaseHandler().getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)
-                    && CombatUtil.canAttack(ma.getHostCard())) {
-                // do not equip a creature and then tap it for the mana of that equip (or of another equip):
-                // it is tapped and can not attack with the equipment it just got
-                continue;
-            } else if (sa.getApi() == ApiType.Attach
-                    && "AvoidPayingWithAttachTarget".equals(saHost.getSVar("AIPaymentPreference"))) {
-                // For cards like Genju of the Cedars, make sure we're not attaching to the same land that will
-                // be tapped to pay its own cost if there's another untapped land like that available
-                if (ma.getHostCard().equals(sa.getTargetCard())) {
-                    if (CardLists.count(ai.getCardsIn(ZoneType.Battlefield), CardPredicates.nameEquals(ma.getHostCard().getName()).and(CardPredicates.UNTAPPED)) > 1) {
-                        continue;
-                    }
-                }
-            }
-
-            SpellAbility paymentChoice = ma;
-
-            // Exception: when paying generic mana with a source like Cavern of Souls, prefer its any-color mana
-            // to make the spell uncounterable.
-            if (toPay == ManaCostShard.GENERIC || toPay == ManaCostShard.X) {
-                SpellAbility uncounterable = getUncounterableManaAbility(ma.getHostCard(), sa);
-                if (uncounterable != null) {
-                    paymentChoice = uncounterable;
-                }
-            }
-
-            if (!canPayShardWithSpellAbility(toPay, ai, paymentChoice, sa, cost, checkCosts, cost.getXManaCostPaidByColor())) {
-                continue;
-            }
-
-            // a mana ability that sacrifices something (Phyrexian Tower, Ashnod's Altar) is only worth it for a spell
-            // that is worth more than what it costs; this check reserves nothing, so it comes before the next ones
-            if (!ManaSacrifice.worthIt(ai, ma, sa)) {
-                continue;
-            }
-
-            // these come last since they reserve the paying cards
-            final Set<Card> sacrificeMemory = AiCardMemory.getMemorySet(ai, MemorySet.PAYS_SAC_COST);
-            final CardCollection sacrificesBefore = sacrificeMemory == null ? new CardCollection() : new CardCollection(sacrificeMemory);
-            if (!ComputerUtilCost.checkForManaSacrificeCost(ai, ma.getPayCosts(), ma, ma.isTrigger())) {
-                continue;
-            }
-            if (!ComputerUtilCost.checkTapTypeCost(ai, ma.getPayCosts(), ma.getHostCard(), sa, AiCardMemory.getMemorySet(ai, MemorySet.PAYS_TAP_COST))) {
-                // nothing gets sacrificed for an ability that can't be activated
-                if (sacrificeMemory != null) {
-                    sacrificeMemory.retainAll(sacrificesBefore);
-                }
-                continue;
-            }
-
-            return paymentChoice;
-        }
-        return null;
     }
 
     public static String predictMana(SpellAbility saPayment, Player ai, ManaCostShard toPay) {
@@ -732,32 +388,7 @@ public class ComputerUtilMana {
         return (byte) Integer.lowestOneBit(colors != 0 ? colors : offered);
     }
 
-    // an any-color trigger like Fertile Ground pays the next shard when the source's own mana pays this one
-    private static ManaCostShard shardForTriggeredMana(ManaCostBeingPaid cost, ManaCostShard toPay, SpellAbility saPayment, Player ai,
-            Multimap<ManaCostShard, SpellAbility> sourcesForShards) {
-        final ManaCostBeingPaid rest = new ManaCostBeingPaid(cost);
-        payMultipleMana(rest, predictManaReplacement(saPayment, ai, toPay), ai);
-        return rest.isPaid() || rest.getUnpaidShards(toPay) == cost.getUnpaidShards(toPay) ? toPay : getNextShardToPay(rest, sourcesForShards);
-    }
-
-    // triggers like Utopia Sprawl can add a color the source itself can't produce
-    private static int triggeredColors(final SpellAbility ma, final Player ai) {
-        int mask = 0;
-        for (final Trigger tr : getTapsForManaTriggers(ma, ai, manaOf(ma))) {
-            final SpellAbility trSA = tr.ensureAbility();
-            if (trSA == null || !ApiType.Mana.equals(trSA.getApi())) {
-                continue;
-            }
-            for (final byte color : MagicColor.WUBRG) {
-                if (trSA.getManaPart().canProduce(MagicColor.toShortString(color), trSA)) {
-                    mask |= color;
-                }
-            }
-        }
-        return mask;
-    }
-
-    private static List<Trigger> getTapsForManaTriggers(SpellAbility saPayment, Player ai, String produced) {
+    static List<Trigger> getTapsForManaTriggers(SpellAbility saPayment, Player ai, String produced) {
         final Map<AbilityKey, Object> runParams = AbilityKey.mapFromCard(saPayment.getHostCard());
         runParams.put(AbilityKey.Activator, ai); // assuming AI would only ever gives itself mana
         runParams.put(AbilityKey.AbilityMana, saPayment);
@@ -767,9 +398,22 @@ public class ComputerUtilMana {
 
     private static String predictManaReplacement(SpellAbility saPayment, Player ai, ManaCostShard toPay) {
         Card hostCard = saPayment.getHostCard();
-        Game game = hostCard.getGame();
-        String manaProduced = toPay.isSnow() && hostCard.isSnow() ? "S" : GameActionUtil.generatedTotalMana(saPayment);
+        final String manaProduced = toPay.isSnow() && hostCard.isSnow() ? "S" : GameActionUtil.generatedTotalMana(saPayment);
+        // an effect that lets its controller choose a color gets the first one that pays the shard
+        byte rs = MagicColor.GREEN;
+        for (byte c : MagicColor.WUBRGC) {
+            if (toPay.canBePaidWithManaOfColor(c)) {
+                rs = c;
+                break;
+            }
+        }
+        return replaceMana(saPayment, ai, manaProduced, MagicColor.toShortString(rs));
+    }
 
+    /** What the mana of the ability becomes under the effects that replace mana production. */
+    static String replaceMana(final SpellAbility saPayment, final Player ai, String manaProduced, final String anyColor) {
+        final Card hostCard = saPayment.getHostCard();
+        final Game game = hostCard.getGame();
         final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(hostCard);
         repParams.put(AbilityKey.Mana, manaForReplacementCheck(manaProduced, saPayment));
         repParams.put(AbilityKey.Activator, ai);
@@ -804,16 +448,6 @@ public class ComputerUtilMana {
             }
         }
 
-        // an effect that lets its controller choose a color gets the first one that pays the shard
-        byte rs = MagicColor.GREEN;
-        for (byte c : MagicColor.WUBRGC) {
-            if (toPay.canBePaidWithManaOfColor(c)) {
-                rs = c;
-                break;
-            }
-        }
-        final String anyColor = MagicColor.toShortString(rs);
-
         // it is better to apply these ones first
         for (SpellAbility saMana : replaceMana) {
             manaProduced = ReplaceManaEffect.replaceMana(saMana, manaProduced, anyColor);
@@ -838,566 +472,8 @@ public class ComputerUtilMana {
         return manaProduced;
     }
 
-    // returns null if unpayable
-    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
-            final boolean test, final boolean checkPlayable, final boolean effect) {
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, Collections.emptySet(), null,
-                Collections.emptySet(), Collections.emptySet(), 0);
-    }
-
-    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
-            final boolean test, final boolean checkPlayable, final boolean effect,
-            final Collection<Card> unavailableSources, final List<Mana> floatingManaSpent,
-            final Collection<Card> reservedTappedCards, final Collection<Card> reservedSacrificedCards,
-            final int reservedLife) {
-        // caps can't change a test's result, and trials reset a half-paid filter cost or an offering or emerge choice
-        final Map<Card, Integer> caps = test || cost.isPaid() || sa.isManaAbility() || sa.isOffering() || sa.isEmerge()
-                ? Collections.emptyMap() : counterSources(ai);
-        // spend counters only where the other sources can't pay
-        if (!caps.isEmpty()) {
-            final Map<Card, Integer> full = new HashMap<>(caps);
-            caps.replaceAll((c, n) -> 0);
-            // usually the other sources pay it all
-            if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
-                    null, reservedTappedCards, reservedSacrificedCards, reservedLife) == null) {
-                caps.putAll(full);
-                if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
-                        null, reservedTappedCards, reservedSacrificedCards, reservedLife) != null) {
-                    for (final Map.Entry<Card, Integer> source : caps.entrySet()) {
-                        final int max = source.getValue();
-                        int cap = 0;
-                        source.setValue(cap);
-                        while (cap < max && payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
-                                null, reservedTappedCards, reservedSacrificedCards, reservedLife) == null) {
-                            source.setValue(++cap);
-                        }
-                    }
-                }
-            }
-        }
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, caps, false, unavailableSources, floatingManaSpent,
-                reservedTappedCards, reservedSacrificedCards, reservedLife);
-    }
-
-    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
-            boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial,
-            final Collection<Card> unavailableSources, final List<Mana> floatingManaSpent,
-            final Collection<Card> reservedTappedCards, final Collection<Card> reservedSacrificedCards,
-            final int reservedLife) {
-        if ((sa.isOffering() && sa.getSacrificedAsOffering() == null) || (sa.isEmerge() && sa.getSacrificedAsEmerge() == null)) {
-            // nothing was chosen
-            return null;
-        }
-
-        // A filter's own cost is paid in the middle of another payment, which still needs what it has set aside.
-        // The filter is among that; if it isn't, the ability is being activated on its own and starts afresh like any other.
-        if (test || !sa.isManaAbility() || !AiCardMemory.isRememberedCard(ai, sa.getHostCard(), MemorySet.PAYS_TAP_COST)) {
-            AiCardMemory.clearMemorySet(ai, MemorySet.PAYS_TAP_COST);
-            AiCardMemory.clearMemorySet(ai, MemorySet.PAYS_SAC_COST);
-        }
-        // payments clear the shared cost memory, so put back what the forecast already committed
-        for (final Card card : reservedTappedCards) {
-            AiCardMemory.rememberCard(ai, card, MemorySet.PAYS_TAP_COST);
-        }
-        for (final Card card : reservedSacrificedCards) {
-            AiCardMemory.rememberCard(ai, card, MemorySet.PAYS_SAC_COST);
-        }
-        adjustManaCostToAvoidNegEffects(cost, sa.getHostCard(), ai);
-
-        List<Mana> manaSpentToPay = test ? new ArrayList<>() : sa.getPayingMana();
-        List<SpellAbility> paymentList = Lists.newArrayList();
-        final ManaPool manapool = ai.getManaPool();
-
-        // Apply color/type conversion matrix if necessary (already done via autopay)
-        if (ai.getControllingPlayer() == null) {
-            manapool.restoreColorReplacements();
-            CardPlayOption mayPlay = sa.getMayPlayOption();
-            if (!effect) {
-                if (sa.isSpell() && mayPlay != null) {
-                    mayPlay.applyManaConvert(manapool);
-                } else if (sa.isActivatedAbility() && sa.getGrantorStatic() != null && sa.getGrantorStatic().hasParam("ManaConversion")) {
-                    AbilityUtils.applyManaColorConversion(manapool, sa.getGrantorStatic().getParam("ManaConversion"));
-                }
-            }
-            if (sa.hasParam("ManaConversion")) {
-                AbilityUtils.applyManaColorConversion(manapool, sa.getParam("ManaConversion"));
-            }
-            StaticAbilityManaConvert.manaConvert(manapool, ai, sa.getHostCard(), effect && !sa.isCastFromPlayEffect() ? null : sa);
-            applyOwnManaConvert(manapool, ai, sa, effect);
-        }
-
-        // not worth checking if it makes sense to not spend floating first
-        if (manapool.payManaCostFromPool(cost, sa, test, manaSpentToPay, floatingManaSpent)) {
-            CostPayment.handleOfferings(sa, test, cost.isPaid());
-            // paid all from floating mana
-            return paymentList;
-        }
-
-        int phyLifeToPay = 2;
-        boolean purePhyrexian = cost.containsOnlyPhyrexianMana();
-        boolean hasConverge = sa.getHostCard().hasConverge();
-        Multimap<ManaCostShard, SpellAbility> sourcesForShards = getSourcesForShards(cost, sa, ai, test, checkPlayable, hasConverge, unavailableSources);
-
-        final CardCollection hand = otherCardsInHand(ai, sa);
-
-        int testEnergyPool = ai.getCounters(CounterEnumType.ENERGY);
-        int testLifeSpent = reservedLife;
-        ManaCostShard toPay = null;
-        List<SpellAbility> saExcludeList = new ArrayList<>();
-        // the lands that cost life to tap (Manabarbs and its kin): none in nearly every game
-        final List<TapDamageSource> painSources = ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife()
-                ? tapDamageSources(ai) : Collections.<TapDamageSource>emptyList();
-
-        int rejectedLotusCost = -1;
-        // Loop over mana needed
-        while (!cost.isPaid()) {
-            // A rejection only excludes a candidate. Any other iteration can change the payment state.
-            final int previousLotusRejection = rejectedLotusCost;
-            rejectedLotusCost = -1;
-            while (!cost.isPaid() && !manapool.isEmpty()) {
-                // would we ever not want to use pool mana?
-                boolean found = false;
-                for (byte color : ManaAtom.MANATYPES) {
-                    if (manapool.tryPayCostWithColor(color, sa, cost, manaSpentToPay)) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
-                    break;
-                }
-            }
-            if (cost.isPaid()) {
-                break;
-            }
-
-            if (sourcesForShards == null && !purePhyrexian) {
-                // no mana abilities to use for paying
-                break;
-            }
-
-            toPay = getNextShardToPay(cost, sourcesForShards);
-
-            Collection<SpellAbility> saList = null;
-            if (hasConverge &&
-                    (toPay == ManaCostShard.GENERIC || toPay == ManaCostShard.X)) {
-                final int unpaidColors = cost.getUnpaidColors() + cost.getColorsPaid() ^ ManaCostShard.COLORS_SUPERPOSITION;
-                for (final MagicColor.Color b : ColorSet.fromMask(unpaidColors)) {
-                    // try and pay other colors for converge
-                    final ManaCostShard shard = ManaCostShard.valueOf(b.getColorMask());
-                    saList = sourcesForShards.get(shard);
-                    if (saList != null && !saList.isEmpty()) {
-                        toPay = shard;
-                        break;
-                    }
-                }
-                if (saList == null || saList.isEmpty()) {
-                    // failed to converge, revert to paying generic
-                    saList = sourcesForShards.get(toPay);
-                    hasConverge = false;
-                }
-            } else if (sourcesForShards == null && purePhyrexian) {
-                // Phyrexian mana only: no valid mana sources, but can still pay life
-                saList = Lists.newArrayList();
-            } else {
-                saList = sourcesForShards.get(toPay);
-            }
-
-            saList.removeAll(saExcludeList);
-
-            final boolean ordinaryOrder = !hasConverge && !sa.hasParam("AIManaPref") && !sa.getHostCard().hasSVar("AIManaPref");
-            if (ordinaryOrder) {
-                saList = sparingSourcesFirst(saList, sourcesForShards, hand, cost, ai);
-                if (toPay == ManaCostShard.GENERIC) {
-                    saList = requiredSourcesFirst(saList, cost, sa);
-                }
-            }
-            // Manabarbs and its kin: this is the final ordering, after mana preferences and multi-mana requirements
-            saList = painfulSourcesLast(saList, ai, painSources);
-
-            SpellAbility saPayment = saList.isEmpty() ? null : chooseManaAbility(cost, sa, ai, toPay, saList, checkPlayable || !test, paymentList);
-
-            if (saPayment != null && ComputerUtilCost.isSacrificeSelfCost(saPayment.getPayCosts()) && sa.isTargeting(saPayment.getHostCard())) {
-                // not a good idea to sac a card that you're targeting with the SA you're paying for
-                saExcludeList.add(saPayment);
-                continue;
-            }
-
-            // A human may spend a Lotus on any spell, so auto-pay and the playable scan must count it.
-            if (saPayment != null && ai.isAI() && "BlackLotus".equals(saPayment.getParam("AILogic"))) {
-                final int unpaidMana = cost.getConvertedManaCost();
-                if (unpaidMana == previousLotusRejection || !SpecialCardAi.BlackLotus.shouldSpend(ai, unpaidMana)) {
-                    rejectedLotusCost = unpaidMana;
-                    saExcludeList.add(saPayment);
-                    continue;
-                }
-            }
-
-            if (saPayment == null) {
-                boolean lifeInsteadOfBlack = toPay.isBlack() && ai.hasKeyword("PayLifeInsteadOf:B");
-                if ((!toPay.isPhyrexian() && !lifeInsteadOfBlack)
-                        || !canPayLifeForManaShard(ai, sa, phyLifeToPay)) {
-                    // cannot pay
-                    break;
-                }
-                if (test) {
-                    phyLifeToPay += 2;
-                }
-
-                if (sa.hasParam("AIPhyrexianPayment")) {
-                    if ("Never".equals(sa.getParam("AIPhyrexianPayment"))) {
-                        break; // unwise to pay
-                    } else if (sa.getParam("AIPhyrexianPayment").startsWith("OnFatalDamage.")) {
-                        int dmg = Integer.parseInt(sa.getParam("AIPhyrexianPayment").substring(14));
-                        if (ai.getOpponents().stream().noneMatch(PlayerPredicates.lifeLessOrEqualTo(dmg))) {
-                            break; // no one to finish with the gut shot
-                        }
-                    }
-                }
-
-                if (toPay.isPhyrexian()) {
-                    cost.payPhyrexian();
-                    if (!test) {
-                        sa.setSpendPhyrexianMana(true);
-                    }
-                } else if (lifeInsteadOfBlack) {
-                    cost.decreaseShard(ManaCostShard.BLACK, 1);
-                }
-
-                if (!test) {
-                    ai.payLife(2, sa, false);
-                }
-                continue;
-            }
-
-            if (test && saPayment != null && !canPayTestLifeCost(ai, saPayment, testLifeSpent)) {
-                saExcludeList.add(saPayment);
-                continue;
-            }
-
-            final int manaCostToActivate = getManaToActivate(saPayment);
-            if (manaCostToActivate > 0) {
-                if (test && !paymentList.isEmpty() && getManaToActivate(paymentList.get(paymentList.size() - 1)) > 0) {
-                    // chaining filters risks misplay
-                    saExcludeList.add(saPayment);
-                    continue;
-                }
-                if (test && !hasFreeSourceForActivationCost(saPayment, sourcesForShards)) {
-                    saExcludeList.add(saPayment);
-                    continue;
-                }
-                // A Signet-like source is about to be activated: float the mana for its own cost first,
-                // from a source the remaining cost can spare, so that its cost payment doesn't grab a
-                // land that's needed for a colored shard.
-                if (!test && !prepayFilterManaAbility(cost, sa, ai, saPayment, toPay, sourcesForShards, paymentList, effect, counterXCaps)) {
-                    activeManaPart(saPayment).getManaPart().clearExpressChoice();
-                    saExcludeList.add(saPayment);
-                    continue;
-                }
-            }
-
-            if (!chooseCounterX(saPayment, cost, counterXCaps)) {
-                saExcludeList.add(saPayment);
-                continue;
-            }
-            paymentList.add(saPayment);
-            if (saPayment.getPayCosts().hasTapCost()) {
-                AiCardMemory.rememberCard(ai, saPayment.getHostCard(), MemorySet.PAYS_TAP_COST);
-            }
-
-            final ManaCostShard triggeredShard = shardForTriggeredMana(cost, toPay, saPayment, ai, sourcesForShards);
-            if (test) {
-                // Check energy when testing
-                CostPayEnergy energyCost = saPayment.getPayCosts().getCostEnergy();
-                if (energyCost != null) {
-                    testEnergyPool -= Integer.parseInt(energyCost.getAmount());
-                    if (testEnergyPool < 0) {
-                        // Can't pay energy cost
-                        break;
-                    }
-                }
-
-                String manaProduced = predictMana(saPayment, sa, ai, toPay, triggeredShard);
-                payMultipleMana(cost, manaProduced, ai);
-                testLifeSpent += getLifeCost(saPayment);
-                // the mana to activate the ability has to come from the remaining sources
-                if (manaCostToActivate > 0) {
-                    cost.addManaCost(getManaCostToActivate(saPayment));
-                }
-
-                // remove to prevent re-usage since resources don't get consumed, unless a sacrifice source has fodder left
-                if (!ManaSacrifice.canUseAgainInTest(ai, saPayment)) {
-                    sourcesForShards.values().removeIf(CardTraitPredicates.isHostCard(saPayment.getHostCard()));
-                }
-            } else {
-                final CostPayment pay = new CostPayment(saPayment.getPayCosts(), saPayment);
-                if (!pay.payComputerCosts(new AiCostDecision(ai, saPayment, effect, true))) {
-                    saPayment.setXManaCostPaid(null);
-                    // saList can be a reordered copy, so exclude through the list that is applied on every pass
-                    saExcludeList.add(saPayment);
-                    continue;
-                }
-
-                if (ai.getController() instanceof PlayerControllerAi aic) {
-                    aic.runPayingShard(triggeredShard, () -> ai.getGame().getStack().addAndUnfreeze(saPayment));
-                } else {
-                    ai.getGame().getStack().addAndUnfreeze(saPayment);
-                }
-                // subtract mana from mana pool
-                manapool.payManaFromAbility(sa, cost, saPayment);
-
-                if (hasConverge) {
-                    // hack to prevent converge re-using sources
-                    sourcesForShards.values().removeIf(CardTraitPredicates.isHostCard(saPayment.getHostCard()));
-                } else if (!cost.isPaid() && saPayment.isActivatedAbility() && !saPayment.canPlay()) {
-                    // need to consider if another use is now prevented
-                    sourcesForShards.values().removeIf(s -> s == saPayment ||
-                            (s.getHostCard().equals(saPayment.getHostCard()) && !s.canPlay()));
-                }
-            }
-        }
-
-        // clear the color or X picked for each source that was tried and then not used
-        resetPayment(saExcludeList);
-        CostPayment.handleOfferings(sa, test, cost.isPaid());
-
-//        if (DEBUG_MANA_PAYMENT) {
-//            System.err.printf("%s > [%s] payment has %s (%s +%d) for (%s) %s:%n\t%s%n%n",
-//                    FThreads.debugGetCurrThreadId(), test ? "test" : "PROD", cost.isPaid() ? "*PAID*" : "failed", originalCost,
-//                    extraMana, sa.getHostCard(), sa.toUnsuppressedString(), StringUtils.join(paymentPlan, "\n\t"));
-//        }
-
-        // The cost is still unpaid, so refund the mana and report
-        if (!cost.isPaid()) {
-            if (test && floatingManaSpent != null) {
-                floatingManaSpent.addAll(manaSpentToPay);
-            }
-            manapool.refundMana(manaSpentToPay);
-            if (test) {
-                resetPayment(paymentList);
-                // TODO should probably only record when canPlayAndPayFor
-                // TODO doesn't count multiple copies filtered by dedupeCards
-                Set<ManaCostBeingPaid> unpaid = AiCardMemory.getMemorySet(ai, AiCardMemory.MemorySetMana.UNPAID_COSTS);
-                // a capped trial's shortfall says nothing about the cost itself
-                if (unpaid != null && !trial) {
-                    unpaid.add(cost);
-                }
-            } else {
-                System.out.println("ComputerUtilMana: payManaCost() cost was not paid for " + sa + " (" +  sa.getHostCard().getName() + "). Didn't find what to pay for " + toPay);
-                if (VetoLog.isEnabled()) {
-                    // what the payer could use, for the report: the estimate said yes and the payer did not find it
-                    int lands = 0;
-                    int creatures = 0;
-                    for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
-                        if (c.isTapped() || c.isCreature() && c.isSick() && !c.hasKeyword(Keyword.HASTE)) {
-                            continue;
-                        }
-                        if (c.isLand()) {
-                            lands++;
-                        } else if (c.isCreature()) {
-                            creatures++;
-                        }
-                    }
-                    VetoLog.note(ai, "pay-failed " + sa.getHostCard().getName() + " toPay=" + toPay
-                            + " convoke=" + sa.getHostCard().hasKeyword(Keyword.CONVOKE) + " x=" + sa.getXManaCostPaid()
-                            + " pool=" + ai.getManaPool().totalMana() + "(W" + ai.getManaPool().getAmountOfColor(forge.card.MagicColor.WHITE) + " U" + ai.getManaPool().getAmountOfColor(forge.card.MagicColor.BLUE)
-                            + " B" + ai.getManaPool().getAmountOfColor(forge.card.MagicColor.BLACK) + " R" + ai.getManaPool().getAmountOfColor(forge.card.MagicColor.RED)
-                            + " G" + ai.getManaPool().getAmountOfColor(forge.card.MagicColor.GREEN) + ")" + " untappedLands=" + lands + " readyCreatures=" + creatures
-                            // the sources the payer gave up on (a cost it could not pay: Lion's Eye Diamond's discard, a sacrifice)
-                            + " excluded=" + saExcludeList.stream().map(x -> x.getHostCard().getName()).distinct().sorted().collect(java.util.stream.Collectors.toList()));
-                }
-                sa.setSkip(true);
-            }
-            return null;
-        }
-
-        if (test) {
-            if (floatingManaSpent != null) {
-                floatingManaSpent.addAll(manaSpentToPay);
-            }
-            manapool.refundMana(manaSpentToPay);
-            resetPayment(paymentList);
-        }
-
-        return paymentList;
-    }
-
-    // a source adding several mana that is needed either way goes first, so nothing else is tapped beside it for no reason
-    private static Collection<SpellAbility> requiredSourcesFirst(final Collection<SpellAbility> shardProducers, final ManaCostBeingPaid cost, final SpellAbility sa) {
-        final int generic = cost.getGenericManaAmount();
-        if (generic < 2) {
-            return shardProducers;
-        }
-
-        Map<Card, Integer> manaPerCard = null;
-        int manaTotal = 0;
-        List<SpellAbility> required = null;
-        for (final SpellAbility ma : shardProducers) {
-            final int amount = manaPerCard != null ? manaPerCard.get(ma.getHostCard()) : ma.totalAmountOfManaGenerated(sa, true);
-            // a color fixer adds no mana beyond its cost, so Crystal Quarry's five mana don't make it required
-            if (amount < 2 || onlyFixesColor(ma)) {
-                continue;
-            }
-            if (manaPerCard == null) {
-                manaPerCard = Maps.newHashMap();
-                for (final SpellAbility source : shardProducers) {
-                    manaPerCard.merge(source.getHostCard(), source.totalAmountOfManaGenerated(sa, true), Math::max);
-                }
-                for (final int mana : manaPerCard.values()) {
-                    manaTotal += mana;
-                }
-            }
-            if (manaTotal - manaPerCard.get(ma.getHostCard()) < cost.getConvertedManaCost()) {
-                if (required == null) {
-                    required = Lists.newArrayList();
-                }
-                required.add(ma);
-            }
-        }
-        if (required == null) {
-            return shardProducers;
-        }
-
-        for (final SpellAbility ma : shardProducers) {
-            if (!required.contains(ma)) {
-                required.add(ma);
-            }
-        }
-        return required;
-    }
-
-    /**
-     * Manabarbs and its kin: among the sources for a shard the ones that cost the least life come first (a creature or a
-     * rock costs none, a land under Manabarbs one, a nonbasic one under Burning Earth two). The sort is stable, so the
-     * scores of {@link #scoreManaProducingCard} still decide between sources that cost the same. Nothing changes
-     * without a permanent that damages the one who taps a land.
-     */
-    private static Collection<SpellAbility> painfulSourcesLast(final Collection<SpellAbility> candidates, final Player ai,
-            final List<TapDamageSource> sources) {
-        if (sources.isEmpty() || candidates.size() < 2) {
-            return candidates;
-        }
-        final Map<SpellAbility, Integer> damage = new IdentityHashMap<>();
-        boolean any = false;
-        for (final SpellAbility ma : candidates) {
-            any |= damage.computeIfAbsent(ma, m -> tapDamage(ai, m, sources)) > 0;
-        }
-        if (!any) {
-            return candidates;
-        }
-        final List<SpellAbility> list = new ArrayList<>(candidates);
-        list.sort(Comparator.comparingInt((SpellAbility ma) -> damage.get(ma)));
-        return list;
-    }
-
-    /**
-     * Among the sources for a shard, prefer those whose use leaves every colour with an untapped source.
-     * This never changes how many sources get tapped, only which.
-     * Keeping enough sources of a colour for a card in hand (see keepSources) outranks the source scores,
-     * so a held spell stays castable; leaving a colour untapped just to hide information only reorders
-     * equally scored sources. Which cards are affordable is decided here, for each shard, so the sources
-     * already used count with the mana they really made rather than an estimate.
-     * A source that uses itself up (a spirit guide, a Treasure) or sacrifices another permanent (Ashnod's Altar)
-     * keeps its scored place and does not count as keeping a colour available.
-     */
-    private static Collection<SpellAbility> sparingSourcesFirst(final Collection<SpellAbility> candidates,
-            final Multimap<ManaCostShard, SpellAbility> sourcesForShards, final CardCollectionView hand,
-            final ManaCostBeingPaid cost, final Player ai) {
-        if (candidates.size() < 2) {
-            return candidates;
-        }
-        final int[] keepSources = keepSources(hand, affordableAfterPaying(hand, ai, sourcesForShards, cost));
-
-        // untapped sources per colour; a card counts once for every colour it can make
-        final Map<Card, Integer> colorsOf = new HashMap<>();
-        for (final SpellAbility ma : sourcesForShards.values()) {
-            if (!usesUpSource(ma)) {
-                colorsOf.merge(ma.getHostCard(), producedColors(ma, ai), (a, b) -> a | b);
-            }
-        }
-        final int[] perColor = new int[MagicColor.WUBRG.length];
-        for (final int mask : colorsOf.values()) {
-            for (int i = 0; i < perColor.length; i++) {
-                if ((mask & MagicColor.WUBRG[i]) != 0) {
-                    perColor[i]++;
-                }
-            }
-        }
-
-        // the colours that would have no untapped source left after using this one
-        final ToIntFunction<SpellAbility> drained = ma -> {
-            final int mask = colorsOf.getOrDefault(ma.getHostCard(), 0);
-            int res = 0;
-            for (int i = 0; i < perColor.length; i++) {
-                if ((mask & MagicColor.WUBRG[i]) != 0 && perColor[i] <= 1) {
-                    res |= MagicColor.WUBRG[i];
-                }
-            }
-            return res;
-        };
-        // the held colors that would be left with no source, or with one fewer than an affordable card needs
-        final ToIntFunction<SpellAbility> drainedHeld = ma -> {
-            final int mask = colorsOf.getOrDefault(ma.getHostCard(), 0);
-            int res = 0;
-            for (int i = 0; i < perColor.length; i++) {
-                if ((mask & MagicColor.WUBRG[i]) != 0 && keepSources[i] > 0 && (perColor[i] <= 1 || perColor[i] == keepSources[i])) {
-                    res |= MagicColor.WUBRG[i];
-                }
-            }
-            return res;
-        };
-
-        final List<SpellAbility> list = new ArrayList<>(candidates);
-        final int firstDrained = drained.applyAsInt(list.get(0));
-        final int firstDrainedHeld = drainedHeld.applyAsInt(list.get(0));
-        if (list.stream().allMatch(ma -> drained.applyAsInt(ma) == firstDrained && drainedHeld.applyAsInt(ma) == firstDrainedHeld)) {
-            return candidates;
-        }
-
-        // a color fixer stays last even when it spares a color
-        final Comparator<SpellAbility> byHeld = Comparator.<SpellAbility, Boolean>comparing(ComputerUtilMana::onlyFixesColor)
-                .thenComparingInt(ma -> Integer.bitCount(drainedHeld.applyAsInt(ma)));
-        final Comparator<SpellAbility> byAny = Comparator.comparingInt(ma -> Integer.bitCount(drained.applyAsInt(ma)));
-
-        // stable sorts: ties keep the existing order, including the hand colour tie-break
-        final List<SpellAbility> reusable = list.stream().filter(ma -> !usesUpSource(ma)).sorted(byHeld).collect(Collectors.toList());
-        final Iterator<SpellAbility> nextReusable = reusable.iterator();
-        list.replaceAll(ma -> usesUpSource(ma) ? ma : nextReusable.next());
-
-        final int lead = scoreManaProducingCard(list.get(0).getHostCard());
-        int end = 0;
-        while (end < list.size() && !usesUpSource(list.get(end)) && scoreManaProducingCard(list.get(end).getHostCard()) == lead) {
-            end++;
-        }
-        if (end > 1) {
-            list.subList(0, end).sort(byHeld.thenComparing(byAny));
-        }
-        return list;
-    }
-
-    private static boolean usesUpSource(final SpellAbility ma) {
-        return ComputerUtilCost.isSacrificeSelfCost(ma.getPayCosts()) || ManaSacrifice.isSacrificeMana(ma)
-                || ma.getPayCosts().getCostParts().stream().anyMatch(part -> part instanceof CostExile && part.payCostFromSource());
-    }
-
-    private static int producedColors(final SpellAbility ma, final Player ai) {
-        final SpellAbility part = activeManaPart(ma);
-        final AbilityManaPart mp = part.getManaPart();
-        if (mp == null) {
-            return 0;
-        }
-        final Set<String> reflected = CardUtil.getReflectableManaColors(ma);
-        int mask = triggeredColors(ma, ai);
-        for (final byte c : MagicColor.WUBRG) {
-            if (mp.canProduce(MagicColor.toShortString(c), part) || reflected.contains(MagicColor.toLongString(c))) {
-                mask |= c;
-            }
-        }
-        return mask;
-    }
-
     // "Add {C}. If ..., instead add any color" scripts switch the root off and put the alternative in a sub-ability
-    private static SpellAbility activeManaPart(final SpellAbility ma) {
+    static SpellAbility activeManaPart(final SpellAbility ma) {
         if (ma.getSubAbility() == null) {
             return ma;
         }
@@ -1414,23 +490,18 @@ public class ComputerUtilMana {
         return part.getManaPart().mana(part);
     }
 
-    private static void resetPayment(List<SpellAbility> payments) {
-        for (SpellAbility sa : payments) {
-            activeManaPart(sa).getManaPart().clearExpressChoice();
-            if (removableCounters(sa) >= 0) {
-                sa.setXManaCostPaid(null);
-            }
-        }
-    }
-
     /**
      * Counters this mana ability can remove from its host as its X cost, or -1 if it has no such cost, also costs mana, or makes combination mana.
      */
-    private static int removableCounters(final SpellAbility ma) {
+    static int removableCounters(final SpellAbility ma) {
+        return ma.getPayCosts().hasManaCost() || activeManaPart(ma).getManaPart().isComboMana() ? -1 : removableXCounters(ma);
+    }
+
+    /** Counters this mana ability can remove from its host as its X cost, or -1 if it has no such cost. */
+    static int removableXCounters(final SpellAbility ma) {
         final CostRemoveCounter remove = ma.getPayCosts().getCostPartByType(CostRemoveCounter.class);
         if (remove == null || remove.counter == null || !"X".equals(remove.getAmount()) || !remove.payCostFromSource()
-                || !"Count$xPaid".equals(ma.getSVar("X")) || ma.getPayCosts().hasManaCost()
-                || activeManaPart(ma).getManaPart().isComboMana()) {
+                || !"Count$xPaid".equals(ma.getSVar("X"))) {
             return -1;
         }
         final Card host = ma.getHostCard();
@@ -1442,406 +513,10 @@ public class ComputerUtilMana {
         return counters;
     }
 
-    // the battlefield sources whose X counters can be spent right now, with the most each can remove
-    private static Map<Card, Integer> counterSources(final Player ai) {
-        final Map<Card, Integer> sources = new HashMap<>();
-        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
-            if (!c.hasCounters()) {
-                continue;
-            }
-            for (final SpellAbility ma : c.getManaAbilities()) {
-                final int counters = removableCounters(ma);
-                if (counters > 0) {
-                    ma.setActivatingPlayer(ai);
-                    if (ma.canPlay()) {
-                        sources.merge(c, counters, Math::max);
-                    }
-                }
-            }
-        }
-        return sources;
-    }
-
-    /**
-     * Sets X to the fewest of its removable counters, the cost left to pay beyond its mana at X=0, and its cap from {@link #payManaCost}.
-     * @return false if the source then makes no mana at all, with X and its color choice cleared
-     */
-    private static boolean chooseCounterX(final SpellAbility ma, final ManaCostBeingPaid cost, final Map<Card, Integer> caps) {
-        final int counters = removableCounters(ma);
-        if (counters < 0) {
-            return true;
-        }
-        ma.setXManaCostPaid(0);
-        final String base = GameActionUtil.generatedTotalMana(ma);
-        final int owed = cost.getConvertedManaCost() - (base.isEmpty() ? 0 : TextUtil.split(base, ' ').length);
-        ma.setXManaCostPaid(Math.max(0, Math.min(Math.min(counters, owed), caps.getOrDefault(ma.getHostCard(), Integer.MAX_VALUE))));
-        if (GameActionUtil.generatedTotalMana(ma).isEmpty()) {
-            ma.setXManaCostPaid(null);
-            activeManaPart(ma).getManaPart().clearExpressChoice();
-            return false;
-        }
-        return true;
-    }
-
-    /**
-     * Before a filter mana ability (e.g. Azorius Signet) is activated for real, tap ordinary sources
-     * for the mana it costs so that mana is floating when the ability's own cost gets paid.
-     * Sources that the rest of the cost still needs for a colored shard are left alone.
-     *
-     * @return false if no suitable source could be found for (the rest of) that mana.
-     */
-    private static boolean prepayFilterManaAbility(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
-            final SpellAbility filter, final ManaCostShard toPay, final Multimap<ManaCostShard, SpellAbility> sourcesForShards,
-            final List<SpellAbility> paymentList, final boolean effect, final Map<Card, Integer> caps) {
-        final Card filterHost = filter.getHostCard();
-        final ManaPool manapool = ai.getManaPool();
-
-        // what the cost will look like once the filter has produced its mana
-        final ManaCostBeingPaid remaining = new ManaCostBeingPaid(cost);
-        payMultipleMana(remaining, predictMana(filter, sa, ai, toPay, toPay), ai);
-
-        final ManaCost toActivate = getManaCostToActivate(filter);
-        final Set<SpellAbility> tried = new HashSet<>();
-        while (true) {
-            // what the floating mana leaves of the filter's cost; it stays in the pool to pay that cost
-            final ManaCostBeingPaid toFloat = new ManaCostBeingPaid(toActivate);
-            payMultipleMana(toFloat, floatingMana(manapool, filter), ai);
-            if (toFloat.isPaid()) {
-                return true;
-            }
-            final ManaCostShard shard = getNextShardToPay(toFloat, sourcesForShards);
-            SpellAbility chosen = null;
-            for (final SpellAbility m : sourcesForShards.get(shard)) {
-                final Card host = m.getHostCard();
-                if (host.equals(filterHost) || getManaToActivate(m) > 0 || tried.contains(m)) {
-                    continue;
-                }
-                m.setActivatingPlayer(ai);
-                if (!m.canPlay()) {
-                    continue;
-                }
-                // the shards of the rest of the cost that only this source can still pay
-                long needed = 0;
-                for (final ManaCostShard other : remaining.getDistinctShards()) {
-                    if (other.isGeneric() || other == ManaCostShard.X) {
-                        continue;
-                    }
-                    final long others = sourcesForShards.get(other).stream().map(SpellAbility::getHostCard)
-                            .filter(c -> !c.equals(host) && !c.equals(filterHost)).distinct().count();
-                    needed += Math.max(0, remaining.getUnpaidShards(other) - others);
-                }
-                final boolean counterX = removableCounters(m) >= 0;
-                if ((needed > 0 && !counterX) || !canPayShardWithSpellAbility(shard, ai, m, filter, toFloat, true, toFloat.getXManaCostPaidByColor())) {
-                    continue;
-                }
-                if (counterX) {
-                    final ManaCostBeingPaid remainingWithFloat = new ManaCostBeingPaid(remaining);
-                    remainingWithFloat.addManaCost(toFloat.toManaCost());
-                    if (!chooseCounterX(m, remainingWithFloat, caps)) {
-                        continue;
-                    }
-                    // a counter source may be the last of a needed color if its extra mana covers those shards
-                    if (TextUtil.split(predictMana(m, sa, ai, shard, shard), ' ').length - toFloat.getConvertedManaCost() < needed) {
-                        m.setXManaCostPaid(null);
-                        activeManaPart(m).getManaPart().clearExpressChoice();
-                        continue;
-                    }
-                }
-                chosen = m;
-                break;
-            }
-            if (chosen == null) {
-                return false;
-            }
-            tried.add(chosen);
-
-            if (chosen.getPayCosts().hasTapCost()) {
-                AiCardMemory.rememberCard(ai, chosen.getHostCard(), MemorySet.PAYS_TAP_COST);
-            }
-            if (!new CostPayment(chosen.getPayCosts(), chosen).
-                    payComputerCosts(new AiCostDecision(ai, chosen, effect, true))) {
-                if (chosen.getPayCosts().hasTapCost()) {
-                    AiCardMemory.forgetCard(ai, chosen.getHostCard(), MemorySet.PAYS_TAP_COST);
-                }
-                chosen.setXManaCostPaid(null);
-                continue;
-            }
-            ai.getGame().getStack().addAndUnfreeze(chosen);
-            paymentList.add(chosen);
-            final SpellAbility used = chosen;
-            if (!used.canPlay()) {
-                sourcesForShards.values().removeIf(s -> s == used || (s.getHostCard().equals(used.getHostCard()) && !s.canPlay()));
-            }
-        }
-    }
-
-    /**
-     * Creates a mapping between the required mana shards and the available spell abilities to pay for them
-     */
-    private static Multimap<ManaCostShard, SpellAbility> getSourcesForShards(final ManaCostBeingPaid cost,
-            final SpellAbility sa, final Player ai, final boolean test, final boolean checkPlayable,
-            final boolean hasConverge, final Collection<Card> unavailableSources) {
-        // arrange all mana abilities by color produced.
-        final ListMultimap<Integer, SpellAbility> manaAbilityMap = groupSourcesByManaColor(ai, checkPlayable, unavailableSources);
-        if (manaAbilityMap.isEmpty()) {
-            // no mana abilities, bailing out
-            return null;
-        }
-        if (DEBUG_MANA_PAYMENT) {
-            System.out.println("DEBUG_MANA_PAYMENT: manaAbilityMap = " + manaAbilityMap);
-        }
-
-        // select which abilities may be used for each shard
-        Multimap<ManaCostShard, SpellAbility> sourcesForShards = groupAndOrderToPayShards(ai, manaAbilityMap, cost);
-        if (hasConverge) {
-            // add extra colors for paying converge
-            final int unpaidColors = cost.getUnpaidColors() + cost.getColorsPaid() ^ ManaCostShard.COLORS_SUPERPOSITION;
-            for (final MagicColor.Color color : ColorSet.fromMask(unpaidColors)) {
-                final byte b = color.getColorMask();
-                final ManaCostShard shard = ManaCostShard.valueOf(b);
-                if (!sourcesForShards.containsKey(shard)) {
-                    if (ai.getManaPool().canPayForShardWithColor(shard, b)) {
-                        for (SpellAbility saMana : manaAbilityMap.get((int)b)) {
-                            sourcesForShards.get(shard).add(saMana);
-                        }
-                    }
-                }
-            }
-        }
-
-        sortManaAbilities(sourcesForShards, manaAbilityMap, ai, sa, cost);
-        if (DEBUG_MANA_PAYMENT) {
-            System.out.println("DEBUG_MANA_PAYMENT: sourcesForShards = " + sourcesForShards);
-        }
-        return sourcesForShards;
-    }
-
-    private static void setComboManaChoice(final Player ai, final SpellAbility manaAb, final ManaCostBeingPaid cost) {
-        final StringBuilder choiceString = new StringBuilder();
-        final AbilityManaPart comboMana = manaAb.getManaPart();
-
-        int amount = manaAb.hasParam("Amount") ? AbilityUtils.calculateAmount(manaAb.getHostCard(), manaAb.getParam("Amount"), manaAb) : 1;
-        final ManaCostBeingPaid testCost = new ManaCostBeingPaid(cost);
-        final String[] comboColors = comboMana.getComboColors(manaAb).split(" ");
-        for (int nMana = 1; nMana <= amount; nMana++) {
-            String choice = "";
-            // Use expressChoice first
-            if (!comboMana.getExpressChoice().isEmpty()) {
-                choice = comboMana.getExpressChoice();
-                comboMana.clearExpressChoice();
-                byte colorMask = ManaAtom.fromName(choice);
-                if (manaAb.canProduce(choice) && satisfiesColorChoice(comboMana, choiceString, choice) && testCost.isAnyPartPayableWith(colorMask, ai.getManaPool())) {
-                    choiceString.append(choice);
-                    payMultipleMana(testCost, choice, ai);
-                    continue;
-                }
-            }
-            // check colors needed for cost
-            if (!testCost.isPaid()) {
-                // Loop over combo colors
-                for (String color : comboColors) {
-                    if (satisfiesColorChoice(comboMana, choiceString, choice) && testCost.needsColor(ManaAtom.fromName(color), ai.getManaPool())) {
-                        payMultipleMana(testCost, color, ai);
-                        if (nMana != 1) {
-                            choiceString.append(" ");
-                        }
-                        choiceString.append(color);
-                        choice = color;
-                        break;
-                    }
-                }
-                if (!choice.isEmpty()) {
-                    continue;
-                }
-            }
-            // check if combo mana can produce most common color in hand
-            String commonColor = ComputerUtilCard.getMostProminentColor(ai.getCardsIn(ZoneType.Hand));
-            if (!commonColor.isEmpty() && satisfiesColorChoice(comboMana, choiceString, MagicColor.toShortString(commonColor)) && comboMana.getComboColors(manaAb).contains(MagicColor.toShortString(commonColor))) {
-                choice = MagicColor.toShortString(commonColor);
-            } else {
-                // default to first available color
-                for (String c : comboColors) {
-                    if (satisfiesColorChoice(comboMana, choiceString, c)) {
-                        choice = c;
-                        break;
-                    }
-                }
-            }
-            if (nMana != 1) {
-                choiceString.append(" ");
-            }
-            choiceString.append(choice);
-        }
-        if (choiceString.toString().isEmpty()) {
-            choiceString.append("0");
-        }
-
-        comboMana.setExpressChoice(choiceString.toString());
-    }
-
-    private static boolean satisfiesColorChoice(AbilityManaPart abMana, StringBuilder choices, String choice) {
-        return !abMana.getOrigProduced().contains("Different") || !choices.toString().contains(choice);
-    }
-
-    private static boolean canPayShardWithSpellAbility(ManaCostShard toPay, Player ai, SpellAbility ma, SpellAbility sa, ManaCostBeingPaid cost, boolean checkCosts, Map<String, Integer> xManaCostPaidByColor) {
-        final Card sourceCard = ma.getHostCard();
-
-        // A Command-zone mana effect that is a piece of a known win combo is reserved for that combo's payoff.
-        // Other Command-zone mana abilities (including unrelated commanders) keep their normal payment behavior.
-        if (ai.isAI() && sourceCard.isInZone(ZoneType.Command)
-                && ComboCatalog.isWinComboPiece(sourceCard)
-                && !ComboCatalog.canUseCommandManaSourceFor(ai, sourceCard, sa)) {
-            return false;
-        }
-
-        if (isManaSourceReserved(ai, sourceCard)) {
-            return false;
-        }
-
-        // a mana ability that discards the hand (Lion's Eye Diamond) is not for paying a spell while the hand holds the
-        // finisher or the engine of a storm deck: it was cracked with Tendrils of Agony in hand and the kill was gone
-        if (ma != sa && ma.getPayCosts() != null && ma.getPayCosts().hasSpecificCostType(forge.game.cost.CostDiscard.class)
-                && ai.isAI()
-                && ComboPlan.holdsKillPiece(ai)) {
-            return false;
-        }
-
-        // a mana ability that exiles another creature (Food Chain) is for a loop that goes round it, not for paying a
-        // spell: paid like that it exiled the Craterhoof Behemoth that had just been cast, to cast a Squee
-        if (ma != sa && ma.getPayCosts() != null && ai.isAI() && ma.getPayCosts().getCostParts().stream()
-                .anyMatch(part -> part instanceof CostExile && !part.payCostFromSource()
-                        && String.valueOf(part.getType()).contains("Creature"))) {
-            return false;
-        }
-
-        if (toPay.isSnow() && !sourceCard.isSnow()) {
-            return false;
-        }
-
-        final SpellAbility part = activeManaPart(ma);
-        final AbilityManaPart m = part.getManaPart();
-        if (!m.meetsManaRestrictions(sa)) {
-            return false;
-        }
-
-        if (checkCosts) {
-            // Check if AI can still play this mana ability
-            ma.setActivatingPlayer(ai);
-            if (!CostPayment.canPayAdditionalCosts(ma.getPayCosts(), ma, false)) {
-                return false;
-            }
-            if (ma.getRestrictions() != null && ma.getRestrictions().isInstantSpeed()) {
-                return false;
-            }
-        }
-
-        if (m.isComboMana()) {
-            for (String s : m.getComboColors(part).split(" ")) {
-                if (toPay == ManaCostShard.COLORED_X && !ManaCostBeingPaid.canColoredXShardBePaidByColor(s, xManaCostPaidByColor)) {
-                    continue;
-                }
-
-                if (!sa.allowsPayingWithShard(sourceCard, ManaAtom.fromName(s))) {
-                    continue;
-                }
-
-                if (ai.getManaPool().canPayForShardWithColor(toPay, ManaAtom.fromName(s))) {
-                    // usually we'll want to produce color that matches the shard
-                    ColorSet shared = ColorSet.fromMask(toPay.getColorMask()).getSharedColors(ColorSet.fromNames(m.getComboColors(part).split(" ")));
-                    // but other effects might still lead to a more permissive payment
-                    if (!shared.isColorless()) {
-                        m.setExpressChoice(shared.iterator().next().getShortName());
-                    }
-                    setComboManaChoice(ai, part, cost);
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        if (ma.getApi() == ApiType.ManaReflected) {
-            Set<String> reflected = CardUtil.getReflectableManaColors(ma);
-
-            for (byte c : MagicColor.WUBRGC) {
-                if (toPay == ManaCostShard.COLORED_X && !ManaCostBeingPaid.canColoredXShardBePaidByColor(MagicColor.toShortString(c), xManaCostPaidByColor)) {
-                    continue;
-                }
-
-                if (!sa.allowsPayingWithShard(sourceCard, c)) {
-                    continue;
-                }
-
-                if (ai.getManaPool().canPayForShardWithColor(toPay, c) && reflected.contains(MagicColor.toLongString(c))) {
-                    m.setExpressChoice(MagicColor.toShortString(c));
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        // pick the color for an ability that chooses it on resolution (Nykthos), and chooseColor uses this pick
-        if (m.choosesColorOnResolution(part)) {
-            final int[] amounts = m.amountsIfChosen(part);
-            byte best = 0;
-            int most = 0;
-            for (int i = 0; i < amounts.length; i++) {
-                final byte c = MagicColor.WUBRG[i];
-                if (toPay == ManaCostShard.COLORED_X && !ManaCostBeingPaid.canColoredXShardBePaidByColor(MagicColor.toShortString(c), xManaCostPaidByColor)) {
-                    continue;
-                }
-                if (!sa.allowsPayingWithShard(sourceCard, c) || !ai.getManaPool().canPayForShardWithColor(toPay, c)) {
-                    continue;
-                }
-                if (amounts[i] > most) {
-                    best = c;
-                    most = amounts[i];
-                }
-            }
-            if (best == 0) {
-                return false;
-            }
-            m.setExpressChoice(MagicColor.toShortString(best));
-            return true;
-        }
-
-        if (!sa.allowsPayingWithShard(sourceCard, MagicColor.fromName(m.getOrigProduced()))) {
-            return false;
-        }
-
-        if (toPay == ManaCostShard.COLORED_X) {
-            for (String s : m.mana(part).split(" ")) {
-                if (ManaCostBeingPaid.canColoredXShardBePaidByColor(s, xManaCostPaidByColor)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        if (m.isAnyMana()) {
-            byte colorChoice = 0;
-            if (toPay.isOr2Generic()) {
-                colorChoice = toPay.getColorMask();
-            } else {
-                // Generic/hybrid: prefer hand+battlefield identity over the W-first WUBRG scan.
-                final byte prominent = toPay.isGeneric() || toPay.isMultiColor() ? CardFactoryUtil.getMostProminentColors(
-                        ai.getCardsIn(ZoneType.Hand, ZoneType.Battlefield)) : 0;
-                for (byte c : MagicColor.WUBRG) {
-                    if ((prominent == 0 || (prominent & c) != 0) && ai.getManaPool().canPayForShardWithColor(toPay, c)) {
-                        colorChoice = c;
-                        break;
-                    }
-                }
-            }
-            m.setExpressChoice(MagicColor.toShortString(colorChoice));
-        }
-
-        return true;
-    }
-
     // returns true if sourceCard is reserved as a mana source for payment
     // for the future spell to be cast in another phase. However, if the spell ability that is
     // being considered for casting is high priority, then mana source reservation will be ignored.
-    private static boolean isManaSourceReserved(Player ai, Card sourceCard) {
+    static boolean isManaSourceReserved(Player ai, Card sourceCard) {
         if (!ai.isAI() || !(ai.getController() instanceof PlayerControllerAi)) {
             return false;
         }
@@ -1893,19 +568,6 @@ public class ComputerUtilMana {
         return false;
     }
 
-    private static ManaCostShard getNextShardToPay(ManaCostBeingPaid cost, Multimap<ManaCostShard, SpellAbility> sourcesForShards) {
-        List<ManaCostShard> shardsToPay = Lists.newArrayList(cost.getDistinctShards());
-        // optimize order so that the shards with less available sources are considered first
-        shardsToPay.sort(Comparator.comparingInt(shard -> sourcesForShards.get(shard).size()));
-        // mind the priorities
-        // * Pay mono-colored first
-        // * Pay 2/C with matching colors
-        // * pay hybrids
-        // * pay phyrexian, keep mana for colorless
-        // * pay generic
-        return cost.getShardToPayByPriority(shardsToPay, ColorSet.WUBRG.getColor());
-    }
-
     private static void adjustManaCostToAvoidNegEffects(ManaCostBeingPaid cost, final Card card, Player ai) {
         // Make mana needed to avoid negative effect a mandatory cost for the AI
         for (String manaPart : card.getSVar("ManaNeededToAvoidNegativeEffect").split(",")) {
@@ -1953,79 +615,6 @@ public class ComputerUtilMana {
             }
         }
         return unused.isEmpty() ? null : StringUtils.join(unused, ' ');
-    }
-
-    /**
-     * Find all mana sources.
-     * @param manaAbilityMap The map of SpellAbilities that produce mana.
-     * @return Were all mana sources found?
-     */
-    private static Multimap<ManaCostShard, SpellAbility> groupAndOrderToPayShards(final Player ai, final ListMultimap<Integer, SpellAbility> manaAbilityMap,
-            final ManaCostBeingPaid cost) {
-        // EnumMap-backed so keySet()/entries() iterate in ManaCostShard declaration order rather
-        // than the enum's identity-hash order (which varies per JVM run). sortManaAbilities and
-        // getNextShardToPay walk this keySet, so a nondeterministic order there made the AI's
-        // choice of which source to tap - and thus its whole line of play - nondeterministic.
-        SetMultimap<ManaCostShard, SpellAbility> res =
-                MultimapBuilder.enumKeys(ManaCostShard.class).linkedHashSetValues().build();
-
-        // filter abilities add their own cost to the cost when used, so keep sources at hand for it
-        final List<ManaCostShard> shards = Lists.newArrayList(cost.getDistinctShards());
-        boolean hasGenericFilters = false;
-        for (final SpellAbility m : manaAbilityMap.get(ManaAtom.GENERIC)) {
-            final ManaCost toActivate = getManaCostToActivate(m);
-            if (toActivate == null) {
-                continue;
-            }
-            hasGenericFilters |= toActivate.getGenericCost() > 0;
-            for (final ManaCostShard shard : toActivate) {
-                if (!shards.contains(shard)) {
-                    shards.add(shard);
-                }
-            }
-        }
-        if ((cost.getGenericManaAmount() > 0 || cost.hasAnyKind(ManaAtom.OR_2_GENERIC) || hasGenericFilters) && manaAbilityMap.containsKey(ManaAtom.GENERIC)) {
-            res.putAll(ManaCostShard.GENERIC, manaAbilityMap.get(ManaAtom.GENERIC));
-        }
-
-        // loop over cost parts
-        for (ManaCostShard shard : shards) {
-            if (DEBUG_MANA_PAYMENT) {
-                System.out.println("DEBUG_MANA_PAYMENT: shard = " + shard);
-            }
-            if (shard == ManaCostShard.S) {
-                res.putAll(shard, manaAbilityMap.get(ManaAtom.IS_SNOW));
-                continue;
-            }
-
-            if (shard.isOr2Generic()) {
-                Integer colorKey = (int) shard.getColorMask();
-                if (manaAbilityMap.containsKey(colorKey)) {
-                    res.putAll(shard, manaAbilityMap.get(colorKey));
-                }
-                if (manaAbilityMap.containsKey(ManaAtom.GENERIC)) {
-                    res.putAll(shard, manaAbilityMap.get(ManaAtom.GENERIC));
-                }
-                continue;
-            }
-
-            if (shard == ManaCostShard.GENERIC) {
-                continue;
-            }
-
-            for (Integer colorint : manaAbilityMap.keySet()) {
-                // apply mana color change matrix here
-                if (ai.getManaPool().canPayForShardWithColor(shard, colorint.byteValue())) {
-                    for (SpellAbility sa : manaAbilityMap.get(colorint)) {
-                        if (!res.get(shard).contains(sa)) {
-                            res.put(shard, sa);
-                        }
-                    }
-                }
-            }
-        }
-
-        return res;
     }
 
     /**
@@ -2216,7 +805,7 @@ public class ComputerUtilMana {
     }
 
     /** A permanent of the table that damages whoever taps a land for mana (Manabarbs): its trigger and the effect of it. */
-    private static final class TapDamageSource {
+    static final class TapDamageSource {
         final Card host;
         final Trigger trigger;
         final SpellAbility effect;
@@ -2258,7 +847,7 @@ public class ComputerUtilMana {
         return false;
     }
 
-    private static List<TapDamageSource> tapDamageSources(final Player ai) {
+    static List<TapDamageSource> tapDamageSources(final Player ai) {
         List<TapDamageSource> found = null;
         for (final Card host : ai.getGame().getCardsIn(ZoneType.Battlefield)) {
             for (final Trigger t : host.getTriggers()) {
@@ -2299,7 +888,7 @@ public class ComputerUtilMana {
      * damage of the ability itself (Ancient Tomb, the coloured ability of a pain land, City of Brass). Karplusan Forest's
      * colourless ability costs only the former, its coloured ones both.
      */
-    private static int tapDamage(final Player ai, final SpellAbility ma, final List<TapDamageSource> sources) {
+    static int tapDamage(final Player ai, final SpellAbility ma, final List<TapDamageSource> sources) {
         return tapDamage(ai, ma.getHostCard(), sources) + ownTapDamage(ai, ma);
     }
 
@@ -2388,7 +977,8 @@ public class ComputerUtilMana {
             return Collections.emptyList();
         }
         final ManaCostBeingPaid cost = calculateManaCost(sa.getPayCosts(), sa, ai, true, 0, false);
-        final List<SpellAbility> payment = payManaCost(cost, sa, ai, true, true, false);
+        final List<SpellAbility> payment = solve(ManaPlanner.Mode.PLAN, cost, sa, ai, true, false, Collections.emptySet(), null,
+                Collections.emptySet(), Collections.emptySet(), 0);
         return payment == null ? Collections.<SpellAbility>emptyList() : payment;
     }
 
@@ -2586,64 +1176,6 @@ public class ComputerUtilMana {
         return sortedManaSources;
     }
 
-    private static ListMultimap<Integer, SpellAbility> groupSourcesByManaColor(final Player ai, boolean checkPlayable,
-            final Collection<Card> unavailableSources) {
-        final ListMultimap<Integer, SpellAbility> manaMap = ArrayListMultimap.create();
-
-        for (final Card sourceCard : getAvailableManaSources(ai, checkPlayable)) {
-            if (unavailableSources.contains(sourceCard)) {
-                continue;
-            }
-            if (DEBUG_MANA_PAYMENT) {
-                System.out.println("DEBUG_MANA_PAYMENT: groupSourcesByManaColor sourceCard = " + sourceCard);
-            }
-            for (final SpellAbility m : getAIPlayableMana(sourceCard)) {
-                if (DEBUG_MANA_PAYMENT) {
-                    System.out.println("DEBUG_MANA_PAYMENT: groupSourcesByManaColor m = " + m);
-                }
-                m.setActivatingPlayer(ai);
-                if (checkPlayable && !m.canPlay()) {
-                    continue;
-                }
-
-                // don't kill yourself
-                final Cost abCost = m.getPayCosts();
-                if (!ComputerUtilCost.checkLifeCost(ai, abCost, sourceCard, 1, m)) {
-                    continue;
-                }
-
-                // don't use abilities with dangerous drawbacks
-                // TODO this has already been checked earlier
-                AbilitySub sub = m.getSubAbility();
-                if (sub != null && !SpellApiToAi.Converter.get(sub).chkDrawbackWithSubs(ai, sub).willingToPlay()) {
-                    continue;
-                }
-
-                manaMap.put(ManaAtom.GENERIC, m);
-
-                for (final String color : CardUtil.canProduce(6, m, new HashSet<>())) {
-                    manaMap.put((int) ManaAtom.fromName(color), m);
-                }
-
-                final int triggered = triggeredColors(m, ai);
-                for (final byte color : MagicColor.WUBRG) {
-                    if ((triggered & color) != 0) {
-                        manaMap.put((int) color, m);
-                    }
-                }
-
-                if (m.getHostCard().isSnow()) {
-                    manaMap.put(ManaAtom.IS_SNOW, m);
-                }
-                if (DEBUG_MANA_PAYMENT) {
-                    System.out.println("DEBUG_MANA_PAYMENT: groupSourcesByManaColor manaMap  = " + manaMap);
-                }
-            } // end of mana abilities loop
-        } // end of mana sources loop
-
-        return manaMap;
-    }
-
     /**
      * <p>
      * determineLeftoverMana.
@@ -2733,7 +1265,7 @@ public class ComputerUtilMana {
     }
 
     /** Number of life-paid activations that can be counted without spending the player's last life. */
-    private static int maxLifeManaUses(final Player player, final SpellAbility sa, final int lifeAlreadySpent) {
+    static int maxLifeManaUses(final Player player, final SpellAbility sa, final int lifeAlreadySpent) {
         final int lifeCost = getLifeCost(sa);
         if (lifeCost <= 0) {
             return 1;
@@ -2817,17 +1349,6 @@ public class ComputerUtilMana {
         return Arrays.stream(mp.amountsIfChosen(part)).max().orElse(0);
     }
 
-    /** The pool's mana that may be spent on the ability. */
-    private static String floatingMana(final ManaPool pool, final SpellAbility sa) {
-        final List<String> mana = new ArrayList<>();
-        for (final Mana m : pool) {
-            if (m.meetsManaRestrictions(sa)) {
-                mana.add(MagicColor.toShortString(m.getColor()));
-            }
-        }
-        return StringUtils.join(mana, ' ');
-    }
-
     /**
      * Amount of mana that has to be paid to activate a mana ability.
      */
@@ -2836,7 +1357,7 @@ public class ComputerUtilMana {
         return manaCost == null ? 0 : manaCost.getCMC();
     }
 
-    private static ManaCost getManaCostToActivate(final SpellAbility ma) {
+    static ManaCost getManaCostToActivate(final SpellAbility ma) {
         //TODO(correctness) this ignores cost modifiers, but might be too rare for the performance price
         final Cost cost = ma.getPayCosts();
         return cost == null || !cost.hasManaCost() ? null : cost.getCostMana().getMana();
@@ -2869,23 +1390,6 @@ public class ComputerUtilMana {
             return false;
         }
         return mostManaGenerated(ma) >= manaCost.getCMC();
-    }
-
-    // a test payment only charges a filter's cost to the rest, so check that another free source can pay it
-    private static boolean hasFreeSourceForActivationCost(final SpellAbility filter, final Multimap<ManaCostShard, SpellAbility> sourcesForShards) {
-        final ManaCost toActivate = getManaCostToActivate(filter);
-        final List<ManaCostShard> shards = Lists.newArrayList(toActivate);
-        if (toActivate.getGenericCost() > 0) {
-            shards.add(ManaCostShard.GENERIC);
-        }
-        return shards.stream().allMatch(shard -> sourcesForShards.get(shard).stream()
-                .anyMatch(m -> getManaToActivate(m) == 0 && !m.getHostCard().equals(filter.getHostCard())));
-    }
-
-    /** A filter that produces no more mana than it costs, so it only changes the color. */
-    private static boolean onlyFixesColor(final SpellAbility ma) {
-        final int toActivate = getManaToActivate(ma);
-        return toActivate > 0 && mostManaGenerated(ma) <= toActivate;
     }
 
     /**
