@@ -40,6 +40,7 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -249,9 +250,14 @@ public final class DeckWorkspace implements IHasForgeLog {
     }
 
     /** Opens a pool's deck, which saves back into its pool. channel is null when no browser is attached to show it yet. */
-    public synchronized void openPool(final Deck human, final IStorage<DeckGroup> storage, final GameType type,
+    public void openPool(final Deck human, final IStorage<DeckGroup> storage, final GameType type, final BrowserChannel channel) {
+        openPool(human, storage, () -> { }, type, channel);
+    }
+
+    /** saved runs after each save, for a storage that is only part of a larger save file. */
+    public synchronized void openPool(final Deck human, final IStorage<DeckGroup> storage, final Runnable saved, final GameType type,
             final BrowserChannel channel) {
-        editor = new DeckEditor(human, false, true, new DeckEditor.Group(storage), LegalityScope.of(type, null), storages,
+        editor = new DeckEditor(human, false, true, new DeckEditor.Group(storage, saved), LegalityScope.of(type, null), storages,
                 !host.getAsBoolean(), this::sendDeviceDeck, null);
         editorSeat = null;
         editorPath = "";
@@ -279,6 +285,15 @@ public final class DeckWorkspace implements IHasForgeLog {
         if (channel != null) {
             channel.send(new EditorMessage(editor.state()));
         }
+    }
+
+    /** Opens a tournament's own copy of the player's deck between rounds. save is given the deck after each edit. */
+    public synchronized void openTournamentDeck(final Deck deck, final Consumer<Deck> save, final LegalityScope check, final BrowserChannel channel) {
+        editor = new DeckEditor(deck, false, true, new DeckEditor.Run(save), check, storages, false, this::sendDeviceDeck, null);
+        eventPool = false;
+        editorSeat = null;
+        editorPath = "";
+        channel.send(new EditorMessage(editor.state()));
     }
 
     /** Opens a game mode's own deck, built from that mode's collection and saved where the mode keeps it. */
@@ -436,9 +451,12 @@ public final class DeckWorkspace implements IHasForgeLog {
         final CardPool inDeck = deck.getAllCardsInASinglePool(true, false);
         final Function<PaperCard, String> problems = Legality.cardProblems(check, commanders);
         final DeckEditor.Collection collection = e == null ? null : e.collection();
+        // One that keeps the commander and sideboard fixed holds each card once, so a count says nothing
+        final CardPool owned = collection == null || collection.mainOnly() ? null : collection.cards().get();
         return (e == null ? CardCatalog.get() : e.catalogue()).query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(),
                 q.offset(), q.showAll(), printedIn(q.sets(), q.format())), problems, only, inDeck::countByName,
-                collection == null ? null : c -> new CardCatalog.Extra(collection.isNew().test(c) ? Boolean.TRUE : null, null, null));
+                collection == null ? null : c -> new CardCatalog.Extra(collection.isNew().test(c) ? Boolean.TRUE : null, null,
+                        owned == null ? null : owned.countByName(c.getName()), null, null, null));
     }
 
     /** A printing from one of these sets that this format allows, or null when neither filter is set. Each printing is tested on its own. */
