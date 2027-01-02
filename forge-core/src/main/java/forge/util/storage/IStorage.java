@@ -29,6 +29,10 @@ public interface IStorage<T> extends Iterable<T>, IHasName {
     T find(Predicate<T> condition);
     Collection<String> getItemNames();
     boolean contains(String name);
+    /** The name of the item that saving under this name would replace, or null. It can differ from this name when both are saved to one file. */
+    default String getNameInUse(String name) {
+        return contains(name) ? name : null;
+    }
     int size();
     void add(T item);
     void add(String name, T item);

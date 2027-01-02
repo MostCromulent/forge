@@ -14,7 +14,9 @@ let openedKey: string | null = null;
 export function initRoute(): void {
   const { pathname } = location;
   if (pathname.startsWith(DECKS)) {
-    const parts = pathname.slice(DECKS.length).split('/').filter(Boolean).map(decodeURIComponent);
+    const parts = pathname.slice(DECKS.length).split('/').filter(Boolean)
+      // A deck's key writes a slash in its name as a backslash
+      .map(part => decodeURIComponent(part).replaceAll('/', '\\'));
     if (parts.length >= 2) pending = { format: parts[0], path: parts.slice(1).join('/') };
   }
   // The deck's address returns once its editor opens, so a deck that cannot be opened leaves the start page's address

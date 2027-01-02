@@ -39,7 +39,6 @@ import forge.util.ItemPool;
 import forge.util.Localizer;
 import forge.util.storage.IStorage;
 
-import java.util.HashSet;
 import java.util.Map.Entry;
 
 /**
@@ -210,11 +209,7 @@ public class CEditorDraftingProcess extends ACEditorBase<PaperCard, DeckGroup> i
      */
     private void saveDraft() {
         String s;
-        HashSet<String> names = new HashSet<>();
-
-        for (DeckGroup d : FModel.getDecks().getDraft()) {
-            names.add(d.getName());
-        }
+        final IStorage<DeckGroup> drafts = FModel.getDecks().getDraft();
 
         do{
             // Cancel button will be null; OK will return string.
@@ -229,7 +224,7 @@ public class CEditorDraftingProcess extends ACEditorBase<PaperCard, DeckGroup> i
             }
 
             // Overwrite same name?
-            else if (names.contains(s) && !FOptionPane.showConfirmDialog(
+            else if (s != null && drafts.getNameInUse(s) != null && !FOptionPane.showConfirmDialog(
             		localizer.getMessage("lblAlreadyDeckName") + s + localizer.getMessage("lblOverwriteConfirm"),
             		localizer.getMessage("lblOverwriteDeck"), false)) {
                 s = "";
@@ -240,10 +235,10 @@ public class CEditorDraftingProcess extends ACEditorBase<PaperCard, DeckGroup> i
         // Construct computer's decks and save draft
         final DeckGroup finishedDraft = ((BoosterDraft) boosterDraft).toDeckGroup(s);
 
-        final IStorage<DeckGroup> drafts = FModel.getDecks().getDraft();
         // A replaced draft's folder can hold more than the new one writes over
-        if (drafts.contains(s)) {
-            drafts.delete(s);
+        final String replaced = drafts.getNameInUse(s);
+        if (replaced != null) {
+            drafts.delete(replaced);
         }
         drafts.add(finishedDraft);
 

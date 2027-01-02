@@ -1,6 +1,7 @@
 package forge.web.deck;
 
 import forge.deck.Deck;
+import forge.deck.DeckBase;
 import forge.deck.DeckFormat;
 import forge.game.GameType;
 import forge.model.FModel;
@@ -12,7 +13,6 @@ import java.util.Collection;
 /** Where the host stores each format's decks, and the rules a deck name must follow to be saved there. */
 public final class DeckStore {
     public static final int MAX_NAME = 60;
-    private static final String FORBIDDEN = "\\/*?\"<>|";
 
     private DeckStore() {
     }
@@ -64,22 +64,12 @@ public final class DeckStore {
         if (name.trim().length() > MAX_NAME) {
             return Localizer.getInstance().getMessage("lblWebDeckStoreNameTooLong", MAX_NAME);
         }
-        for (final char c : FORBIDDEN.toCharArray()) {
-            if (name.indexOf(c) >= 0) {
-                return Localizer.getInstance().getMessage("lblWebDeckStoreNameBadChars");
-            }
-        }
         return null;
     }
 
     /** Whether two names save to the same file. Windows ignores case in file names, so this does too. */
     static boolean sameFile(final String a, final String b) {
-        return new Deck(a).getBestFileName().equalsIgnoreCase(new Deck(b).getBestFileName());
-    }
-
-    /** The name of the deck already saved where this name would go, or null. */
-    static String taken(final IStorage<Deck> storage, final String name) {
-        return taken(storage.getItemNames(), name);
+        return DeckBase.toFileName(a).equalsIgnoreCase(DeckBase.toFileName(b));
     }
 
     private static String taken(final Collection<String> names, final String name) {

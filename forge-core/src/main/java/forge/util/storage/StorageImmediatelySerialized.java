@@ -68,6 +68,13 @@ public class StorageImmediatelySerialized<T> extends StorageBase<T> {
     @Override
     public final void add(final T item) {
         String name = serializer.getItemKey(item);
+        final File file = serializer.getFile(name);
+        // An item of another name in the same file would stay listed, and deleting it would delete this one
+        for (final String other : getItemNames()) {
+            if (!other.equals(name) && serializer.getFile(other).equals(file)) {
+                delete(other);
+            }
+        }
         this.map.put(name, item);
         this.serializer.save(item);
     }
@@ -79,12 +86,31 @@ public class StorageImmediatelySerialized<T> extends StorageBase<T> {
      */
     @Override
     public final void delete(final String itemName) {
+        final T item = this.map.remove(itemName);
+        if (item == null) {
+            return;
+        }
         try {
-            this.serializer.erase(this.map.remove(itemName));
+            this.serializer.erase(item);
         }
         catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    /** Ignores case on every system, because some file systems do. */
+    @Override
+    public String getNameInUse(final String itemName) {
+        if (contains(itemName)) {
+            return itemName;
+        }
+        final String file = serializer.getFile(itemName).getPath();
+        for (final String existing : getItemNames()) {
+            if (serializer.getFile(existing).getPath().equalsIgnoreCase(file)) {
+                return existing;
+            }
+        }
+        return null;
     }
 
     /* (non-Javadoc)

@@ -225,12 +225,13 @@ public final class OfflinePools {
         return parts.length == packs && sets.containsAll(List.of(parts));
     }
 
-    /** Stores a pool and the tournament chosen for it, replacing a pool of the same name, as desktop's limited screens do once the player agrees. */
+    /** Stores a pool and the tournament chosen for it, replacing a pool that uses the same folder, as desktop's limited screens do once the player agrees. */
     static void store(final EventFormat kind, final DeckGroup group, final Settings tourney) {
         final IStorage<DeckGroup> storage = storage(kind);
         synchronized (DeckCatalog.DECKS) {
-            if (storage.contains(group.getName())) {
-                storage.delete(group.getName());
+            final String replaced = storage.getNameInUse(group.getName());
+            if (replaced != null) {
+                storage.delete(replaced);
             }
             storage.add(group);
             plan(kind, group, tourney);

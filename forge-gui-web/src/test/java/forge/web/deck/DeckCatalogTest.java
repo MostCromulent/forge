@@ -36,6 +36,17 @@ public class DeckCatalogTest {
         Assert.assertSame(catalog.deck(DeckCatalog.DEVICE + ":id"), saved);
     }
 
+    // Fails if a slash in a deck's name is read as a folder, or gives the deck the key of a deck in that folder
+    @Test
+    public void aSlashInANameIsNotAFolder() {
+        final DeckCatalog catalog = new DeckCatalog();
+        final String top = catalog.adopt(DeckCatalog.MINE, "", new Deck("Control/Blue"));
+        final String inFolder = catalog.adopt(DeckCatalog.MINE, "/Control", new Deck("Blue"));
+        Assert.assertEquals(DeckCatalog.pathOf(top), "");
+        Assert.assertEquals(DeckCatalog.pathOf(inFolder), "/Control");
+        Assert.assertEquals(catalog.deck(top).getName(), "Control/Blue");
+    }
+
     @Test
     public void aGeneratedDeckMeetsTheChosenFormatsDeckRules() {
         final Random previousRandom = MyRandom.getRandom();

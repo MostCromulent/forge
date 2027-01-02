@@ -599,7 +599,7 @@ public final class DeckWorkspace implements IHasForgeLog {
         final boolean linked = c.url() != null;
         final IStorage<Deck> storage = linked ? DeckUrlLoader.getStorage() : storages.of(check.format());
         synchronized (DeckCatalog.DECKS) {
-            final String taken = DeckStore.taken(storage, deck.getName());
+            final String taken = storage.getNameInUse(deck.getName());
             if (taken != null && c.clash() == null) {
                 channel.send(new NameTaken(deck.getName()));
                 return null;

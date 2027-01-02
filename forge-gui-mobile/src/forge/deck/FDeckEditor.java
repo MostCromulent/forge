@@ -2793,8 +2793,8 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
             String oldName = model.getName();
             if (name.equals(oldName)) { return; }
 
+            currentFolder.delete(oldName); // First, because the new name can be saved to the same file
             saveAs(name);
-            currentFolder.delete(oldName); //delete deck with old name
         }
 
         public String getNextAvailableName() {
@@ -2808,7 +2808,7 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
 
             String baseName = name;
             int number = 2;
-            while (currentFolder.contains(name)) {
+            while (currentFolder.getNameInUse(name) != null) {
                 name = baseName + " (" + number + ")";
                 number++;
             }

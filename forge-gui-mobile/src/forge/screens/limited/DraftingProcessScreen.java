@@ -79,22 +79,20 @@ public class DraftingProcessScreen extends FDeckEditor {
                 }
 
                 // Check for overwrite case
-                for (DeckGroup d : FModel.getDecks().getDraft()) {
-                    if (name.equalsIgnoreCase(d.getName())) {
-                        FOptionPane.showConfirmDialog(
-                                Forge.getLocalizer().getMessage("lblAlreadyDeckName") + name + Forge.getLocalizer().getMessage("lblOverwriteConfirm"),
-                                Forge.getLocalizer().getMessage("lblOverwriteDeck"), false, result -> {
-                                    if (result) {
-                                        finishSave(name);
-                                        if (callback != null) {
-                                            callback.accept(true);
-                                        }
-                                    } else {
-                                        save(callback); //If no overwrite, recurse
+                if (FModel.getDecks().getDraft().getNameInUse(name) != null) {
+                    FOptionPane.showConfirmDialog(
+                            Forge.getLocalizer().getMessage("lblAlreadyDeckName") + name + Forge.getLocalizer().getMessage("lblOverwriteConfirm"),
+                            Forge.getLocalizer().getMessage("lblOverwriteDeck"), false, result -> {
+                                if (result) {
+                                    finishSave(name);
+                                    if (callback != null) {
+                                        callback.accept(true);
                                     }
-                                });
-                        return;
-                    }
+                                } else {
+                                    save(callback); //If no overwrite, recurse
+                                }
+                            });
+                    return;
                 }
 
                 finishSave(name);
@@ -122,8 +120,9 @@ public class DraftingProcessScreen extends FDeckEditor {
         if(!isQuestDraft()) {
             final IStorage<DeckGroup> drafts = FModel.getDecks().getDraft();
             // A replaced draft's folder can hold more than the new one writes over
-            if (drafts.contains(name)) {
-                drafts.delete(name);
+            final String replaced = drafts.getNameInUse(name);
+            if (replaced != null) {
+                drafts.delete(replaced);
             }
             drafts.add(finishedDraft);
             FDeckEditor.DECK_CONTROLLER_DRAFT.load("", name);

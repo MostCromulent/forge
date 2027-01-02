@@ -141,7 +141,8 @@ public final class OfflineLimited implements IHasForgeLog {
             channel.send(WebSession.error(problem));
             return;
         }
-        if (FModel.getDecks().getSealed().contains(name) && !create.replace()) {
+        final String taken = FModel.getDecks().getSealed().getNameInUse(name);
+        if (taken != null && !create.replace()) {
             channel.send(new NameTaken(name));
             return;
         }
@@ -158,7 +159,7 @@ public final class OfflineLimited implements IHasForgeLog {
                 group = OfflinePools.create(create, name);
                 if (group != null) {
                     OfflinePools.store(EventFormat.SEALED, group, create.tourney());
-                    tournament.forgetPool(EventFormat.SEALED, name);
+                    tournament.forgetPool(EventFormat.SEALED, taken == null ? name : taken);
                 }
             } catch (final IllegalArgumentException ex) {
                 session.tell(WebSession.error(ex.getMessage()));
@@ -292,13 +293,14 @@ public final class OfflineLimited implements IHasForgeLog {
             return;
         }
         final IStorage<DeckGroup> drafts = OfflinePools.storage(EventFormat.BOOSTER_DRAFT);
-        if (drafts.contains(name) && !save.replace()) {
+        final String taken = drafts.getNameInUse(name);
+        if (taken != null && !save.replace()) {
             channel.send(new NameTaken(name));
             return;
         }
         saveDraft(draft, name, group -> {
             OfflinePools.store(EventFormat.BOOSTER_DRAFT, group, draft.tourney());
-            tournament.forgetPool(EventFormat.BOOSTER_DRAFT, name);
+            tournament.forgetPool(EventFormat.BOOSTER_DRAFT, taken == null ? name : taken);
             endDraft(draft);
             final Stage now = session.stage();
             if (now instanceof Event) {

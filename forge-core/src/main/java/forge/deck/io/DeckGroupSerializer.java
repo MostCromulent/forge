@@ -58,7 +58,7 @@ public class DeckGroupSerializer extends StorageReaderFolder<DeckGroup> implemen
      */
     @Override
     public void save(final DeckGroup unit) {
-        final File f = makeFileFor(unit);
+        final File f = getFile(unit.getName());
         f.mkdir();
         final File humanFile = new File(f, humanDeckFile);
         DeckSerializer.writeDeck(unit.getHumanDeck(), humanFile);
@@ -100,7 +100,7 @@ public class DeckGroupSerializer extends StorageReaderFolder<DeckGroup> implemen
      */
     @Override
     public void erase(final DeckGroup unit) {
-        final File dir = makeFileFor(unit);
+        final File dir = getFile(unit.getName());
         final File[] files = dir.listFiles();
         for (final File f : files) {
             f.delete();
@@ -108,14 +108,9 @@ public class DeckGroupSerializer extends StorageReaderFolder<DeckGroup> implemen
         dir.delete();
     }
 
-    /**
-     * Make file for.
-     *
-     * @param decks the decks
-     * @return the file
-     */
-    public File makeFileFor(final DeckGroup decks) {
-        return new File(directory, decks.getBestFileName());
+    @Override
+    public File getFile(final String groupName) {
+        return new File(directory, DeckBase.toFileName(groupName));
     }
 
     /*

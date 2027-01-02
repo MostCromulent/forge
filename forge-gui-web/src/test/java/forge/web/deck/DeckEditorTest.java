@@ -136,6 +136,34 @@ public class DeckEditorTest {
         Assert.assertEquals(storages.of(GameType.Constructed).get("Zoo").getMain().countByName("Forest"), 1);
     }
 
+    // Fails if a deck loses part of its name when it is loaded again, or cannot be deleted under that name
+    @Test
+    public void aNameKeepsCharactersItsFileCannotHold() {
+        final String name = "W/U \\ Control: why?";
+        final DeckEditor e = editor(new Deck("Burn"), GameType.Constructed);
+        Assert.assertNull(e.add("Lightning Bolt", DeckSection.Main, 1));
+        Assert.assertNull(e.rename(name));
+        made.clear();
+        final IStorage<Deck> loaded = storages.of(GameType.Constructed);
+        Assert.assertEquals(List.copyOf(loaded.getItemNames()), List.of(name));
+        loaded.delete(name);
+        made.clear();
+        Assert.assertEquals(storages.of(GameType.Constructed).size(), 0, "the deck's file was not deleted");
+    }
+
+    // Fails if two listed decks share a file, or deleting the old name of a renamed deck deletes the renamed deck
+    @Test
+    public void aDeckThatTakesOverAFileReplacesItsOldName() {
+        final IStorage<Deck> storage = storages.of(GameType.Constructed);
+        storage.add(new Deck("WU Control"));
+        Assert.assertEquals(storage.getNameInUse("W/U Control"), "WU Control");
+        storage.add(new Deck("W/U Control"));
+        storage.delete("WU Control");
+        Assert.assertEquals(List.copyOf(storage.getItemNames()), List.of("W/U Control"));
+        made.clear();
+        Assert.assertEquals(List.copyOf(storages.of(GameType.Constructed).getItemNames()), List.of("W/U Control"));
+    }
+
     // Fails if a guest's change is saved to the host's storage and not sent to the guest's browser
     @Test
     public void guestReadOnlyCopyGoesToDevice() {

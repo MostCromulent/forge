@@ -171,7 +171,7 @@ public final class DeckCatalog {
 
     /** Replaces the cached copy. Each save makes a new deck object, and a seat must be given that new object. */
     public String adopt(final String tag, final String path, final Deck deck) {
-        final String key = DEVICE.equals(tag) ? DEVICE + ":" + path : tag + ":" + path + "/" + deck.getName();
+        final String key = DEVICE.equals(tag) ? DEVICE + ":" + path : tag + ":" + pathAndName(path, deck.getName());
         synchronized (DECKS) {
             byKey.put(key, new Entry(null, false, deck));
         }
@@ -182,6 +182,11 @@ public final class DeckCatalog {
     static boolean readOnly(final String key, final boolean guest) {
         final String tag = key.substring(0, Math.max(0, key.indexOf(':')));
         return guest ? !DEVICE.equals(tag) : !MINE.equals(tag);
+    }
+
+    /** The part of a key after its tag. The last slash ends the folder path, so a slash in the name becomes a backslash. The two names would save to one file, so the key still names one deck. */
+    static String pathAndName(final String path, final String name) {
+        return path + "/" + name.replace('/', '\\');
     }
 
     /** The folder path in a key, or "" for a deck at the top of its format's folder. */
@@ -360,7 +365,7 @@ public final class DeckCatalog {
 
     private void add(final List<DeckSummary> out, final GameType format, final Iterable<DeckProxy> source, final String tag) {
         for (final DeckProxy proxy : source) {
-            final String key = tag + ":" + proxy.getPath() + "/" + proxy.getName();
+            final String key = tag + ":" + pathAndName(proxy.getPath(), proxy.getName());
             byKey.put(key, new Entry(proxy));
             final Deck deck = proxy.getDeck();
             final DeckFacts.Facts facts = DeckFacts.factsOf(deck, proxy);

@@ -468,7 +468,7 @@ public final class DeckEditor {
         }
         final String name = wanted.trim();
         if (target instanceof Stored s && copyOf == null) {
-            final String existing = DeckStore.taken(s.storage(), name);
+            final String existing = s.storage().getNameInUse(name);
             if (existing != null && (owned == null || !DeckStore.sameFile(existing, owned))) {
                 return Localizer.getInstance().getMessage("lblWebEditorNameTaken", existing);
             }

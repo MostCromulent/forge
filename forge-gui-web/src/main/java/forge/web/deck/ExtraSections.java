@@ -87,12 +87,12 @@ public final class ExtraSections {
     }
 
     private static String keyOf(final DeckProxy proxy) {
-        return SAVED + proxy.getPath() + "/" + proxy.getName();
+        return SAVED + DeckCatalog.pathAndName(proxy.getPath(), proxy.getName());
     }
 
     /** The key of a planar deck saved by the editor. path is its folder, or "" for the top. */
     static String keyOf(final DeckEditor.Target target, final String path, final Deck deck) {
-        return target instanceof DeckEditor.Device d ? DEVICE + d.id() : SAVED + path + "/" + deck.getName();
+        return target instanceof DeckEditor.Device d ? DEVICE + d.id() : SAVED + DeckCatalog.pathAndName(path, deck.getName());
     }
 
     /** Whether the saved deck behind a key cannot be changed in place. A guest may change only the decks in its own browser. */

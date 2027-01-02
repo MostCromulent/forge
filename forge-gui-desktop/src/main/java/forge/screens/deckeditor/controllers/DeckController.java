@@ -133,7 +133,7 @@ public class DeckController<T extends DeckBase> {
      */
     public void loadCopy(Deck deck) {
         String name = deck.getName();
-        for (int number = 2; rootFolder.contains(name); number++) {
+        for (int number = 2; rootFolder.getNameInUse(name) != null; number++) {
             name = deck.getName() + " (" + number + ")";
         }
         this.loadDeck((Deck) deck.copyTo(name));
@@ -382,7 +382,7 @@ public class DeckController<T extends DeckBase> {
      * @return true, if successful
      */
     public boolean fileExists(final String deckName) {
-        return currentFolder.contains(deckName);
+        return currentFolder.getNameInUse(deckName) != null;
     }
 
     /**

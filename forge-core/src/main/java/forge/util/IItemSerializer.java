@@ -41,4 +41,7 @@ public interface IItemSerializer<T> extends IItemReader<T> {
     void erase(T unit);
 
     File getDirectory();
+
+    /** The file or folder an item of this name is saved to. Different names can share one. */
+    File getFile(String itemName);
 }

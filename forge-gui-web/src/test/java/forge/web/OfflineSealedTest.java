@@ -18,6 +18,7 @@ import forge.web.limited.OfflinePools;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -84,6 +85,23 @@ public class OfflineSealedTest extends WebHubTest {
         sessions.onMessage(host, full(name, true));
         Assert.assertNotNull(editorOn(host, name));
         Assert.assertNotSame(FModel.getDecks().getSealed().get(name).getHumanDeck(), first, "a confirmed replace did not replace");
+    }
+
+    // Fails if a pool overwrites one whose different name uses the same folder without the player confirming, or the replaced pool stays listed
+    @Test(timeOut = 120_000)
+    public void aNameForTheSameFolderNeedsConfirming() throws Exception {
+        final TestBrowser host = host("SEALED");
+        final String plain = name();
+        final String name = plain.replace("Sealed", "Sealed:/");
+        made.add(name);
+        sessions.onMessage(host, full(name, false));
+        Assert.assertNotNull(editorOn(host, name));
+        sessions.onMessage(host, full(plain, false));
+        host.awaitMatching("nameTaken", m -> plain.equals(m.get("name").getAsString()), "the taken folder was not reported");
+        sessions.onMessage(host, full(plain, true));
+        Assert.assertNotNull(editorOn(host, plain));
+        Assert.assertFalse(FModel.getDecks().getSealed().contains(name), "the replaced pool is still listed");
+        Assert.assertTrue(new File(FModel.getDecks().getSealed().getFullPath(), plain).isDirectory(), "the new pool's folder was deleted");
     }
 
     // Fails if a pool loses the player count or the tournament chosen for it, or a pool that replaces it keeps its tournament

@@ -62,18 +62,19 @@ public class DeckStorage extends StorageReaderFolder<Deck> implements IItemSeria
 
     @Override
     public void save(final Deck unit) {
-        final File file = this.makeFileFor(unit);
+        final File file = this.getFile(unit.getName());
         DeckSerializer.writeDeck(unit, file);
         unit.setLastModified(file.lastModified());
     }
 
     @Override
     public void erase(final Deck unit) {
-        this.makeFileFor(unit).delete();
+        this.getFile(unit.getName()).delete();
     }
 
-    public File makeFileFor(final Deck deck) {
-        return new File(this.directory, deck.getBestFileName() + FILE_EXTENSION);
+    @Override
+    public File getFile(final String deckName) {
+        return new File(this.directory, DeckBase.toFileName(deckName) + FILE_EXTENSION);
     }
 
     @Override

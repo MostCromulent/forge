@@ -18,10 +18,9 @@
 package forge.deck;
 
 import forge.item.InventoryItem;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serializable;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 public abstract class DeckBase implements Serializable, Comparable<DeckBase>, InventoryItem {
     private static final long serialVersionUID = -7538150536939660052L;
@@ -37,7 +36,7 @@ public abstract class DeckBase implements Serializable, Comparable<DeckBase>, In
      * @param name0 the name0
      */
     public DeckBase(final String name0) {
-        name = name0.replace('/', '_');
+        name = name0;
     }
 
     /* (non-Javadoc)
@@ -156,19 +155,19 @@ public abstract class DeckBase implements Serializable, Comparable<DeckBase>, In
         return obj;
     }
 
+    /** The name without the characters that file names cannot hold, so different names can give the same file name. */
+    public static String toFileName(final String name) {
+        final String result = name.replaceAll("[\\\\/:*?\"<>|]", "");
+        return StringUtils.isBlank(result) ? "_" : result;
+    }
+
     /**
      * Gets the best file name.
      *
      * @return the best file name
      */
     public final String getBestFileName() {
-        //string operator hard to guarantee filename legal,only replace some not allowed as file names characters
-        final String result = name.replaceAll("[\\/:*?\"<>|]","");
-        if (result.isEmpty()) {
-            final String createTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HH-mm"));
-            return createTime;
-        }
-        return result;
+        return toFileName(name);
     }
 
     public abstract boolean isEmpty();

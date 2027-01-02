@@ -92,13 +92,14 @@ public class SealedCardPoolGenerator {
         }
 
         final IStorage<DeckGroup> sealedDecks = FModel.getDecks().getSealed();
-        if (sealedDecks.contains(sDeckName)) {
+        final String replaced = sealedDecks.getNameInUse(sDeckName);
+        if (replaced != null) {
             if (!SOptionPane.showConfirmDialog(
-                    Localizer.getInstance().getMessage("lblDeckExistsReplaceConfirm", sDeckName),
+                    Localizer.getInstance().getMessage("lblDeckExistsReplaceConfirm", replaced),
                     Localizer.getInstance().getMessage("lblSealedDeckGameExists"))) {
                 return null;
             }
-            sealedDecks.delete(sDeckName);
+            sealedDecks.delete(replaced);
         }
 
         final DeckGroup sealed = sd.buildDeckGroup(sDeckName, humanPool, BoosterDraft.N_PLAYERS - 1, addBasicLands);
